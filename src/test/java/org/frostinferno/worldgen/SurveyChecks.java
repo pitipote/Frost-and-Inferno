@@ -268,6 +268,24 @@ public final class SurveyChecks {
         CaveSurvey.Terrain wetAnnex=(x,y,z)->x==11&&y==2&&z==2?BLOCKED:cliffFace.at(x,y,z);
         require(CliffChambers.annex(wetAnnex,cliffRoom,1,0,4).isEmpty(),"Unsafe deep rock pocket rejects annex");
         System.out.println("Rock-cut annex: "+(annex.excavations().size()-cliffRoom.excavations().size())+" additional excavations");
+        var sliced=new TerrainSnapshot.Builder(b);
+        boolean premature=false;
+        try{sliced.finish();}catch(IllegalStateException expected){premature=true;}
+        require(premature,"Incomplete snapshot cannot be published");
+        while(!sliced.complete()) {
+            int read=sliced.step((x,y,z)->snapshot.at(x,y,z)==AIR?TerrainSnapshot.AIR:
+                snapshot.excavatable(x,y,z)?TerrainSnapshot.PLAIN_ROCK:
+                snapshot.at(x,y,z)==ROCK?TerrainSnapshot.NON_EXCAVATABLE_ROCK:TerrainSnapshot.BLOCKED,8192);
+            require(read>0&&read<=8192,"Incremental capture cell budget");
+        }
+        var rebuilt=sliced.finish();
+        require(rebuilt.counts().equals(snapshot.counts()),"Incremental snapshot preserves material counts");
+        for(int y=b.minY();y<=b.maxY();y+=3)for(int z=b.minZ();z<=b.maxZ();z+=3)
+            for(int x=b.minX();x<=b.maxX();x+=3) {
+                require(rebuilt.at(x,y,z)==snapshot.at(x,y,z),"Incremental snapshot coordinate indexing");
+                require(rebuilt.excavatable(x,y,z)==snapshot.excavatable(x,y,z),"Incremental snapshot ore identity");
+            }
+        System.out.println("Incremental snapshot: "+sliced.captured()+" cells validated");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
