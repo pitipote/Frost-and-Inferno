@@ -28,6 +28,19 @@ public final class MegacaveField {
     public static Optional<Cavern> candidateAt(long seed,int x,int z) {
         return candidate(seed,Math.floorDiv(x,CELL_SIZE),Math.floorDiv(z,CELL_SIZE));
     }
+    public record Terrace(int x,int y,int z,int radius) {}
+    public static java.util.List<Terrace> terraces(Cavern c) {
+        var list=new java.util.ArrayList<Terrace>();
+        var random=new SplittableRandom(c.seed^0x73C6A7L);
+        double angle=random.nextDouble(0,Math.PI*2);
+        for(int i=0;i<5;i++) {
+            double a=angle+i*Math.PI*2/5+random.nextDouble(-0.15,0.15);
+            int x=c.x+(int)Math.round(Math.cos(a)*random.nextInt(68,86));
+            int z=c.z+(int)Math.round(Math.sin(a)*random.nextInt(68,86));
+            list.add(new Terrace(x,c.y+random.nextInt(-23,-10),z,random.nextInt(15,22)));
+        }
+        return java.util.List.copyOf(list);
+    }
     private static double lerp(double a,double b,double t) { return a+(b-a)*t; }
     private static double smooth(double t) { return t*t*(3-2*t); }
     private static double lattice(long seed,long x,long y,long z) {
@@ -55,8 +68,13 @@ public final class MegacaveField {
         // A broad, connected central pedestal with an irregular terraced crown.
         double radial=Math.hypot(dx,dz);
         double coreRadius=37+5*noise(c.seed^29,x/23.0,0,z/23.0);
-        double top=c.y-13-0.18*Math.max(0,radial-29)+2*noise(c.seed^31,x/18.0,0,z/18.0);
+        double top=c.y-15-0.22*Math.max(0,radial-30);
         if(radial<coreRadius+Math.max(0,top-y)*0.45 && y<=top) return false;
+        // Broad terraces retained from the host rock, with seed-specific azimuth and altitude.
+        for (Terrace t : terraces(c)) {
+            double d=Math.hypot((double)x-t.x(),(double)z-t.z());
+            if(d<=t.radius()+Math.max(0,t.y()-y)*0.30 && y<t.y()) return false;
+        }
         // Sparse persistent pillars, tapering through the cavern height.
         long gx=(long)Math.floor((dx+40)/80),gz=(long)Math.floor((dz+40)/80);
         if(gx!=0||gz!=0) {
