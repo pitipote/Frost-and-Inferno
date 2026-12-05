@@ -140,6 +140,18 @@ public final class SurveyChecks {
         var brokenCity=new CityBlueprint.SurveyedCity(walkDistricts,walkRoutes,
             new CityBlueprint.Piece(walkBlocks,java.util.Set.of(),java.util.Set.of()));
         require(!Walkability.audit(brokenCity,open).complete(),"Graph edge cannot hide a missing bridge block");
+        // Dry skin is a geological surface, never an artificial wall between chunks.
+        CaveEnvelope.Field chamber=(x,y,z)->x>=-5&&x<=35&&z>=0&&z<=15&&y>=0&&y<=20;
+        var leftEnvelope=new CaveEnvelope(0,0,0,20,chamber);
+        var rightEnvelope=new CaveEnvelope(16,0,0,20,chamber);
+        require(leftEnvelope.zone(15,10,7)==CaveEnvelope.Zone.INTERIOR
+            &&rightEnvelope.zone(16,10,7)==CaveEnvelope.Zone.INTERIOR,"No seam wall between chunks");
+        require(leftEnvelope.zone(7,0,7)==CaveEnvelope.Zone.SKIN
+            &&leftEnvelope.zone(7,20,7)==CaveEnvelope.Zone.SKIN,"Rock floor and ceiling skin");
+        require(leftEnvelope.zone(7,10,0)==CaveEnvelope.Zone.SKIN
+            &&leftEnvelope.zone(7,10,15)==CaveEnvelope.Zone.SKIN,"Lateral rock skin");
+        require(leftEnvelope.zone(7,21,7)==CaveEnvelope.Zone.OUTSIDE,"No changes beyond chamber");
+        require(Walkability.audit(flexible,snapshot).complete(),"Every measured district physically accessible");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
