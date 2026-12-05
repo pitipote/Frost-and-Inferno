@@ -142,7 +142,8 @@ public final class CitySurveyCoordinator {
                             snapshot.write(java.nio.file.Path.of("frost-surveys","cave-"+cave.x()+"_"+cave.z()+".bin.gz"));
                         }catch(java.io.IOException e){LOG.warn("Survey export failed",e);}
                     }
-                    return CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+                    var strict=CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+                    return strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
                 });
             }catch(RuntimeException e){LOG.error("Could not capture measured cave",e);finish(level,p);}
             return;
