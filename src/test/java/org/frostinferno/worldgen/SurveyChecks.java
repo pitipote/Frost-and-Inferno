@@ -184,6 +184,14 @@ public final class SurveyChecks {
         var occupied=new StoneArchitecture.Pos(0,0,0);
         require(ConstructionGuard.nearMasonry(0.5,15,0.5,occupied),"Nearby masonry blocked");
         require(!ConstructionGuard.nearMasonry(0.5,25,0.5,occupied),"Distant masonry allowed");
+        var infill=UrbanInfill.enrich(flexible,snapshot,19L,8);
+        require(infill.districts().size()>=flexible.districts().size(),"Infill keeps existing districts");
+        require(infill.geometry().blocks().entrySet().containsAll(flexible.geometry().blocks().entrySet()),"Infill never removes existing masonry");
+        require(Walkability.audit(infill,snapshot).complete(),"Every infill module and district accessible");
+        require(infill.equals(UrbanInfill.enrich(flexible,snapshot,19L,8)),"Infill deterministic");
+        for(var p:infill.geometry().blocks().keySet())require(snapshot.at(p.x(),p.y(),p.z())==AIR,"Infill avoids obstacles");
+        for(var p:infill.geometry().anchors())require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Infill anchors have rock");
+        System.out.println("Urban infill test: "+(infill.districts().size()-flexible.districts().size())+" extra modules");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
