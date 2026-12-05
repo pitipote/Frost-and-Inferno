@@ -40,14 +40,16 @@ probes=[]
 hits=set()
 city=None
 capture=False
+audit=None
 results=[]
 def begin(i):
-    global index, sample_deadline, next_probe, probes, hits, city, capture
+    global index, sample_deadline, next_probe, probes, hits, city, capture, audit
     index=i
     probes=[]
     hits=set()
     city=None
     capture=False
+    audit=None
     send("forceload add "+fixtures[i])
     sample_deadline=time.monotonic()+240
     next_probe=time.monotonic()+5
@@ -67,6 +69,12 @@ try:
         m=re.search(r"FROST_SURVEY_PROBE (-?\d+ -?\d+ -?\d+ minecraft:[a-z_]+)",line)
         if m and "INFO" in line and m.group(1) not in probes:
             probes.append(m.group(1))
+        m=re.search(r"FROST_SURVEY_AUDIT cave (-?\d+),(-?\d+) verified=(\d+)/(\d+)",line)
+        if m and "INFO" in line:
+            x,z,verified,total=map(int,m.groups())
+            x0,z0,x1,z1=map(int,fixtures[index].split())
+            if x0<=x<=x1 and z0<=z<=z1:
+                audit=(verified,total)
         m=re.search(r"FROST_SURVEY_CITY cave (-?\d+),(-?\d+) districts=(\d+) blocks=(\d+)",line)
         if m and "INFO" in line:
             x,z,districts,blocks=map(int,m.groups())
@@ -77,10 +85,11 @@ try:
         if m and "[Server]" in line and int(m.group(1))==index:
             hits.add(int(m.group(2)))
         failed="FROST_SURVEY_EMPTY cave" in line or "FROST_SURVEY_REJECT cave" in line
-        passed=capture and city is not None and city[0]>=2 and len(hits)>=3
+        passed=(capture and city is not None and city[0]>=2 and len(hits)>=3
+                and audit is not None and audit[0]==audit[1]==city[1] and audit[0]>0)
         if passed or failed or time.monotonic()>=sample_deadline:
             results.append(bool(passed))
-            print(f"MEASURED RESULT {index+1}: capture={capture}, city={city}, verified_chunks={len(hits)}, passed={passed}",flush=True)
+            print(f"MEASURED RESULT {index+1}: capture={capture}, city={city}, audit={audit}, verified_chunks={len(hits)}, passed={passed}",flush=True)
             send("forceload remove "+fixtures[index])
             if index+1>=len(fixtures):
                 send("stop")
