@@ -228,12 +228,17 @@ public final class CityBlueprint {
             :CaveSurvey.Material.BLOCKED;
         var scan=CaveSurvey.scan(bounded,bounds);
         var g=new CityBlueprint(bounded,seed);
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_SURVEY_SITES sites={} large={} routes={}",scan.sites().size(),
+                scan.sites().stream().filter(s->s.radius()>=24&&s.clearance()>=42).count(),scan.routes().size());
         // Keep alternative sites so failure of a large building does not invalidate the entire city.
         var candidates=scan.sites().stream().filter(s->s.radius()>=24&&s.clearance()>=42&&!s.cliff()
                 &&Math.hypot((double)s.x()-palaceX,(double)s.z()-palaceZ)<=palaceRadius)
             .sorted(Comparator.<CityPlanner.Site>comparingDouble(s->Math.hypot((double)s.x()-palaceX,(double)s.z()-palaceZ)-s.radius())
                 .thenComparing(Comparator.comparingInt(CityPlanner.Site::clearance).reversed())
                 .thenComparingInt(CityPlanner.Site::id)).limit(12).toList();
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_SURVEY_PALACES candidates={}",candidates.size());
         SurveyedCity best=null;
         for(var palace:candidates) {
             var primary=new CityPlanner.District(palace,CityPlanner.Kind.PALACE);
