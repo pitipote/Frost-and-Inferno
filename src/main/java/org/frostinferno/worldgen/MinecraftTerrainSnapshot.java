@@ -29,7 +29,7 @@ public final class MinecraftTerrainSnapshot {
             if(chunk==null||chunk.getPos().getMinBlockX()!=Math.floorDiv(x,16)*16
                     ||chunk.getPos().getMinBlockZ()!=Math.floorDiv(z,16)*16)continue;
             columns[idx]=chunk;
-            tops[idx]=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,Math.floorMod(x,16),Math.floorMod(z,16))-24;
+            tops[idx]=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,Math.floorMod(x,16),Math.floorMod(z,16))-24;
         }
         var pos=new BlockPos.MutableBlockPos();
         return TerrainSnapshot.capture(bounds,(x,y,z)->{
