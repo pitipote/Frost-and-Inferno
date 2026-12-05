@@ -9,6 +9,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.Entity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import static org.frostinferno.worldgen.MinecraftTerrainSnapshot.ChunkKey;
@@ -231,10 +233,30 @@ public final class CitySurveyCoordinator {
     }
     private enum CommitResult { SUCCESS, STALE, WRITE_FAILED, ALREADY_CLAIMED }
     private record Write(BlockPos pos,BlockState oldState,BlockState newState) {}
+    private static boolean entityCollision(ServerLevel level,Pending p,Set<Pos> occupied) {
+        var box=new AABB(p.minCX*16,p.cave.y()-p.cave.ry()-8,p.minCZ*16,
+            (p.minCX+SIDE)*16,p.cave.y()+p.cave.ry()+9,(p.minCZ+SIDE)*16);
+        for(var e:level.getEntities((Entity)null,box,entity->!entity.isSpectator())) {
+            var b=e.getBoundingBox();
+            int x0=Math.max(p.minCX*16,(int)Math.floor(b.minX));
+            int x1=Math.min((p.minCX+SIDE)*16-1,(int)Math.ceil(b.maxX)-1);
+            int z0=Math.max(p.minCZ*16,(int)Math.floor(b.minZ));
+            int z1=Math.min((p.minCZ+SIDE)*16-1,(int)Math.ceil(b.maxZ)-1);
+            int y0=Math.max(p.cave.y()-p.cave.ry()-8,(int)Math.floor(b.minY));
+            int y1=Math.min(p.cave.y()+p.cave.ry()+8,(int)Math.ceil(b.maxY)-1);
+            for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)
+                if(occupied.contains(new Pos(x,y,z)))return true;
+        }
+        return false;
+    }
     private static CommitResult commit(ServerLevel level,Pending p,CityBlueprint.SurveyedCity city,
                                   Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
         if((!survivalEnabled()&&!level.players().isEmpty())||playerNear(level,p))return CommitResult.STALE;
         var geometry=city.geometry();
+        if(entityCollision(level,p,geometry.blocks().keySet())) {
+            LOG.info("FROST_SURVEY_DEFER cave {},{} entity intersects proposed masonry",p.cave.x(),p.cave.z());
+            return CommitResult.STALE;
+        }
         for(var q:geometry.anchors())if(!matches(chunks,protectedAt,q,true))return CommitResult.STALE;
         for(var q:geometry.clearance())if(!matches(chunks,protectedAt,q,false))return CommitResult.STALE;
         var entries=new ArrayList<>(geometry.blocks().entrySet());
