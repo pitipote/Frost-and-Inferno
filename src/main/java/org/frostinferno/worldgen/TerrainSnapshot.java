@@ -30,6 +30,35 @@ public final class TerrainSnapshot implements CaveSurvey.Terrain {
                 }
         return new TerrainSnapshot(b,cells);
     }
+    public record Counts(int air,int rock,int blocked) {}
+    public Counts counts() {
+        int a=0,r=0,b=0;
+        for(byte v:cells){if(v==1)a++;else if(v==2)r++;else b++;}
+        return new Counts(a,r,b);
+    }
+    /** Explicit diagnostic export for disposable CI worlds, never automatic in normal play. */
+    public void write(java.nio.file.Path file) throws java.io.IOException {
+        java.nio.file.Files.createDirectories(file.toAbsolutePath().getParent());
+        try(var out=new java.io.DataOutputStream(new java.util.zip.GZIPOutputStream(java.nio.file.Files.newOutputStream(file)))) {
+            out.writeInt(0x46534E31);
+            out.writeInt(bounds.minX());out.writeInt(bounds.minY());out.writeInt(bounds.minZ());
+            out.writeInt(bounds.maxX());out.writeInt(bounds.maxY());out.writeInt(bounds.maxZ());
+            out.writeInt(cells.length);out.write(cells);
+        }
+    }
+    public static TerrainSnapshot read(java.nio.file.Path file) throws java.io.IOException {
+        try(var in=new java.io.DataInputStream(new java.util.zip.GZIPInputStream(java.nio.file.Files.newInputStream(file)))) {
+            if(in.readInt()!=0x46534E31)throw new java.io.IOException("Unknown snapshot format");
+            var b=new CaveSurvey.Bounds(in.readInt(),in.readInt(),in.readInt(),in.readInt(),in.readInt(),in.readInt());
+            long expected=(long)(b.maxX()-b.minX()+1)*(b.maxY()-b.minY()+1)*(b.maxZ()-b.minZ()+1);
+            int size=in.readInt();
+            if(expected!=size||size>16_000_000||size<1)throw new java.io.IOException("Invalid snapshot dimensions");
+            byte[] data=in.readNBytes(size);
+            if(data.length!=size||in.read()!=-1)throw new java.io.IOException("Incomplete or oversized snapshot");
+            for(byte v:data)if(v<0||v>2)throw new java.io.IOException("Invalid cell");
+            return new TerrainSnapshot(b,data);
+        }
+    }
     public CaveSurvey.Bounds bounds(){return bounds;}
     @Override public CaveSurvey.Material at(int x,int y,int z) {
         if(!bounds.contains(x,y,z))return CaveSurvey.Material.BLOCKED;
