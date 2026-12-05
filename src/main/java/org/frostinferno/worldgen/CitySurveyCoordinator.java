@@ -216,7 +216,8 @@ public final class CitySurveyCoordinator {
             }catch(java.io.IOException e){LOG.warn("Survey export failed",e);}
         }
         var strict=CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
-        return strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+        var core=strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+        return core.map(city->UrbanInfill.enrich(city,snapshot,cave.seed(),8));
     }
     private static boolean matches(Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt,Pos p,boolean rock) {
         var c=chunks.get(new ChunkKey(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
