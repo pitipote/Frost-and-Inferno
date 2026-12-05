@@ -29,7 +29,7 @@ jobs:
           run-id: 47572259430
           github-token: ${{ github.token }}
           path: build/replay-input
-      - name: Validate geometry and physical district accessibility on recorded terrain
+      - name: Validate accessible cities and safe handling of legacy terrain captures
         run: gradle build surveyReplay --stacktrace
       - name: Save actual-terrain geometry previews
         if: always()
