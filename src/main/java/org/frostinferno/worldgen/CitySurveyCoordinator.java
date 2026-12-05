@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
@@ -18,9 +19,9 @@ import static org.frostinferno.worldgen.MinecraftTerrainSnapshot.ChunkKey;
 import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 
 /** Experimental whole-cave survey coordinator. Disabled by default.
- * Only considers chunks carved in this session and already FULL and loaded.
+ * Only considers observed carved chunks (optionally recovered from a journal) that are FULL and loaded.
  * Never forces chunk loads or overwrites non-air. Opt-in survival mode permits distant players only.
- * A restart discards unfinished surveys. Not yet a production survival lifecycle.
+ * A restart discards uncheckpointed observations. Not yet a production survival lifecycle.
  */
 public final class CitySurveyCoordinator {
     private static final Logger LOG=LoggerFactory.getLogger("frostinferno");
@@ -207,7 +208,7 @@ public final class CitySurveyCoordinator {
     }
     /** Server thread only, at end of level tick. */
     public static void tick(ServerLevel level) {
-        if(!enabled())return;
+        if(!enabled()||!level.dimension().equals(Level.OVERWORLD))return;
         restoreJournal(level);
         if(!survivalEnabled()&&!level.players().isEmpty())return;
         if(survivalEnabled()) {
