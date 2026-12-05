@@ -38,10 +38,10 @@ public final class StoneArchitecture {
                 boolean corner=Math.abs(x)==rx&&Math.abs(z)==rz;
                 int axis=Math.abs(x)==rx?z:x;
                 boolean door=entrances&&Math.abs(axis)<=1&&y<=4;
-                boolean slit=!corner&&Math.abs(axis)%5==2&&y%7>=3&&y%7<=5;
+                boolean slit=!corner&&Math.abs(axis)%5==2&&y%7>=2&&y%7<=5;
                 if(door||slit) continue;
                 Stone m=corner||Math.abs(axis)%5==0?Stone.POLISHED_DEEPSLATE:
-                    y%7==0?Stone.STONE_BRICKS:Stone.DEEPSLATE_BRICKS;
+                    y%7==0||y%7==6?Stone.STONE_BRICKS:y%7==1?Stone.DEEPSLATE_TILES:Stone.DEEPSLATE_BRICKS;
                 set(cx+x,base+y,cz+z,m);
             }
         }
@@ -58,11 +58,44 @@ public final class StoneArchitecture {
                 y%3==0?Stone.POLISHED_DEEPSLATE:Stone.DEEPSLATE_TILES);
         }
     }
+    private void roof(int cx,int cz,int base,int rx,int rz,int height,boolean alongX) {
+        for(int y=0;y<height;y++) {
+            int wx=alongX?rx:Math.max(0,rx-(int)((long)y*(rx+1)/height));
+            int wz=alongX?Math.max(0,rz-(int)((long)y*(rz+1)/height)):rz;
+            box(cx-wx,base+y,cz-wz,cx+wx,base+y,cz+wz,
+                y==0?Stone.STONE_BRICKS:Stone.DEEPSLATE_TILES);
+        }
+    }
+    private void gallery(int cx,int cz,int rx,int rz,int base,int height) {
+        box(cx-rx,base,cz-rz,cx+rx,base,cz+rz,Stone.STONE_BRICKS);
+        for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++) {
+            if(Math.abs(x)!=rx&&Math.abs(z)!=rz)continue;
+            int k=Math.abs(x)==rx?z:x;
+            if(k%4==0||Math.abs(x)==rx&&Math.abs(z)==rz) {
+                for(int y=1;y<height;y++)set(cx+x,base+y,cz+z,Stone.POLISHED_DEEPSLATE);
+            } else if(k%2==0) {
+                set(cx+x,base+height-1,cz+z,Stone.DEEPSLATE_BRICKS);
+            }
+            set(cx+x,base+height,cz+z,Stone.STONE_BRICKS);
+        }
+        box(cx-rx,base+height+1,cz-rz,cx+rx,base+height+1,cz+rz,Stone.DEEPSLATE_TILES);
+    }
     private void palace(long seed) {
         if(site.radius()<24||budget<41) throw new IllegalArgumentException("Palace requires large site");
-        int r=Math.min(13,site.radius()/2);
+        int r=Math.min(14,site.radius()/2);
         int h=Math.min(20,budget-16);
         shell(0,0,r,r,0,h,true);
+        // Lower arcade and projecting side wings: articulated massing rather than a single box.
+        int wing=Math.min(4,(site.radius()-r-2)/2);
+        if(wing>=3) for(int side:new int[]{-1,1}) {
+            int wx=side*(r+wing);
+            shell(wx,0,wing,6,0,10,true);
+            roof(wx,0,12,wing,6,5,false);
+        }
+        if(site.radius()>=24) {
+            gallery(0, r+4, 9,3,0,6);
+            gallery(0,-r-4,9,3,0,6);
+        }
         // Keep the ground-floor axial approaches open. Upper central keep dominates the skyline.
         shell(0,0,6,6,h+1,Math.min(11,budget-h-10),false);
         int top=h+1+Math.min(11,budget-h-10)+2;
@@ -85,14 +118,12 @@ public final class StoneArchitecture {
         int rx=Math.min(8,site.radius()/2),rz=Math.min(5,site.radius()/2);
         int h=Math.min(gate?13:16,budget-4);
         shell(0,0,rx,rz,0,h,true);
-        if(h+2<budget) {
-            for(int x=-rx+1;x<rx;x++) for(int z=-rz+1;z<rz;z++)
-                if(Math.abs(x)==rx-1||Math.abs(z)==rz-1) set(x,h+2,z,Stone.STONE_BRICKS);
-        }
+        if(h+2<budget) roof(0,0,h+2,rx-1,rz-1,Math.min(5,budget-h-2),true);
     }
     private void residences(boolean cliff) {
         int r=Math.min(4,site.radius()/2),h=Math.min(8,budget-3);
         shell(0,0,r,r,0,h,true);
+        if(h+2<budget) roof(0,0,h+2,r-1,r-1,Math.min(4,budget-h-2),true);
         if(site.radius()>=15) {
             int offset=2*r+2;
             shell(offset,0,r,r,0,Math.min(h+2,budget-2),true);
