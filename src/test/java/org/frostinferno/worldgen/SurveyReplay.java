@@ -34,6 +34,7 @@ public final class SurveyReplay {
                     throw new AssertionError("Unsupported masonry");
                 var walking=Walkability.audit(result,snapshot);
                 System.out.println("REPLAY WALKABILITY "+name+" reachable="+walking.reachableDistricts()+"/"+walking.totalDistricts()+" missing="+walking.unreachableIds());
+                if(!walking.complete())throw new AssertionError("Inaccessible districts: "+walking.unreachableIds());
                 passed++;
                 System.out.println("REPLAY "+name+" districts="+result.districts().size()+" blocks="+g.blocks().size()
                     +" palaceRadius="+result.districts().getFirst().site().radius()
