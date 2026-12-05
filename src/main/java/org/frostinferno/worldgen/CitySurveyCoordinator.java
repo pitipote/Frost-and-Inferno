@@ -74,10 +74,10 @@ public final class CitySurveyCoordinator {
             pending=new Pending(cave);state.pending.put(cave,pending);
         }
         var key=new ChunkKey(cx,cz);
-        if(pending.masks.containsKey(key))return;
         BitSet bits=new BitSet();
         for(int i=0;i<protection.length;i++)if(protection[i])bits.set(i);
-        pending.masks.put(key,new Mask(minY,height,bits));
+        var previous=pending.masks.put(key,new Mask(minY,height,bits));
+        if(previous!=null&&(previous.minY()!=minY||previous.height()!=height||!previous.bits().equals(bits)))pending.journalCount=-1;
     }
     private static synchronized List<Pending> pending(ServerLevel level) {
         var state=WORLDS.get(level);
@@ -144,6 +144,9 @@ public final class CitySurveyCoordinator {
         }
         entries.sort(Comparator.comparingInt(SurveyJournal.Entry::x).thenComparingInt(SurveyJournal.Entry::z));
         return new SurveyJournal.Checkpoint(p.cave,entries);
+    }
+    public static void checkpointOnSave(ServerLevel level) {
+        if(enabled()&&level.dimension().equals(Level.OVERWORLD))checkpointPending(level);
     }
     private static void checkpointPending(ServerLevel level) {
         if(!persistentEnabled())return;
