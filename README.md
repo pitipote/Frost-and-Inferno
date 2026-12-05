@@ -1,5 +1,12 @@
 # Frost & Inferno — Silent Crown
 
+## Native Silent Crown structure (current experiment)
+
+The optional `-Dfrostinferno.nativeCities=true` mode registers a native structure type, a cavern-grid structure placement, and a versioned structure-piece type. The bundled worldgen structure and structure-set data require Fabric API (development dependency 0.151.0+26.1.2). Minecraft's structure-start phase predicts the cave and kingdom, reserves vanilla structure geometry, and saves each chunk-owned fragment inside ordinary structure-start NBT. The carver generates the dry cavern; native structure placement owns the masonry and excavations. The old measured survey coordinator and its journal are inactive in this mode. No explicit chunk loading is performed by the mod.
+
+The native code compiled in CI run 47584336591. Full saved-world validation is not yet complete. The preceding predictive mode failed to find a palace when conservative reservations covered the central pedestal. The current native revision tries alternate natural terraces and predicts weighted vanilla structure choices; these changes still require real generation validation. The test gate remains two cities with at least 18 built ensembles each, 24,533 total masonry blocks and 22 excavations, exact block agreement after generation and restart, and native starts/pieces/references present in saved chunks. No final release is warranted until these tests and compatibility checks succeed. The custom placement's vanilla locate behavior is not yet validated.
+
+
 ## Seeded chunk-generation migration (development branch)
 
 This branch adds an opt-in `-Dfrostinferno.seededCities=true` mode for new disposable worlds. It does not activate the measured-city coordinator, require a fully loaded 225-chunk region, create a survey journal, or construct cities during server ticks. Instead a bounded deterministic forecast is built from the cave field, dry envelope, world height limits and height samples from the active noise generator. The existing measured architectural planner is reused, including royal precincts, housing, streets and rock-cut annexes. The exact plan is partitioned into chunk-local immutable fragments. The adapter applies fragments during the existing carver hook, after local protection checks, and may restore natural stone supports/clearances within the new chunk. No saved chunks are modified by this adapter.
