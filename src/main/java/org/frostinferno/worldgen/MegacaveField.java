@@ -37,11 +37,17 @@ public final class MegacaveField {
         var list=new java.util.ArrayList<Terrace>();
         var random=new SplittableRandom(c.seed^0x73C6A7L);
         double angle=random.nextDouble(0,Math.PI*2);
-        for(int i=0;i<5;i++) {
-            double a=angle+i*Math.PI*2/5+random.nextDouble(-0.15,0.15);
-            int x=c.x+(int)Math.round(Math.cos(a)*random.nextInt(68,86));
-            int z=c.z+(int)Math.round(Math.sin(a)*random.nextInt(68,86));
-            list.add(new Terrace(x,c.y+random.nextInt(-23,-10),z,random.nextInt(15,22)));
+        for(int ring=0;ring<2;ring++) {
+            int count=ring==0?4:6;
+            for(int i=0;i<count;i++) {
+                double a=angle+i*Math.PI*2/count+ring*0.28+random.nextDouble(-0.12,0.12);
+                int distance=ring==0?random.nextInt(48,57):random.nextInt(84,101);
+                int x=c.x+(int)Math.round(Math.cos(a)*distance);
+                int z=c.z+(int)Math.round(Math.sin(a)*distance);
+                int radius=ring==0?random.nextInt(12,17):random.nextInt(15,21);
+                int y=c.y+(ring==0?random.nextInt(-19,-8):random.nextInt(-26,-13));
+                list.add(new Terrace(x,y,z,radius));
+            }
         }
         var result=java.util.List.copyOf(list);
         LAST_TERRACES.set(new TerraceCache(c,result));
