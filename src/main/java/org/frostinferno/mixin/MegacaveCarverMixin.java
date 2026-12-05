@@ -12,6 +12,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.frostinferno.worldgen.MegacaveField;
+import org.frostinferno.worldgen.CaveEnvelope;
 import org.frostinferno.worldgen.CityPlacement;
 import org.frostinferno.worldgen.CitySurveyCoordinator;
 import org.spongepowered.asm.mixin.Mixin;
@@ -44,7 +45,12 @@ public abstract class MegacaveCarverMixin {
         // The bounding box of an entire mineshaft can span many empty chunks.
         // Protect each real structure piece (plus a two-block shell), not empty space
         // inside the aggregate bounding box. Keep the same mask for masonry placement.
+        if(high<low)return;
+        boolean dry=CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
+        var envelope=dry?new CaveEnvelope(x0,z0,low,high,
+            (x,y,z)->MegacaveField.shouldCarve(cave,x,y,z,320,min,max)):null;
         boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
+        boolean[] structureSkin=dry?new boolean[protectedBlocks.length]:null;
         int protectedCount=0;
         var starts=new java.util.ArrayList<>(structures.startsForStructure(chunk.getPos(),s->true));
         starts.addAll(chunk.getAllStarts().values());
@@ -59,6 +65,10 @@ public abstract class MegacaveCarverMixin {
                     int idx=(y-min)*256+(z-z0)*16+x-x0;
                     if(!protectedBlocks[idx]) {protectedBlocks[idx]=true;protectedCount++;}
                 }
+                if(dry)for(int y=Math.max(min,box.minY()-3);y<=Math.min(max,box.maxY()+3);y++)
+                    for(int x=Math.max(x0,box.minX()-3);x<=Math.min(x0+15,box.maxX()+3);x++)
+                        for(int z=Math.max(z0,box.minZ()-3);z<=Math.min(z0+15,box.maxZ()+3);z++)
+                            structureSkin[(y-min)*256+(z-z0)*16+x-x0]=true;
             }
         }
         final java.util.function.Predicate<BlockPos> protectedAt=p->{
@@ -70,7 +80,7 @@ public abstract class MegacaveCarverMixin {
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_PROTECTED_VOLUME chunk {},{} blocks={}",x0,z0,protectedCount);
         var pos=new BlockPos.MutableBlockPos();
         var air=Blocks.CAVE_AIR.defaultBlockState();
-        int carved=0;
+        int carved=0,sealed=0,drained=0;
         for(int dx=0;dx<16;dx++) for(int dz=0;dz<16;dz++) {
             int x=x0+dx,z=z0+dz;
             int surface=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,dx,dz);
@@ -78,12 +88,34 @@ public abstract class MegacaveCarverMixin {
                 pos.set(x,y,z);
                 if(protectedAt.test(pos))continue;
                 BlockState state=chunk.getBlockState(pos);
-                if(!frostinferno$carvable(state)||!state.getFluidState().isEmpty()) continue;
-                if(MegacaveField.shouldCarve(cave,x,y,z,surface,min,max)) {
-                    chunk.setBlockState(pos,air,0);carved++;
+                if(dry) {
+                    var zone=envelope.zone(x,y,z);
+                    if(zone==CaveEnvelope.Zone.OUTSIDE)continue;
+                    // Only natural, non-waterlogged water/lava in newly generated chunks.
+                    // Preserve protected structures and the deterministic solid cavern skin.
+                    boolean fluid=state.is(Blocks.WATER)||state.is(Blocks.LAVA);
+                    boolean skin=zone==CaveEnvelope.Zone.SKIN||y>=surface-24
+                        ||structureSkin[(y-min)*256+dz*16+dx];
+                    if(skin) {
+                        if(state.isAir()||fluid) {
+                            chunk.setBlockState(pos,(y<0?Blocks.DEEPSLATE:Blocks.STONE).defaultBlockState(),0);
+                            sealed++;
+                        }
+                    } else if(fluid||(frostinferno$carvable(state)&&state.getFluidState().isEmpty())) {
+                        chunk.setBlockState(pos,air,0);
+                        carved++;
+                        if(fluid)drained++;
+                    }
+                } else {
+                    if(!frostinferno$carvable(state)||!state.getFluidState().isEmpty())continue;
+                    if(MegacaveField.shouldCarve(cave,x,y,z,surface,min,max)) {
+                        chunk.setBlockState(pos,air,0);carved++;
+                    }
                 }
             }
         }
+        if(dry&&(sealed>0||drained>0)&&Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_DRY_CAVE chunk {},{} sealed={} drained={}",x0,z0,sealed,drained);
         boolean placed=false;
         if(CitySurveyCoordinator.enabled())
             CitySurveyCoordinator.record(region.getLevel(),cave,x0,z0,min,chunk.getHeight(),protectedBlocks);
