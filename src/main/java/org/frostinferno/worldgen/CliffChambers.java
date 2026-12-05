@@ -11,10 +11,10 @@ import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
 public final class CliffChambers {
     private CliffChambers(){}
     public record Room(Map<Pos,StoneArchitecture.Stone> masonry,Set<Pos> excavations,
-                       Set<Pos> replacedRock,Set<Pos> retainedShell,Pos entrance,Pos center) {
+                       Set<Pos> replacedRock,Set<Pos> retainedShell,Set<Pos> approachClearance,Pos entrance,Pos center) {
         public Room {
             masonry=Map.copyOf(masonry);excavations=Set.copyOf(excavations);
-            replacedRock=Set.copyOf(replacedRock);retainedShell=Set.copyOf(retainedShell);
+            replacedRock=Set.copyOf(replacedRock);retainedShell=Set.copyOf(retainedShell);approachClearance=Set.copyOf(approachClearance);
         }
     }
     private static Pos at(Pos p,int dx,int dz,int u,int y,int v) {
@@ -26,7 +26,7 @@ public final class CliffChambers {
         // natural rock must remain on every side, behind and above the room.
         int front=3,back=front+depth-1;
         Map<Pos,StoneArchitecture.Stone> masonry=new HashMap<>();
-        Set<Pos> cut=new HashSet<>(),replaced=new HashSet<>(),shell=new HashSet<>();
+        Set<Pos> cut=new HashSet<>(),replaced=new HashSet<>(),shell=new HashSet<>(),approach=new HashSet<>();
         for(int v=front;v<=back+2;v++)for(int u=-4;u<=4;u++)for(int y=-2;y<=6;y++) {
             Pos p=at(street,dx,dz,u,y,v);
             if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)return Optional.empty();
@@ -47,6 +47,7 @@ public final class CliffChambers {
             for(int y=1;y<=3;y++) {
                 Pos q=at(street,dx,dz,u,y,v);
                 if(terrain.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.AIR)return Optional.empty();
+                approach.add(q);
             }
         }
         // Raised arch at the face, entrance deliberately left open.
@@ -54,6 +55,6 @@ public final class CliffChambers {
             Pos p=at(street,dx,dz,u,y,front);
             cut.remove(p);masonry.put(p,CHISELED_STONE_BRICKS);replaced.add(p);
         }
-        return Optional.of(new Room(masonry,cut,replaced,shell,at(street,dx,dz,0,0,front),at(street,dx,dz,0,0,front+1)));
+        return Optional.of(new Room(masonry,cut,replaced,shell,approach,at(street,dx,dz,0,0,front),at(street,dx,dz,0,0,front+1)));
     }
 }
