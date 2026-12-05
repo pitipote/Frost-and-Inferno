@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "frostinferno",
-  "version": "0.0.1-smoke",
-  "name": "Frost & Inferno (experimental megacaves)",
+  "version": "0.1.0-alpha.1",
+  "name": "Frost & Inferno: Silent Crown (experimental)",
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -16,5 +16,6 @@
   },
   "mixins": [
     "frostinferno.mixins.json"
-  ]
+  ],
+  "description": "Rare underground megacaves and adaptive stone city prototypes. New Overworld chunks only."
 }
