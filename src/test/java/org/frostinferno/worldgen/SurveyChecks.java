@@ -192,6 +192,24 @@ public final class SurveyChecks {
         for(var p:infill.geometry().blocks().keySet())require(snapshot.at(p.x(),p.y(),p.z())==AIR,"Infill avoids obstacles");
         for(var p:infill.geometry().anchors())require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Infill anchors have rock");
         System.out.println("Urban infill test: "+(infill.districts().size()-flexible.districts().size())+" extra modules");
+        CaveSurvey.Terrain cliffFace=(x,y,z)->x>=3||y<0?ROCK:AIR;
+        var cliffRoom=CliffChambers.fit(cliffFace,new StoneArchitecture.Pos(0,0,0),1,0,5).orElseThrow();
+        require(!cliffRoom.excavations().isEmpty(),"Cliff residence genuinely cuts rock");
+        require(!cliffRoom.replacedRock().isEmpty(),"Cliff floor and facade replace measured rock");
+        require(java.util.Collections.disjoint(cliffRoom.excavations(),cliffRoom.retainedShell()),"Retain insulating rock shell");
+        require(java.util.Collections.disjoint(cliffRoom.excavations(),cliffRoom.masonry().keySet()),"Excavations cannot overlap masonry");
+        for(var p:cliffRoom.excavations())require(cliffFace.at(p.x(),p.y(),p.z())==ROCK,"Excavation only in measured rock");
+        var cliffOverlay=(CaveSurvey.Terrain)(x,y,z)->cliffRoom.excavations().contains(new StoneArchitecture.Pos(x,y,z))?AIR:cliffFace.at(x,y,z);
+        var cliffWalk=new java.util.HashMap<>(cliffRoom.masonry());
+        cliffWalk.put(new StoneArchitecture.Pos(0,0,0),StoneArchitecture.Stone.STONE_BRICKS);
+        require(Walkability.connects(cliffWalk,cliffOverlay,new StoneArchitecture.Pos(0,0,0),cliffRoom.center()),"Rock-cut room is walkable");
+        for(int[] direction:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) {
+            CaveSurvey.Terrain rotated=(x,y,z)->x*direction[0]+z*direction[1]>=3||y<0?ROCK:AIR;
+            require(CliffChambers.fit(rotated,new StoneArchitecture.Pos(0,0,0),direction[0],direction[1],5).isPresent(),"Cliff orientation fits measured wall");
+        }
+        CaveSurvey.Terrain wetShell=(x,y,z)->x==6&&y==5&&z==0?BLOCKED:cliffFace.at(x,y,z);
+        require(CliffChambers.fit(wetShell,new StoneArchitecture.Pos(0,0,0),1,0,5).isEmpty(),"Unknown or wet shell refuses excavation");
+        System.out.println("Rock-cut residence: "+cliffRoom.excavations().size()+" interior air blocks, "+cliffRoom.retainedShell().size()+" protected shell blocks");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
