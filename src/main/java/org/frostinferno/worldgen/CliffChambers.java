@@ -41,26 +41,43 @@ public final class CliffChambers {
                                      int front,int width,int depth) {
         if(Math.abs(dx)+Math.abs(dz)!=1||depth<3||depth>7||front<2||front>12||width<1||width>2)
             throw new IllegalArgumentException("Invalid cliff room");
-        int back=front+depth-1;
+        int back=front+depth-1,ceiling=width==1?3:4;
         Map<Pos,StoneArchitecture.Stone> masonry=new HashMap<>();
         Set<Pos> cut=new HashSet<>(),replaced=new HashSet<>(),shell=new HashSet<>(),approach=new HashSet<>();
-        for(int v=front;v<=back+2;v++)for(int u=-width-2;u<=width+2;u++)for(int y=-2;y<=6;y++) {
+        for(int v=front;v<=back+2;v++)for(int u=-width-2;u<=width+2;u++)for(int y=-2;y<=ceiling+2;y++) {
             Pos p=at(street,dx,dz,u,y,v);
-            boolean interior=Math.abs(u)<=width&&y>=0&&y<=4&&v<=back;
+            boolean interior=Math.abs(u)<=width&&y>=0&&y<=ceiling&&v<=back;
             if(!interior) {
-                if(!rock(terrain,p))return Optional.empty();
-                shell.add(p);continue;
+                if(rock(terrain,p)){shell.add(p);continue;}
+                // A natural opening can have an irregular exterior face.
+                // Behind that plane the two-block rock envelope remains mandatory.
+                if(v==front&&air(terrain,p)){approach.add(p);continue;}
+                return Optional.empty();
             }
-            boolean door=v==front&&Math.abs(u)<width&&y>=1&&y<=3;
-            boolean lining=y==0||y==4||v==back||Math.abs(u)==width;
-            if(door&&air(terrain,p)) {approach.add(p);continue;}
-            if(!plain(terrain,p))return Optional.empty();
+            boolean lining=y==0||y==ceiling||v==back||Math.abs(u)==width;
             if(lining) {
-                masonry.put(p,y==0?DEEPSLATE_TILES:y==4?POLISHED_DEEPSLATE:
+                if(plain(terrain,p))replaced.add(p);
+                else if(rock(terrain,p)&&y!=0){shell.add(p);continue;}
+                else if(air(terrain,p)&&v==front) {
+                    if(y==0) {
+                        boolean supported=false;
+                        for(int d=1;d<=8;d++) {
+                            Pos support=at(street,dx,dz,u,-d,v);
+                            if(rock(terrain,support)){shell.add(support);supported=true;break;}
+                            if(!air(terrain,support))return Optional.empty();
+                            masonry.put(support,POLISHED_DEEPSLATE);
+                        }
+                        if(!supported)return Optional.empty();
+                    }
+                } else return Optional.empty();
+                masonry.put(p,y==0?DEEPSLATE_TILES:y==ceiling?POLISHED_DEEPSLATE:
                     v==front?CHISELED_STONE_BRICKS:STONE_BRICKS);
-                replaced.add(p);
-            } else cut.add(p);
+            } else if(plain(terrain,p))cut.add(p);
+            else if(v==front&&air(terrain,p))approach.add(p);
+            else return Optional.empty();
         }
+        // A room must actually be cut into the wall, not just face it.
+        if(cut.size()<4)return Optional.empty();
         // The narrowest passage is one block wide, others are three.
         // Floors may be laid over short voids, or face a plain natural ledge.
         int lane=width-1;
@@ -88,6 +105,7 @@ public final class CliffChambers {
                 approach.add(q);
             }
         }
+        approach.removeAll(masonry.keySet());
         return Optional.of(new Room(masonry,cut,replaced,shell,approach,
             at(street,dx,dz,0,0,front),at(street,dx,dz,0,0,front+1)));
     }
