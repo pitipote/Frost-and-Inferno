@@ -257,6 +257,17 @@ public final class SurveyChecks {
         for(var p:royalExpansion.geometry().blocks().keySet())require(snapshot.at(p.x(),p.y(),p.z())==AIR,"Royal wings avoid obstacles");
         for(var p:royalExpansion.geometry().anchors())require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Royal wings anchored");
         System.out.println("Royal precinct: "+(royalExpansion.districts().size()-flexible.districts().size())+" extra wings");
+        var annex=CliffChambers.annex(cliffFace,cliffRoom,1,0,4).orElseThrow();
+        require(annex.excavations().size()>cliffRoom.excavations().size(),"Deep annex increases excavated volume");
+        require(java.util.Collections.disjoint(annex.retainedShell(),annex.excavations()),"Annex shell preserved");
+        require(java.util.Collections.disjoint(annex.retainedShell(),annex.masonry().keySet()),"Annex shell separate from lining");
+        var annexOverlay=(CaveSurvey.Terrain)(x,y,z)->annex.excavations().contains(new StoneArchitecture.Pos(x,y,z))?AIR:cliffFace.at(x,y,z);
+        var annexWalk=new java.util.HashMap<>(annex.masonry());
+        annexWalk.put(new StoneArchitecture.Pos(0,0,0),StoneArchitecture.Stone.STONE_BRICKS);
+        require(Walkability.connects(annexWalk,annexOverlay,new StoneArchitecture.Pos(0,0,0),annex.center()),"Annex connected through actual doorway");
+        CaveSurvey.Terrain wetAnnex=(x,y,z)->x==11&&y==2&&z==2?BLOCKED:cliffFace.at(x,y,z);
+        require(CliffChambers.annex(wetAnnex,cliffRoom,1,0,4).isEmpty(),"Unsafe deep rock pocket rejects annex");
+        System.out.println("Rock-cut annex: "+(annex.excavations().size()-cliffRoom.excavations().size())+" additional excavations");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
