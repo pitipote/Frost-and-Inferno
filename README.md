@@ -14,14 +14,20 @@ Use a fresh test world or a backup. Install Fabric Loader 0.19.5 or compatible, 
 - High-resolution preview PNGs derived from the exact planned block positions are exported separately by CI.
 
 ## Known limitations
-The city planning stage currently uses the predicted cave field, not a complete scan of all actual generated chunks. A conflicting chunk can reject its entire masonry piece; there is no cross-chunk transaction, so real cities can be incomplete. Aquifers, vanilla structures, complex datapacks and decorations may interfere. The architectural prototypes do not yet match the scale or detail of the approved fixed V6 reference. No compatibility or performance guarantee for existing survival saves.
+The default legacy city mode uses the predicted cave field and chunk-local validation; conflicting chunks can reject an entire masonry piece, so legacy cities may be incomplete. The opt-in measured mode below instead surveys a complete, already loaded, freshly generated region, plans from real dry space and rock support, and preflights every proposed block before a server-thread commit. Its normal survival lifecycle and crash-safe persistence are not yet implemented. Aquifers, vanilla structures, complex datapacks and decorations may interfere. The architectural prototypes do not yet match the scale or detail of the approved fixed V6 reference. No compatibility or performance guarantee for existing survival saves.
+
+## Experimental measured-city mode
+For disposable test worlds only, set `-Dfrostinferno.surveyCities=true`. The legacy fragment placement is bypassed. The server must have all 225 central chunks generated in the same session and already loaded, with no players present. Missing chunks are never force-loaded by the mod; CI explicitly loads the region for testing. The measured plan runs asynchronously on an immutable snapshot, with final terrain and vanilla structure protection checks before placement. This mode does not yet support ordinary player-present survival generation.
+The replay workflow uses three recorded real-terrain snapshots. A connected geometry result is not proof of actual successful world placement, nor of V6 visual fidelity.
+The original fixed V6 reference spans approximately 567 x 381 x 394 blocks including foundations, substantially larger than the current underground alpha. Architectural variants are scaled to measured room; the compact keep is a prototype, not a final V6 metropolis.
 
 ## Diagnostics
 Optional JVM flags:
 - `-Dfrostinferno.disableMegacaves=true`: disable the world-generation hook.
 - `-Dfrostinferno.disableCities=true`: keep caverns but skip masonry.
-- `-Dfrostinferno.worldgenDebug=true`: log carved blocks, protected chunks and rejected city pieces.
+- `-Dfrostinferno.worldgenDebug=true`: log carved blocks, protected chunks, survey progress and rejected pieces.
+- `-Dfrostinferno.exportSurvey=true`: optional local terrain snapshot diagnostic export in measured mode. Disabled by default.
 
 ## Build
 Gradle 9.7.0, JDK 25: `gradle build previewExport`.
-CI runs the Java regression executable, generates model previews, starts a local Fabric dedicated server, and probes three generated cavern regions. A successful CI smoke test is not a full playtest.
+CI runs Java regression checks, actual-geometry previews, the legacy generation integration gate, a separate measured-world integration test, and a replay test of captured real cavern terrain. A successful CI smoke test is not a full playtest.
