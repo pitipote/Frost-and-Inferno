@@ -51,7 +51,11 @@ public final class SeededCityPlacement {
             var lines=new ArrayList<String>();
             plan.city().geometry().blocks().forEach((p,s)->lines.add(p.x()+"\t"+p.y()+"\t"+p.z()+"\tminecraft:"+s.name().toLowerCase(Locale.ROOT)));
             for(var p:plan.city().rockWorks().excavations())lines.add(p.x()+"\t"+p.y()+"\t"+p.z()+"\tminecraft:cave_air");
+            for(var p:plan.city().geometry().clearance())lines.add(p.x()+"\t"+p.y()+"\t"+p.z()+"\t#air");
+            var support=new HashSet<>(plan.city().geometry().anchors());support.addAll(plan.city().rockWorks().retainedShell());
+            for(var p:support)lines.add(p.x()+"\t"+p.y()+"\t"+p.z()+"\t#rock");
             lines.sort(String::compareTo);
+            lines.addFirst("#districts\t"+plan.city().districts().size());
             var tmp=Files.createTempFile(path.getParent(),"plan-",".tmp");
             try {
                 Files.write(tmp,lines);
