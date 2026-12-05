@@ -250,6 +250,13 @@ public final class SurveyChecks {
         CaveSurvey.Terrain tunnelFluid=(x,y,z)->x==4&&y==2&&z==2?BLOCKED:cliffFace.at(x,y,z);
         require(CliffChambers.fit(tunnelFluid,new StoneArchitecture.Pos(0,0,0),1,0,6,1,5).isEmpty(),
             "Unsafe neighboring tunnel volume refuses room");
+        var royalExpansion=RoyalPrecinct.enrich(flexible,snapshot,19L,3);
+        require(royalExpansion.geometry().blocks().entrySet().containsAll(flexible.geometry().blocks().entrySet()),"Royal extensions preserve core");
+        require(Walkability.audit(royalExpansion,snapshot).complete(),"Royal precinct fully accessible");
+        require(royalExpansion.equals(RoyalPrecinct.enrich(flexible,snapshot,19L,3)),"Royal expansion deterministic");
+        for(var p:royalExpansion.geometry().blocks().keySet())require(snapshot.at(p.x(),p.y(),p.z())==AIR,"Royal wings avoid obstacles");
+        for(var p:royalExpansion.geometry().anchors())require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Royal wings anchored");
+        System.out.println("Royal precinct: "+(royalExpansion.districts().size()-flexible.districts().size())+" extra wings");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
