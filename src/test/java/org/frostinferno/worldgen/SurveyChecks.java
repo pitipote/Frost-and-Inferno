@@ -229,6 +229,14 @@ public final class SurveyChecks {
         require(oreSnapshot.at(3,2,0)==ROCK&&!oreSnapshot.excavatable(3,2,0),"Ore supports but cannot be excavated");
         require(CliffInfill.enrich(cliffBase,oreSnapshot,19L,2).rockWorks().excavations().isEmpty(),"No cliff chambers through ore");
         System.out.println("Integrated rock-cut city: "+cliffCity.rockWorks().excavations().size()+" excavations");
+        CaveSurvey.Terrain distantWall=(x,y,z)->x>=8||y<-3?ROCK:AIR;
+        var distantRoom=CliffChambers.fit(distantWall,new StoneArchitecture.Pos(0,0,0),1,0,8,1,5).orElseThrow();
+        require(!distantRoom.excavations().isEmpty(),"Narrow chamber at more distant wall");
+        require(distantRoom.masonry().containsKey(new StoneArchitecture.Pos(4,-2,0)),"Approach extends foundations across a void");
+        require(distantRoom.retainedShell().contains(new StoneArchitecture.Pos(4,-4,0)),"Approach anchored on real rock");
+        CaveSurvey.Terrain blockedApproach=(x,y,z)->x==4&&y==2&&z==0?BLOCKED:distantWall.at(x,y,z);
+        require(CliffChambers.fit(blockedApproach,new StoneArchitecture.Pos(0,0,0),1,0,8,1,5).isEmpty(),
+            "Unsafe approach rejects distant wall");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
