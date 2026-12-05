@@ -44,6 +44,7 @@ public final class CitySurveyCoordinator {
         CaveSurvey.Bounds captureBounds;
         long captureStart,captureMaxNanos;
         int captureTicks;
+        int journalCount;
         Pending(MegacaveField.Cavern c) {
             cave=c;minCX=Math.floorDiv(c.x(),16)-CHUNK_RADIUS;minCZ=Math.floorDiv(c.z(),16)-CHUNK_RADIUS;
         }
@@ -52,6 +53,7 @@ public final class CitySurveyCoordinator {
     private static final class State {
         final Map<MegacaveField.Cavern,Pending> pending=new LinkedHashMap<>();
         final Set<MegacaveField.Cavern> finished=new HashSet<>();
+        boolean journalRestored;
     }
     private CitySurveyCoordinator(){}
     public static boolean enabled() {
@@ -83,9 +85,82 @@ public final class CitySurveyCoordinator {
     private static synchronized Map<ChunkKey,Mask> masks(Pending p) {
         return p.masks.size()==SIDE*SIDE?Map.copyOf(p.masks):Map.of();
     }
-    private static synchronized void finish(ServerLevel level,Pending p) {
-        var state=WORLDS.get(level);
-        if(state!=null){state.pending.remove(p.cave);state.finished.add(p.cave);}
+    private static void finish(ServerLevel level,Pending p) {
+        synchronized(CitySurveyCoordinator.class) {
+            var state=WORLDS.get(level);
+            if(state!=null){state.pending.remove(p.cave);state.finished.add(p.cave);}
+        }
+        if(persistentEnabled())try{journal(level).remove(p.cave.x(),p.cave.z());}
+        catch(java.io.IOException e){LOG.warn("Could not remove finished pending survey checkpoint",e);}
+    }
+    private static boolean persistentEnabled() {
+        return Boolean.getBoolean("frostinferno.persistentSurveys");
+    }
+    private static SurveyJournal journal(ServerLevel level) {
+        return new SurveyJournal(level.getServer().getWorldPath(LevelResource.ROOT));
+    }
+    private static synchronized boolean needsRestore(ServerLevel level) {
+        var state=WORLDS.computeIfAbsent(level,l->new State());
+        if(state.journalRestored)return false;
+        state.journalRestored=true;return true;
+    }
+    private static synchronized int mergeCheckpoint(ServerLevel level,SurveyJournal.Checkpoint cp) {
+        var state=WORLDS.computeIfAbsent(level,l->new State());
+        if(state.finished.contains(cp.cave()))return 0;
+        var p=state.pending.get(cp.cave());
+        if(p==null) {
+            if(state.pending.size()>=4)return 0;
+            p=new Pending(cp.cave());state.pending.put(cp.cave(),p);
+        }
+        int before=p.masks.size();
+        for(var e:cp.entries())p.masks.putIfAbsent(new ChunkKey(e.x(),e.z()),new Mask(e.minY(),e.height(),e.protection()));
+        p.journalCount=cp.entries().size();
+        return p.masks.size()-before;
+    }
+    private static void restoreJournal(ServerLevel level) {
+        if(!persistentEnabled()||!needsRestore(level))return;
+        try {
+            var j=journal(level);
+            for(var path:j.files()) {
+                try {
+                    var cp=j.read(path);var c=cp.cave();
+                    if(!MegacaveField.candidateAt(level.getSeed(),c.x(),c.z()).filter(c::equals).isPresent())continue;
+                    if(ledger(level).status(c.x(),c.z())!=CityBuildLedger.Status.UNCLAIMED) {
+                        j.remove(c.x(),c.z());continue;
+                    }
+                    int restored=mergeCheckpoint(level,cp);
+                    if(restored>0)LOG.info("FROST_JOURNAL_RESTORED cave {},{} masks={}",c.x(),c.z(),restored);
+                }catch(java.io.IOException|RuntimeException e){LOG.warn("Invalid pending survey ignored: "+path,e);}
+            }
+        }catch(java.io.IOException e){LOG.warn("Pending survey discovery failed",e);}
+    }
+    private static synchronized SurveyJournal.Checkpoint checkpoint(Pending p) {
+        if(p.masks.isEmpty()||p.masks.size()==p.journalCount)return null;
+        var entries=new ArrayList<SurveyJournal.Entry>();
+        for(var e:p.masks.entrySet()) {
+            var m=e.getValue();var k=e.getKey();
+            entries.add(new SurveyJournal.Entry(k.x(),k.z(),m.minY,m.height,m.bits));
+        }
+        entries.sort(Comparator.comparingInt(SurveyJournal.Entry::x).thenComparingInt(SurveyJournal.Entry::z));
+        return new SurveyJournal.Checkpoint(p.cave,entries);
+    }
+    private static void checkpointPending(ServerLevel level) {
+        if(!persistentEnabled())return;
+        for(var p:pending(level)) {
+            var cp=checkpoint(p);if(cp==null)continue;
+            try {
+                journal(level).write(cp);
+                p.journalCount=cp.entries().size();
+                LOG.info("FROST_JOURNAL_SAVED cave {},{} masks={}",p.cave.x(),p.cave.z(),p.journalCount);
+            }catch(java.io.IOException e){LOG.warn("Pending survey checkpoint failed",e);}
+        }
+    }
+    private static void permanentlySkip(ServerLevel level,Pending p) {
+        if(!persistentEnabled())return;
+        try {
+            var l=ledger(level);
+            if(l.claim(p.cave.x(),p.cave.z()))l.complete(p.cave.x(),p.cave.z(),false);
+        }catch(java.io.IOException e){LOG.error("Could not persist skipped cave; removing pending checkpoint",e);}
     }
     private static Map<ChunkKey,ChunkAccess> loaded(ServerLevel level,Pending p) {
         Map<ChunkKey,ChunkAccess> out=new HashMap<>();
@@ -133,6 +208,7 @@ public final class CitySurveyCoordinator {
     /** Server thread only, at end of level tick. */
     public static void tick(ServerLevel level) {
         if(!enabled())return;
+        restoreJournal(level);
         if(!survivalEnabled()&&!level.players().isEmpty())return;
         if(survivalEnabled()) {
             // Observe every tick, not only the slower planning interval.
@@ -140,9 +216,11 @@ public final class CitySurveyCoordinator {
             for(var p:pending(level))if(playerNear(level,p)) {
                 if(p.future!=null)p.future.cancel(false);
                 LOG.info("FROST_SURVEY_VISITED cave {},{}; candidate abandoned",p.cave.x(),p.cave.z());
+                permanentlySkip(level,p);
                 finish(level,p);
             }
         }
+        if(level.getGameTime()%100==0)checkpointPending(level);
         var items=pending(level);
         // Keep only one active capture or plan per dimension. Resolve every
         // chunk again each tick; never retain live chunk references off-thread.
@@ -232,7 +310,7 @@ public final class CitySurveyCoordinator {
                 // With players online, never revert to an unbounded same-tick
                 // capture after repeated failures. Instead retry incrementally.
                 if(survivalEnabled()&&!level.players().isEmpty()) {
-                    p.capture=new TerrainSnapshot.Builder(b);p.captureBounds=b;p.captureStart=time;
+                    p.capture=new TerrainSnapshot.Builder(b);p.captureBounds=b;p.captureStart=time;p.captureTicks=0;p.captureMaxNanos=0;
                     return;
                 }
                 var snapshot=MinecraftTerrainSnapshot.capture(b,chunks,protection(p,mask));
