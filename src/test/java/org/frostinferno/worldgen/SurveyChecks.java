@@ -237,6 +237,13 @@ public final class SurveyChecks {
         CaveSurvey.Terrain blockedApproach=(x,y,z)->x==4&&y==2&&z==0?BLOCKED:distantWall.at(x,y,z);
         require(CliffChambers.fit(blockedApproach,new StoneArchitecture.Pos(0,0,0),1,0,8,1,5).isEmpty(),
             "Unsafe approach rejects distant wall");
+        CaveSurvey.Terrain irregularEntrance=(x,y,z)->x==3&&y>=1&&y<=4&&Math.abs(z)>=2?AIR:cliffFace.at(x,y,z);
+        var irregularRoom=CliffChambers.fit(irregularEntrance,new StoneArchitecture.Pos(0,0,0),1,0,3,2,5).orElseThrow();
+        require(!irregularRoom.excavations().isEmpty(),"Irregular front face does not prevent an enclosed room");
+        require(irregularRoom.approachClearance().contains(new StoneArchitecture.Pos(3,2,3)),"Natural opening outside facade remains reserved");
+        CaveSurvey.Terrain piercedShell=(x,y,z)->x==4&&y==2&&z==3?BLOCKED:irregularEntrance.at(x,y,z);
+        require(CliffChambers.fit(piercedShell,new StoneArchitecture.Pos(0,0,0),1,0,3,2,5).isEmpty(),
+            "Unsafe deeper shell still blocks cliff residence");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
