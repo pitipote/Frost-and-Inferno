@@ -45,6 +45,7 @@ class Server:
             stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
         self.q=queue.Queue()
         self.rejections=[]
+        self.batch=0
         def reader():
             for line in self.p.stdout:
                 print(line,end="",flush=True)
@@ -70,18 +71,19 @@ class Server:
         raise TimeoutError("Server condition not reached")
     def load(self,chunks):
         assert len(chunks)<=8
+        self.batch+=1
         for x,z in chunks:self.send(f"forceload add {x*16} {z*16}")
         done=set()
         deadline=time.monotonic()+120
         next_probe=0
         while time.monotonic()<deadline:
             line=self.line()
-            m=re.search(r"FROST_LOADED_(\d+)",line)
-            if m and "[Server]" in line:done.add(int(m.group(1)))
+            m=re.search(r"FROST_LOADED_(\d+)_(\d+)",line)
+            if m and "[Server]" in line and int(m.group(1))==self.batch:done.add(int(m.group(2)))
             if len(done)==len(chunks):return
             if time.monotonic()>=next_probe:
                 for i,(x,z) in enumerate(chunks):
-                    if i not in done:self.send(f"execute if loaded {x*16} 0 {z*16} run say FROST_LOADED_{i}")
+                    if i not in done:self.send(f"execute if loaded {x*16} 0 {z*16} run say FROST_LOADED_{self.batch}_{i}")
                 next_probe=time.monotonic()+3
         raise TimeoutError(f"Chunks not loaded: {chunks}")
     def unload(self,chunks):
@@ -181,6 +183,7 @@ def generate(name,reverse=False):
             for i in range(0,len(keys),8):
                 group=keys[i:i+8]
                 srv.load(group);srv.unload(group)
+                if path.read_bytes()!=data:raise AssertionError("Plan changed after restart or cache eviction")
                 if not reverse and i==halfway and (x,z)==CAVES[0]:
                     srv.stop();srv.close()
                     srv=Server(name)
