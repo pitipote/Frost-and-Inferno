@@ -16,6 +16,10 @@ public final class CliffInfill {
     private static boolean intersects(Set<Pos> a,Set<Pos> b){return !Collections.disjoint(a,b);}
     public static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,CaveSurvey.Terrain terrain,
                                                     long seed,int limit) {
+        return enrich(base,terrain,seed,limit,Boolean.getBoolean("frostinferno.cliffAnnexes"));
+    }
+    public static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,CaveSurvey.Terrain terrain,
+                                                    long seed,int limit,boolean annexes) {
         if(limit<0||limit>8)throw new IllegalArgumentException("Invalid cliff limit");
         if(limit==0)return base;
         var blocks=new HashMap<>(base.geometry().blocks());
@@ -62,7 +66,7 @@ public final class CliffInfill {
             if(fitted.isEmpty())continue;
             var r=fitted.get();fittedCount++;
             // Keep the accepted room as a fallback if a deeper annex cannot fit.
-            if(Boolean.getBoolean("frostinferno.cliffAnnexes")) {
+            if(annexes) {
                 var expanded=CliffChambers.annex(terrain,r,c.dx,c.dz,4);
                 if(expanded.isEmpty())expanded=CliffChambers.annex(terrain,r,-c.dz,c.dx,3);
                 if(expanded.isEmpty())expanded=CliffChambers.annex(terrain,r,c.dz,-c.dx,3);
