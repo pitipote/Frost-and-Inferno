@@ -5,6 +5,7 @@ import java.util.*;
 
 public final class SurveyReplay {
     public static void main(String[] args) throws Exception {
+        System.setProperty("frostinferno.cliffAnnexes","true");
         Path input=Path.of(args.length>0?args[0]:"build/replay-input");
         Path out=Path.of("build","replay-previews");Files.createDirectories(out);
         int tested=0,passed=0;
