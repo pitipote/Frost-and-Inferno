@@ -286,6 +286,13 @@ public final class SurveyChecks {
                 require(rebuilt.excavatable(x,y,z)==snapshot.excavatable(x,y,z),"Incremental snapshot ore identity");
             }
         System.out.println("Incremental snapshot: "+sliced.captured()+" cells validated");
+        var linked=CityBlueprint.addStreetLinks(flexible,snapshot,19L,4);
+        require(linked.geometry().blocks().entrySet().containsAll(flexible.geometry().blocks().entrySet()),"Street links preserve existing geometry");
+        require(Walkability.audit(linked,snapshot).complete(),"Secondary street network remains accessible");
+        require(linked.equals(CityBlueprint.addStreetLinks(flexible,snapshot,19L,4)),"Street links deterministic");
+        for(var p:linked.geometry().blocks().keySet())require(snapshot.at(p.x(),p.y(),p.z())==AIR,"Street links fit dry space");
+        for(var p:linked.geometry().anchors())require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Street links supported");
+        System.out.println("Secondary street network: "+(linked.geometry().blocks().size()-flexible.geometry().blocks().size())+" extra blocks");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
