@@ -151,6 +151,81 @@ public final class CityBlueprint {
         }
         return Optional.empty();
     }
+    /** Extra pedestrian links between exposed, already reachable street edges.
+     * The district tree remains the mandatory connectivity backbone. Extra
+     * streets cannot remove masonry or consume the clearance of an existing
+     * building, and are not represented as new districts. */
+    public static SurveyedCity addStreetLinks(SurveyedCity base,CaveSurvey.Terrain terrain,long seed,int limit) {
+        if(limit<0||limit>6)throw new IllegalArgumentException("Invalid street-link limit");
+        if(limit==0)return base;
+        var g=new CityBlueprint(terrain,seed);
+        var royal=base.districts().getFirst().site();
+        var root=new Pos(royal.x(),royal.y(),royal.z());
+        var blocks=new HashMap<>(base.geometry().blocks());
+        var clear=new HashSet<>(base.geometry().clearance());
+        var anchors=new HashSet<>(base.geometry().anchors());
+        var works=base.rockWorks();
+        if(!works.excavations().isEmpty())throw new IllegalArgumentException("Add streets before cliff work");
+        var floors=Walkability.reachable(blocks,terrain,root);
+        List<Pos> ends=new ArrayList<>();
+        for(var p:floors) {
+            if(base.districts().stream().noneMatch(d->Math.abs(p.y()-d.site().y())<=2))continue;
+            if(Math.hypot((double)p.x()-royal.x(),(double)p.z()-royal.z())<royal.radius()+3)continue;
+            if(Math.floorMod(p.x()+p.z(),4)!=0)continue;
+            if(!blocks.containsKey(new Pos(p.x()+1,p.y(),p.z()))||
+               !blocks.containsKey(new Pos(p.x()-1,p.y(),p.z()))||
+               !blocks.containsKey(new Pos(p.x(),p.y(),p.z()+1))||
+               !blocks.containsKey(new Pos(p.x(),p.y(),p.z()-1)))ends.add(p);
+        }
+        ends.sort(Comparator.comparingInt(Pos::x).thenComparingInt(Pos::z).thenComparingInt(Pos::y));
+        if(ends.size()>512) {
+            var sampled=new ArrayList<Pos>();
+            for(int j=0;j<512;j++)sampled.add(ends.get(j*ends.size()/512));
+            ends=sampled;
+        }
+        record Link(Pos a,Pos b,double length){}
+        List<Link> options=new ArrayList<>();
+        for(int j=0;j<ends.size();j++)for(int k=j+1;k<ends.size();k++) {
+            var a=ends.get(j);var b=ends.get(k);
+            double distance=Math.hypot((double)a.x()-b.x(),(double)a.z()-b.z());
+            if(distance<10||distance>42||Math.abs(a.y()-b.y())>distance/3)continue;
+            options.add(new Link(a,b,distance+Math.abs(a.y()-b.y())*2));
+        }
+        options.sort(Comparator.comparingDouble(Link::length)
+            .thenComparing(l->l.a,Comparator.comparingInt(Pos::x).thenComparingInt(Pos::z).thenComparingInt(Pos::y))
+            .thenComparing(l->l.b,Comparator.comparingInt(Pos::x).thenComparingInt(Pos::z).thenComparingInt(Pos::y)));
+        int added=0,tried=0;
+        Set<Pos> used=new HashSet<>();
+        for(var option:options) {
+            if(added>=limit||tried++>=1600)break;
+            if(used.contains(option.a)||used.contains(option.b))continue;
+            var a=new CityPlanner.Site(-1,option.a.x(),option.a.y(),option.a.z(),0,5,1,false);
+            var b=new CityPlanner.Site(-2,option.b.x(),option.b.y(),option.b.z(),0,5,1,false);
+            var route=g.walkingRoute(a,b,1);
+            if(route.isEmpty())continue;
+            var path=route.get();
+            if(!Collections.disjoint(path.clearance,blocks.keySet()))continue;
+            var fresh=new HashMap<>(path.deck);
+            fresh.keySet().removeAll(blocks.keySet());
+            if(fresh.size()<12||!Collections.disjoint(fresh.keySet(),clear)
+                ||!Collections.disjoint(fresh.keySet(),anchors))continue;
+            // Keep at least six genuinely new walkable floor cells so this is
+            // an extra route rather than merely decorative foundation infill.
+            int newFloors=0;
+            for(var p:fresh.keySet())if(path.clearance.contains(new Pos(p.x(),p.y()+1,p.z())))newFloors++;
+            if(newFloors<6)continue;
+            var combined=new HashMap<>(blocks);combined.putAll(fresh);
+            var nextClear=new HashSet<>(clear);nextClear.addAll(path.clearance);
+            var nextAnchors=new HashSet<>(anchors);nextAnchors.addAll(path.anchors);
+            var city=new SurveyedCity(base.districts(),base.routes(),new Piece(combined,nextClear,nextAnchors),works);
+            if(!Walkability.audit(city,terrain).complete())continue;
+            blocks=combined;clear=nextClear;anchors=nextAnchors;used.add(option.a);used.add(option.b);added++;
+        }
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_STREET_LINKS added={} attempts={} extraBlocks={}",
+                added,Math.min(tried,1600),blocks.size()-base.geometry().blocks().size());
+        return new SurveyedCity(base.districts(),base.routes(),new Piece(blocks,clear,anchors),works);
+    }
     private boolean pier(Map<Pos,StoneArchitecture.Stone> out,Set<Pos> anchors,int x,int y,int z,int maxDepth) {
         List<Pos> pending=new ArrayList<>();
         for(int d=0;d<=maxDepth;d++) {
