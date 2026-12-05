@@ -124,6 +124,22 @@ public final class SurveyChecks {
         for(var p:flexible.geometry().anchors())
             require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Flexible anchors have actual rock");
         System.out.println("Flexible measured city: "+flexible.districts().size()+" connected districts");
+        // Walking audit distinguishes a graph edge from a physically usable walkway.
+        var walkA=new CityPlanner.Site(1,0,12,0,12,22,1.0,false);
+        var walkB=new CityPlanner.Site(2,8,13,0,7,12,1.0,false);
+        var walkDistricts=java.util.List.of(new CityPlanner.District(walkA,CityPlanner.Kind.PALACE),
+            new CityPlanner.District(walkB,CityPlanner.Kind.RESIDENCES));
+        var walkRoutes=java.util.List.of(new CityPlanner.Route(1,2,9));
+        var walkBlocks=new java.util.HashMap<StoneArchitecture.Pos,StoneArchitecture.Stone>();
+        for(int x=0;x<=8;x++)walkBlocks.put(new StoneArchitecture.Pos(x,x<4?12:13,0),
+            StoneArchitecture.Stone.STONE_BRICKS);
+        var walkCity=new CityBlueprint.SurveyedCity(walkDistricts,walkRoutes,
+            new CityBlueprint.Piece(walkBlocks,java.util.Set.of(),java.util.Set.of()));
+        require(Walkability.audit(walkCity,open).complete(),"Continuous stepped walkway connects districts");
+        walkBlocks.remove(new StoneArchitecture.Pos(4,13,0));
+        var brokenCity=new CityBlueprint.SurveyedCity(walkDistricts,walkRoutes,
+            new CityBlueprint.Piece(walkBlocks,java.util.Set.of(),java.util.Set.of()));
+        require(!Walkability.audit(brokenCity,open).complete(),"Graph edge cannot hide a missing bridge block");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
