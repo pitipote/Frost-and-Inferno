@@ -34,6 +34,8 @@ public final class CitySurveyCoordinator {
         final int minCX,minCZ;
         final Map<ChunkKey,Mask> masks=new HashMap<>();
         CompletableFuture<Optional<CityBlueprint.SurveyedCity>> future;
+        int attempts;
+        long retryAfter;
         Pending(MegacaveField.Cavern c) {
             cave=c;minCX=Math.floorDiv(c.x(),16)-CHUNK_RADIUS;minCZ=Math.floorDiv(c.z(),16)-CHUNK_RADIUS;
         }
@@ -114,23 +116,35 @@ public final class CitySurveyCoordinator {
             if(chunks.isEmpty())return;
             try {
                 var result=p.future.join();
-                if(result.isEmpty())LOG.info("FROST_SURVEY_EMPTY cave {},{}",p.cave.x(),p.cave.z());
-                else if(commit(level,p,result.get(),chunks,protection(p,masks(p))))
-                    LOG.info("FROST_SURVEY_CITY cave {},{} districts={} blocks={}",
-                        p.cave.x(),p.cave.z(),result.get().districts().size(),result.get().geometry().blocks().size());
-                else LOG.warn("FROST_SURVEY_REJECT cave {},{} terrain changed before commit",p.cave.x(),p.cave.z());
+                if(result.isEmpty()) {
+                    LOG.info("FROST_SURVEY_EMPTY cave {},{}",p.cave.x(),p.cave.z());
+                } else {
+                    CommitResult outcome=commit(level,p,result.get(),chunks,protection(p,masks(p)));
+                    if(outcome==CommitResult.SUCCESS) {
+                        LOG.info("FROST_SURVEY_CITY cave {},{} districts={} blocks={}",
+                            p.cave.x(),p.cave.z(),result.get().districts().size(),result.get().geometry().blocks().size());
+                    } else if(outcome==CommitResult.STALE&&p.attempts<3) {
+                        LOG.info("FROST_SURVEY_RETRY cave {},{} attempt={}",p.cave.x(),p.cave.z(),p.attempts+1);
+                        p.future=null;p.retryAfter=level.getGameTime()+100;
+                        return;
+                    } else LOG.warn("FROST_SURVEY_REJECT cave {},{} outcome={}",p.cave.x(),p.cave.z(),outcome);
+                }
             } catch(RuntimeException e) {
                 LOG.error("Measured city survey failed",e);
-            } finally {finish(level,p);}
+                LOG.warn("FROST_SURVEY_REJECT cave {},{} outcome=EXCEPTION",p.cave.x(),p.cave.z());
+            }
+            finish(level,p);
             return;
         }
         for(var p:items) {
+            if(level.getGameTime()<p.retryAfter)continue;
             var mask=masks(p);if(mask.isEmpty())continue;
             var chunks=loaded(level,p);if(chunks.isEmpty())continue;
             try {
                 long time=System.nanoTime();
                 var b=bounds(p,chunks);
                 var snapshot=MinecraftTerrainSnapshot.capture(b,chunks,protection(p,mask));
+                p.attempts++;
                 LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={}",p.cave.x(),p.cave.z(),chunks.size(),
                     (System.nanoTime()-time)/1_000_000);
                 var cave=p.cave;
@@ -151,26 +165,34 @@ public final class CitySurveyCoordinator {
     }
     private static boolean matches(Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt,Pos p,boolean rock) {
         var c=chunks.get(new ChunkKey(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
-        if(c==null||p.y()<c.getMinY()+8||p.y()>=c.getMinY()+c.getHeight()-8||
-            p.y()>c.getHeight(Heightmap.Types.OCEAN_FLOOR,Math.floorMod(p.x(),16),Math.floorMod(p.z(),16))-24)return false;
         var pos=new BlockPos(p.x(),p.y(),p.z());
-        if(protectedAt.test(pos))return false;
-        var s=c.getBlockState(pos);
-        return s.getFluidState().isEmpty()&&(rock?CityPlacement.naturalRock(s):s.isAir());
+        String reason=null;
+        if(c==null)reason="missing chunk";
+        else if(p.y()<c.getMinY()+8||p.y()>=c.getMinY()+c.getHeight()-8)reason="vertical bounds";
+        else if(p.y()>c.getHeight(Heightmap.Types.OCEAN_FLOOR,Math.floorMod(p.x(),16),Math.floorMod(p.z(),16))-24)reason="surface buffer";
+        else if(protectedAt.test(pos))reason="protected volume";
+        else {
+            var s=c.getBlockState(pos);
+            if(!s.getFluidState().isEmpty())reason="fluid "+s;
+            else if(!(rock?CityPlacement.naturalRock(s):s.isAir()))reason="unexpected block "+s;
+        }
+        if(reason!=null)LOG.warn("FROST_SURVEY_STALE at={} expected={} reason={}",p,rock?"rock":"air",reason);
+        return reason==null;
     }
+    private enum CommitResult { SUCCESS, STALE, WRITE_FAILED }
     private record Write(BlockPos pos,BlockState oldState,BlockState newState) {}
-    private static boolean commit(ServerLevel level,Pending p,CityBlueprint.SurveyedCity city,
+    private static CommitResult commit(ServerLevel level,Pending p,CityBlueprint.SurveyedCity city,
                                   Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
-        if(!level.players().isEmpty())return false;
+        if(!level.players().isEmpty())return CommitResult.STALE;
         var geometry=city.geometry();
-        for(var q:geometry.anchors())if(!matches(chunks,protectedAt,q,true))return false;
-        for(var q:geometry.clearance())if(!matches(chunks,protectedAt,q,false))return false;
+        for(var q:geometry.anchors())if(!matches(chunks,protectedAt,q,true))return CommitResult.STALE;
+        for(var q:geometry.clearance())if(!matches(chunks,protectedAt,q,false))return CommitResult.STALE;
         var entries=new ArrayList<>(geometry.blocks().entrySet());
         entries.sort(Comparator.<Map.Entry<Pos,StoneArchitecture.Stone>>comparingInt(e->e.getKey().y())
             .thenComparingInt(e->e.getKey().x()).thenComparingInt(e->e.getKey().z()));
         List<Write> writes=new ArrayList<>();
         for(var e:entries) {
-            var q=e.getKey();if(!matches(chunks,protectedAt,q,false))return false;
+            var q=e.getKey();if(!matches(chunks,protectedAt,q,false))return CommitResult.STALE;
             var pos=new BlockPos(q.x(),q.y(),q.z());
             writes.add(new Write(pos,level.getBlockState(pos),CityPlacement.material(e.getValue())));
         }
@@ -187,7 +209,7 @@ public final class CitySurveyCoordinator {
                 if(level.getBlockState(w.pos).equals(w.newState))level.setBlock(w.pos,w.oldState,2|16);
             }
             LOG.error("Measured city transaction failed",failure);
-            return false;
+            return CommitResult.WRITE_FAILED;
         }
         Set<ChunkKey> sampled=new HashSet<>();
         for(int i=entries.size()-1;i>=0&&sampled.size()<12;i--) {
@@ -195,6 +217,6 @@ public final class CitySurveyCoordinator {
             if(sampled.add(new ChunkKey(Math.floorDiv(q.x(),16),Math.floorDiv(q.z(),16))))
                 LOG.info("FROST_SURVEY_PROBE {} {} {} minecraft:{}",q.x(),q.y(),q.z(),e.getValue().name().toLowerCase(Locale.ROOT));
         }
-        return !writes.isEmpty();
+        return writes.isEmpty()?CommitResult.WRITE_FAILED:CommitResult.SUCCESS;
     }
 }
