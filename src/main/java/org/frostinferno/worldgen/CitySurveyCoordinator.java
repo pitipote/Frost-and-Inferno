@@ -42,7 +42,8 @@ public final class CitySurveyCoordinator {
         long retryAfter;
         TerrainSnapshot.Builder capture;
         CaveSurvey.Bounds captureBounds;
-        long captureStart;
+        long captureStart,captureMaxNanos;
+        int captureTicks;
         Pending(MegacaveField.Cavern c) {
             cave=c;minCX=Math.floorDiv(c.x(),16)-CHUNK_RADIUS;minCZ=Math.floorDiv(c.z(),16)-CHUNK_RADIUS;
         }
@@ -160,12 +161,15 @@ public final class CitySurveyCoordinator {
                 int read=0;
                 do {read+=p.capture.step(reader,8192);}
                 while(!p.capture.complete()&&read<cap&&System.nanoTime()-start<budget);
+                p.captureTicks++;
+                p.captureMaxNanos=Math.max(p.captureMaxNanos,System.nanoTime()-start);
                 if(p.capture.complete()) {
                     var snapshot=p.capture.finish();var b=p.captureBounds;
                     p.capture=null;p.captureBounds=null;
                     p.attempts++;
                     LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={} incremental=true",p.cave.x(),p.cave.z(),chunks.size(),
                         (System.nanoTime()-p.captureStart)/1_000_000);
+                    LOG.info("FROST_CAPTURE_TIMING cave {},{} ticks={} maxSliceMs={}",p.cave.x(),p.cave.z(),p.captureTicks,p.captureMaxNanos/1_000_000.0);
                     var cave=p.cave;
                     p.future=CompletableFuture.supplyAsync(()->plan(snapshot,b,cave));
                 }
@@ -221,7 +225,7 @@ public final class CitySurveyCoordinator {
                 if((survivalEnabled()&&!level.players().isEmpty()
                     ||Boolean.getBoolean("frostinferno.incrementalSurvey"))&&p.attempts<2) {
                     p.capture=new TerrainSnapshot.Builder(b);
-                    p.captureBounds=b;p.captureStart=time;
+                    p.captureBounds=b;p.captureStart=time;p.captureTicks=0;p.captureMaxNanos=0;
                     LOG.info("FROST_CAPTURE_BEGIN cave {},{} cells={}",p.cave.x(),p.cave.z(),p.capture.total());
                     return;
                 }
