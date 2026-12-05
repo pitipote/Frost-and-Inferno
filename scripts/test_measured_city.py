@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the opt-in measured-terrain city transaction on a real disposable world."""
+import os
 import pathlib
 import queue
 import re
@@ -43,9 +44,10 @@ capture=False
 audit=None
 results=[]
 verified_cities=[]
+verified_excavations=[]
 city_center=None
 def begin(i):
-    global index, sample_deadline, next_probe, probes, hits, city, capture, audit, city_center
+    global index, sample_deadline, next_probe, probes, hits, city, capture, audit, city_center, excavation
     index=i
     probes=[]
     hits=set()
@@ -53,6 +55,7 @@ def begin(i):
     city_center=None
     capture=False
     audit=None
+    excavation=None
     send("forceload add "+fixtures[i])
     sample_deadline=time.monotonic()+240
     next_probe=time.monotonic()+5
@@ -72,6 +75,12 @@ try:
         m=re.search(r"FROST_SURVEY_PROBE (-?\d+ -?\d+ -?\d+ minecraft:[a-z_]+)",line)
         if m and "INFO" in line and m.group(1) not in probes:
             probes.append(m.group(1))
+        m=re.search(r"FROST_SURVEY_EXCAVATION cave (-?\d+),(-?\d+) excavated=(\d+) replaced=(\d+) shell=(\d+)",line)
+        if m and "INFO" in line:
+            x,z,cuts,replaced,shell=map(int,m.groups())
+            x0,z0,x1,z1=map(int,fixtures[index].split())
+            if x0<=x<=x1 and z0<=z<=z1:
+                excavation=(cuts,replaced,shell)
         m=re.search(r"FROST_SURVEY_AUDIT cave (-?\d+),(-?\d+) verified=(\d+)/(\d+)",line)
         if m and "INFO" in line:
             x,z,verified,total=map(int,m.groups())
@@ -93,7 +102,9 @@ try:
                 and audit is not None and audit[0]==audit[1]==city[1] and audit[0]>0)
         if passed or failed or time.monotonic()>=sample_deadline:
             results.append(bool(passed))
-            if passed: verified_cities.append(city_center)
+            if passed:
+                verified_cities.append(city_center)
+                if excavation is not None: verified_excavations.append(excavation)
             print(f"MEASURED RESULT {index+1}: capture={capture}, city={city}, audit={audit}, verified_chunks={len(hits)}, passed={passed}",flush=True)
             send("forceload remove "+fixtures[index])
             if index+1>=len(fixtures):
@@ -115,5 +126,8 @@ try:
         if not state.is_file() or state.read_bytes()!=b"\x02":
             sys.exit(f"Completed city ledger missing after server shutdown: {x},{z}")
     print(f"MEASURED LEDGER: {len(verified_cities)} completed cities recorded on disk")
+    print(f"MEASURED CLIFF: {verified_excavations}")
+    if os.environ.get("FROST_REQUIRE_CLIFF")=="true" and not any(c>0 and r>0 and s>0 for c,r,s in verified_excavations):
+        sys.exit("No verified rock-cut residences in the generated caverns")
 finally:
     if p.poll() is None:p.kill()
