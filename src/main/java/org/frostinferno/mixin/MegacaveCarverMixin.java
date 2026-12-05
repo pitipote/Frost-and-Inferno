@@ -12,6 +12,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.frostinferno.worldgen.MegacaveField;
+import org.frostinferno.worldgen.CityPlacement;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -52,6 +53,7 @@ public abstract class MegacaveCarverMixin {
                     chunk.setBlockState(pos,air,0);
             }
         }
+        CityPlacement.place(chunk,cave);
     }
     private static boolean naturalRock(BlockState s) {
         return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
