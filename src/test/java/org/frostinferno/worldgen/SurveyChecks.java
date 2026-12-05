@@ -71,7 +71,12 @@ public final class SurveyChecks {
             if(x>=80&&x<=87&&z>=0&&z<=110&&y>=12&&y<85)return BLOCKED;
             return open.at(x,y,z);
         };
-        var surveyed=CityBlueprint.planSurveyed(irregular,b,19L,4).orElseThrow();
+        var snapshot=TerrainSnapshot.capture(b,irregular);
+        require(snapshot.at(82,20,50)==BLOCKED,"Snapshot retains protected obstacle");
+        require(snapshot.at(-1,20,50)==BLOCKED,"Outside snapshot remains unknown");
+        require(snapshot.at(30,8,50)==ROCK,"Snapshot retains foundation");
+        require(snapshot.at(30,20,50)==AIR,"Snapshot retains air");
+        var surveyed=CityBlueprint.planSurveyed(snapshot,b,19L,4).orElseThrow();
         require(surveyed.districts().size()>=2,"Measured city has connected districts");
         require(surveyed.routes().size()==surveyed.districts().size()-1,"Measured city is connected");
         for(var p:surveyed.geometry().blocks().keySet())
