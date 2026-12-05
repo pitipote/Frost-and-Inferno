@@ -38,8 +38,12 @@ public final class CliffInfill {
                     if(face==CaveSurvey.Material.BLOCKED)break;
                     if(face!=CaveSurvey.Material.ROCK)continue;
                     long h=hash(seed^p.x()*73428767L^p.y()*131071L^p.z()*912931L^d[0]*31L^d[1]*73L^front*191L);
-                    for(int width=2;width>=1;width--)
-                        options.add(new Candidate(p,d[0],d[1],front,width,3+(int)Math.floorMod(h,5),h));
+                    // Try a room deeper inside the rock mass, linked by a narrow
+                    // audited tunnel, when the first natural face is too irregular.
+                    for(int setback=0;setback<=4&&front+setback<=12;setback++)
+                        for(int width=2;width>=1;width--)
+                            options.add(new Candidate(p,d[0],d[1],front+setback,width,
+                                3+(int)Math.floorMod(h,5),h+setback));
                     break;
                 }
             }
