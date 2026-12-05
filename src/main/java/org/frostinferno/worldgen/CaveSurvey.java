@@ -97,6 +97,104 @@ public final class CaveSurvey {
         }
         return Optional.of(new CityPlanner.Route(a.id(),b.id(),horizontal+3.0*Math.abs(dy)));
     }
+    public record RankedSite(CityPlanner.Site site,double quality) {}
+    public record FlexibleSurvey(List<RankedSite> palaces,List<RankedSite> districts) {
+        public FlexibleSurvey {palaces=List.copyOf(palaces);districts=List.copyOf(districts);}
+    }
+    private int supportDepth(int x,int y,int z,int limit) {
+        for(int d=1;d<=limit;d++) {
+            var m=at(x,y-d,z);
+            if(m==Material.ROCK)return d;
+            if(m!=Material.AIR)return Integer.MAX_VALUE;
+        }
+        return Integer.MAX_VALUE;
+    }
+    private record Sample(double support,double free) {}
+    private Sample sample(int x,int y,int z,int radius,int height) {
+        int step=Math.max(3,radius/3),n=0,supported=0,air=0,total=0;
+        for(int dx=-radius;dx<=radius;dx+=step)for(int dz=-radius;dz<=radius;dz+=step) {
+            if(dx*dx+dz*dz>radius*radius)continue;
+            n++;
+            if(supportDepth(x+dx,y,z+dz,5)<=5)supported++;
+            for(int h=0;h<height;h+=4) {
+                total++;
+                if(at(x+dx,y+h,z+dz)==Material.AIR)air++;
+            }
+        }
+        return new Sample((double)supported/n,(double)air/total);
+    }
+    /** Coarse ranking for exact geometry fitting. Unlike the conservative cylinder
+     * survey this does not assert that every sampled site is fully buildable.
+     * Each final block, opening, and foundation is checked by CityBlueprint.
+     */
+    public static FlexibleSurvey flexibleSites(Terrain terrain,Bounds bounds,int palaceX,int palaceZ,int palaceRadius) {
+        var s=new CaveSurvey(terrain,bounds);
+        NavigableMap<Integer,List<RankedSite>> palaceTiers=new TreeMap<>();
+        Map<Long,List<RankedSite>> districtBins=new HashMap<>();
+        int id=0;
+        int[][] royal={{28,50},{24,42},{20,34},{16,28},{12,22}};
+        int[][] urban={{16,28},{12,22},{10,18},{8,14},{7,12}};
+        for(int x=bounds.minX+8;x<=bounds.maxX-8;x+=4)for(int z=bounds.minZ+8;z<=bounds.maxZ-8;z+=4) {
+            double dist=Math.hypot((double)x-palaceX,(double)z-palaceZ);
+            boolean central=dist<=palaceRadius;
+            boolean urbanGrid=Math.floorMod(x-bounds.minX-8,8)==0&&Math.floorMod(z-bounds.minZ-8,8)==0;
+            if(!central&&!urbanGrid)continue;
+            for(int y=bounds.minY+5;y<=bounds.maxY-12;y++) {
+                if(s.at(x,y,z)!=Material.AIR)continue;
+                int support=s.supportDepth(x,y,z,4);
+                if(support>4)continue;
+                if(s.clearance(x,y,z,8)<8)continue;
+                if(central)for(var tier:royal) {
+                    int r=tier[0],h=tier[1];
+                    if(y+h>bounds.maxY||x-r<bounds.minX||x+r>bounds.maxX||z-r<bounds.minZ||z+r>bounds.maxZ)continue;
+                    Sample fit=s.sample(x,y,z,r,h);
+                    if(fit.support<0.72||fit.free<0.77)continue;
+                    var site=new CityPlanner.Site(id++,x,y,z,r,h,fit.support,false);
+                    double quality=fit.free*120+fit.support*30-dist*0.24-support*1.5;
+                    palaceTiers.computeIfAbsent(r,k->new ArrayList<>()).add(new RankedSite(site,quality));
+                }
+                if(urbanGrid)for(var tier:urban) {
+                    int r=tier[0],h=tier[1];
+                    if(y+h>bounds.maxY||x-r<bounds.minX||x+r>bounds.maxX||z-r<bounds.minZ||z+r>bounds.maxZ)continue;
+                    Sample fit=s.sample(x,y,z,r,h);
+                    if(fit.support<0.65||fit.free<0.80)continue;
+                    var site=new CityPlanner.Site(id++,x,y,z,r,h,fit.support,s.cliff(x,y,z,r));
+                    double quality=fit.free*100+fit.support*25+r*1.5+h*0.25-support;
+                    long bin=((long)Math.floorDiv(x-bounds.minX,16)<<32)|(Math.floorDiv(z-bounds.minZ,16)&0xffffffffL);
+                    districtBins.computeIfAbsent(bin,k->new ArrayList<>()).add(new RankedSite(site,quality));
+                }
+            }
+        }
+        Comparator<RankedSite> quality=Comparator.comparingDouble(RankedSite::quality).reversed()
+            .thenComparingInt(a->a.site.id());
+        List<RankedSite> palaces=new ArrayList<>(),districts=new ArrayList<>();
+        for(var tier:palaceTiers.descendingKeySet()) {
+            var options=palaceTiers.get(tier);options.sort(quality);
+            Map<Long,Integer> perCell=new HashMap<>();
+            int kept=0;
+            for(var candidate:options) {
+                var site=candidate.site;
+                long key=((long)Math.floorDiv(site.x(),8)<<32)|(Math.floorDiv(site.z(),8)&0xffffffffL);
+                if(perCell.getOrDefault(key,0)>=3)continue;
+                palaces.add(candidate);perCell.merge(key,1,Integer::sum);
+                if(++kept>=28)break;
+            }
+        }
+        for(var options:districtBins.values()) {
+            options.sort(quality);
+            Set<Integer> radii=new HashSet<>();
+            int kept=0;
+            // Keep compact alternatives, not only the largest fit in a bin.
+            for(var candidate:options) {
+                if(!radii.add(candidate.site.radius()))continue;
+                districts.add(candidate);
+                if(++kept>=3)break;
+            }
+        }
+        districts.sort(quality);
+        if(districts.size()>420)districts=new ArrayList<>(districts.subList(0,420));
+        return new FlexibleSurvey(palaces,districts);
+    }
     public static Survey scan(Terrain terrain,Bounds bounds) {
         CaveSurvey s=new CaveSurvey(terrain,bounds);
         List<CityPlanner.Site> sites=new ArrayList<>();
