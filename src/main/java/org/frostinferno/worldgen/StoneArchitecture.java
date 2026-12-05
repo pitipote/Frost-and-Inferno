@@ -194,8 +194,34 @@ public final class StoneArchitecture {
         }
         box(cx-rx,base+height+1,cz-rz,cx+rx,base+height+1,cz+rz,Stone.DEEPSLATE_TILES);
     }
+    /** Reduced royal keep for constrained natural platforms, never a fixed city copy. */
+    private void compactPalace(long seed) {
+        if(site.radius()<16||budget<27)throw new IllegalArgumentException("Compact palace needs radius 16 and clearance 28");
+        int r=Math.min(10,site.radius()/2);
+        int h=Math.min(17,budget-12);
+        shell(0,0,r,r,0,h,true);
+        for(int side:new int[]{-1,1}) {
+            if(fitsBox(side*(r+2),0,2,4)) {
+                shell(side*(r+2),0,2,4,0,Math.min(8,h-3),true);
+                hipRoof(side*(r+2),0,Math.min(8,h-3)+2,2,3,3);
+            }
+            if(fitsBox(0,side*(r+3),5,2))gallery(0,side*(r+3),5,2,0,5);
+            for(int z:new int[]{-4,4})box(side*4,1,z,side*4,h-1,z,Stone.POLISHED_DEEPSLATE);
+        }
+        int keep=Math.min(7,budget-h-6);
+        shell(0,0,4,4,h+1,keep,false);
+        int top=h+keep+3;
+        spire(0,0,top,3,Math.min(5,budget-top));
+        int offset=r-2;
+        for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1}) {
+            int height=3+(int)((seed>>>((sx+1)*8+(sz+1)*2))&1);
+            roundTower(sx*offset,sz*offset,h+1,2,height,true);
+            int base=h+height+2;
+            dome(sx*offset,sz*offset,base,2,Math.min(4,budget-base));
+        }
+    }
     private void palace(long seed) {
-        if(site.radius()<24||budget<41) throw new IllegalArgumentException("Palace requires large site");
+        if(site.radius()<24||budget<41){compactPalace(seed);return;}
         int r=Math.min(14,site.radius()/2);
         int h=Math.min(24,budget-16);
         shell(0,0,r,r,0,h,true);
