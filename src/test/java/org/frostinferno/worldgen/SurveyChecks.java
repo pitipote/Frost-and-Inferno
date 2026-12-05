@@ -293,6 +293,37 @@ public final class SurveyChecks {
         for(var p:linked.geometry().blocks().keySet())require(snapshot.at(p.x(),p.y(),p.z())==AIR,"Street links fit dry space");
         for(var p:linked.geometry().anchors())require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Street links supported");
         System.out.println("Secondary street network: "+(linked.geometry().blocks().size()-flexible.geometry().blocks().size())+" extra blocks");
+        try {
+            var root=java.nio.file.Files.createTempDirectory("frost-pending-journal");
+            try {
+                var j=new SurveyJournal(root);
+                var cave=new MegacaveField.Cavern(512,0,569,170,45,165,99L);
+                var bits=new java.util.BitSet();bits.set(17);bits.set(10000);
+                var entry=new SurveyJournal.Entry(32,35,-64,384,bits);
+                var cp=new SurveyJournal.Checkpoint(cave,java.util.List.of(entry));
+                j.write(cp);bits.clear();
+                var loaded=new SurveyJournal(root).read(j.files().getFirst());
+                require(loaded.equals(cp),"Pending chunk masks survive journal reopen");
+                require(loaded.entries().getFirst().protection().get(10000),"Mask bits preserved");
+                var copy=loaded.entries().getFirst().protection();copy.clear();
+                require(loaded.entries().getFirst().protection().get(17),"Journal masks immutable");
+                var second=new SurveyJournal.Entry(33,35,-64,384,new java.util.BitSet());
+                j.write(new SurveyJournal.Checkpoint(cave,java.util.List.of(entry,second)));
+                require(j.read(j.files().getFirst()).entries().size()==2,"Checkpoint atomic replacement");
+                boolean duplicate=false;
+                try{new SurveyJournal.Checkpoint(cave,java.util.List.of(entry,entry));}
+                catch(IllegalArgumentException expected){duplicate=true;}
+                require(duplicate,"Duplicate mask coordinates refused");
+                j.remove(cave.x(),cave.z());
+                require(j.files().isEmpty(),"Completed candidate checkpoint removed");
+            }finally {
+                try(var paths=java.nio.file.Files.walk(root)) {
+                    for(var file:paths.sorted(java.util.Comparator.reverseOrder()).toList())
+                        java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }catch(java.io.IOException e){throw new AssertionError("Pending survey journal",e);}
+        System.out.println("Pending survey journal round-trip and immutable masks validated");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
