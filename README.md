@@ -3,6 +3,8 @@
 Experimental Fabric world-generation mod for Minecraft Java **26.1.2**, Java 25. This repository implements the underground megacave/city layer, not a replacement for the Frost & Inferno terrain datapack.
 
 ## Validated dedicated-server prototype
+The [rock-cut residence integration test](https://github.com/pitipote/Frost-and-Inferno/actions/runs/47579838436) passed: cave (1616, 471) contained 19 connected built ensembles and 12,417 audited masonry blocks, including one residence with 14 excavated blocks, 38 stone replacements and 360 retained shell blocks. The other successful cave retained 18 ensembles without a suitable excavated room. [Validated experimental JAR](https://github.com/pitipote/Frost-and-Inferno/actions/runs/47579838436/artifacts/15958291075).
+
 The subsequent [densified city test](https://github.com/pitipote/Frost-and-Inferno/actions/runs/47578081098) passed with two cities of 18 connected built ensembles and 20,300 audited masonry blocks, including completion files persisted after shutdown. [Validated experimental JAR](https://github.com/pitipote/Frost-and-Inferno/actions/runs/47578081098/artifacts/15957221906).
 The measured-city workflow [47576473681](https://github.com/pitipote/Frost-and-Inferno/actions/runs/47576473681) passed with two complete cities, ten districts each, and 17,702 individually verified masonry blocks. The corresponding [experimental JAR artifact](https://github.com/pitipote/Frost-and-Inferno/actions/runs/47576473681/artifacts/15957000389) predates the new persistent construction ledger. This is not a normal survival release.
 
@@ -26,7 +28,7 @@ The replay workflow uses three recorded real-terrain snapshots. A connected geom
 The original fixed V6 reference spans approximately 567 x 381 x 394 blocks including foundations, substantially larger than the current underground alpha. Architectural variants are scaled to measured room; the compact keep is a prototype, not a final V6 metropolis.
 
 ## Experimental cliff residences
-The optional `-Dfrostinferno.cliffCities=true` switch extends measured cities with rooms excavated into thick rock walls beside reachable streets. The plan reserves the surrounding natural rock shell, checks the approach and floor, and distinguishes ordinary masonry, plain stone replacements, and excavations. Ores remain available as structural support but cannot be excavated by this architectural feature. Older diagnostic captures lacking mineral identities are read as non-excavatable rock. All changed blocks and retained shell positions are checked before and after the world transaction. This feature is still under live-world validation; do not enable it in an existing valued save.
+The optional `-Dfrostinferno.cliffCities=true` switch extends measured cities with rooms excavated into thick rock walls beside reachable streets. The plan reserves the surrounding natural rock shell, checks the approach and floor, and distinguishes ordinary masonry, plain stone replacements, and excavations. Ores remain available as structural support but cannot be excavated by this architectural feature. Older diagnostic captures lacking mineral identities are read as non-excavatable rock. All changed blocks and retained shell positions are checked before and after the world transaction. The first real-world excavation integration passed on an empty dedicated server. It is still experimental; do not enable it in an existing valued save.
 
 ## Diagnostics
 Optional JVM flags:
