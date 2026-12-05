@@ -15,9 +15,18 @@ public final class CityBlueprint {
     private record Path(Map<Pos,StoneArchitecture.Stone> deck,Set<Pos> clearance,Set<Pos> anchors) {}
     private static final Map<MegacaveField.Cavern,Map<Key,Piece>> CACHE=new LinkedHashMap<>(16,0.75f,true);
     private final MegacaveField.Cavern cave;
-    private CityBlueprint(MegacaveField.Cavern cave) {this.cave=cave;}
+    private final CaveSurvey.Terrain terrain;
+    private final long seed;
+    private CityBlueprint(MegacaveField.Cavern cave) {
+        this.cave=cave;this.seed=cave.seed();
+        this.terrain=(x,y,z)->MegacaveField.shouldCarve(cave,x,y,z,320,-64,319)
+            ?CaveSurvey.Material.AIR:CaveSurvey.Material.ROCK;
+    }
+    private CityBlueprint(CaveSurvey.Terrain terrain,long seed) {
+        this.cave=null;this.terrain=Objects.requireNonNull(terrain);this.seed=seed;
+    }
     private boolean air(int x,int y,int z) {
-        return MegacaveField.shouldCarve(cave,x,y,z,320,-64,319);
+        return terrain.at(x,y,z)==CaveSurvey.Material.AIR;
     }
     private boolean air(Pos p) {return air(p.x(),p.y(),p.z());}
     private Optional<CityPlanner.Site> site(int id,int x,int y,int z,int radius,boolean cliff) {
@@ -73,16 +82,18 @@ public final class CityBlueprint {
         List<Pos> pending=new ArrayList<>();
         for(int d=0;d<=maxDepth;d++) {
             var p=new Pos(x,y-d,z);
-            if(!air(p)) {
+            var material=terrain.at(p.x(),p.y(),p.z());
+            if(material==CaveSurvey.Material.ROCK) {
                 anchors.add(p);for(var q:pending)out.putIfAbsent(q,POLISHED_DEEPSLATE);return true;
             }
+            if(material!=CaveSurvey.Material.AIR)return false;
             pending.add(p);
         }
         return false;
     }
     private Optional<Piece> building(CityPlanner.District d) {
         var site=d.site();
-        Map<Pos,StoneArchitecture.Stone> out=new HashMap<>(StoneArchitecture.generate(d,cave.seed()).blocks());
+        Map<Pos,StoneArchitecture.Stone> out=new HashMap<>(StoneArchitecture.generate(d,seed).blocks());
         if(out.keySet().stream().anyMatch(p->!air(p)))return Optional.empty();
         Set<Pos> anchors=new HashSet<>(),clear=new HashSet<>();
         for(var p:List.copyOf(out.keySet())) {
@@ -190,6 +201,100 @@ public final class CityBlueprint {
         Set<Key> keys=new HashSet<>(byBlock.keySet());keys.addAll(byClear.keySet());keys.addAll(byAnchor.keySet());
         for(var k:keys)result.put(k,new Piece(byBlock.getOrDefault(k,Map.of()),byClear.getOrDefault(k,Set.of()),byAnchor.getOrDefault(k,Set.of())));
         return Map.copyOf(result);
+    }
+    /** Complete connected blueprint for an immutable, measured terrain snapshot.
+     * Unlike the legacy predicted chunk cache, this method selects sites from
+     * actual survey data and rejects unsuitable buildings and corridors BEFORE returning.
+     * The caller must guarantee a stable snapshot and perform a final atomic preflight.
+     * This pure method never loads chunks or writes blocks.
+     */
+    public record SurveyedCity(List<CityPlanner.District> districts,
+                              List<CityPlanner.Route> routes,Piece geometry) {
+        public SurveyedCity {
+            districts=List.copyOf(districts);routes=List.copyOf(routes);
+        }
+    }
+    public static Optional<SurveyedCity> planSurveyed(CaveSurvey.Terrain snapshot,
+            CaveSurvey.Bounds bounds,long seed,int maximumDistricts) {
+        if(maximumDistricts<2||maximumDistricts>12)throw new IllegalArgumentException("District limit 2–12");
+        CaveSurvey.Terrain bounded=(x,y,z)->bounds.contains(x,y,z)
+            ?Objects.requireNonNullElse(snapshot.at(x,y,z),CaveSurvey.Material.BLOCKED)
+            :CaveSurvey.Material.BLOCKED;
+        var scan=CaveSurvey.scan(bounded,bounds);
+        var g=new CityBlueprint(bounded,seed);
+        // Keep alternative sites so failure of a large building does not invalidate the entire city.
+        var candidates=scan.sites().stream().filter(s->s.radius()>=24&&s.clearance()>=42&&!s.cliff())
+            .sorted(Comparator.comparingInt(CityPlanner.Site::radius).reversed()
+                .thenComparing(Comparator.comparingInt(CityPlanner.Site::clearance).reversed())
+                .thenComparingInt(CityPlanner.Site::id)).limit(12).toList();
+        SurveyedCity best=null;
+        for(var palace:candidates) {
+            var primary=new CityPlanner.District(palace,CityPlanner.Kind.PALACE);
+            var first=g.building(primary);
+            if(first.isEmpty())continue;
+            List<CityPlanner.District> districts=new ArrayList<>();districts.add(primary);
+            List<CityPlanner.Route> links=new ArrayList<>();
+            Set<Integer> ids=new HashSet<>();ids.add(palace.id());
+            Set<Integer> rejected=new HashSet<>();
+            Map<Pos,StoneArchitecture.Stone> blocks=new HashMap<>(first.get().blocks());
+            Set<Pos> clear=new HashSet<>(first.get().clearance()),anchors=new HashSet<>(first.get().anchors());
+            Map<Integer,CityPlanner.Site> sites=new HashMap<>();
+            for(var s:scan.sites())sites.put(s.id(),s);
+            var edges=scan.routes().stream().sorted(Comparator.comparingDouble(CityPlanner.Route::cost)
+                .thenComparingInt(CityPlanner.Route::from).thenComparingInt(CityPlanner.Route::to)).toList();
+            while(districts.size()<maximumDistricts) {
+                boolean added=false;
+                for(var edge:edges) {
+                    boolean from=ids.contains(edge.from()),to=ids.contains(edge.to());
+                    if(from==to)continue;
+                    var a=sites.get(from?edge.from():edge.to());
+                    var b=sites.get(from?edge.to():edge.from());
+                    if(rejected.contains(b.id()))continue;
+                    if(districts.stream().anyMatch(d->{
+                        var s=d.site();
+                        return Math.hypot((double)s.x()-b.x(),(double)s.z()-b.z())<s.radius()+b.radius()+4;
+                    }))continue;
+                    if(districts.stream().anyMatch(d->crosses(a,b,d.site())))continue;
+                    var path=g.route(a,b);
+                    if(path.isEmpty())continue;
+                    CityPlanner.Kind kind=b.cliff()?CityPlanner.Kind.CLIFF_HOMES:
+                        districts.size()==1?CityPlanner.Kind.GATE:
+                        districts.size()%4==3&&b.clearance()>=30?CityPlanner.Kind.TOWER:
+                        districts.size()%4==2&&b.radius()>=12?CityPlanner.Kind.HALL:CityPlanner.Kind.RESIDENCES;
+                    var district=new CityPlanner.District(b,kind);
+                    var piece=g.building(district);
+                    if(piece.isEmpty()) {
+                        district=new CityPlanner.District(b,CityPlanner.Kind.RESIDENCES);
+                        piece=g.building(district);
+                    }
+                    if(piece.isEmpty()){rejected.add(b.id());continue;}
+                    var p=piece.get();var bridge=path.get();
+                    if(p.blocks().keySet().stream().anyMatch(q->blocks.containsKey(q)||clear.contains(q)))continue;
+                    if(p.clearance().stream().anyMatch(blocks::containsKey))continue;
+                    // Existing masonry may only be opened in the corridor through its endpoint district.
+                    boolean obstructed=false;
+                    for(var q:bridge.clearance) {
+                        if(blocks.containsKey(q)&&Math.hypot((double)q.x()-a.x(),(double)q.z()-a.z())>a.radius()) {
+                            obstructed=true;break;
+                        }
+                    }
+                    if(obstructed)continue;
+                    blocks.putAll(p.blocks());clear.addAll(p.clearance());anchors.addAll(p.anchors());
+                    bridge.clearance.forEach(blocks::remove);
+                    blocks.putAll(bridge.deck);clear.addAll(bridge.clearance);anchors.addAll(bridge.anchors);
+                    districts.add(district);links.add(edge);ids.add(b.id());added=true;break;
+                }
+                if(!added)break;
+            }
+            if(districts.size()<2)continue;
+            clear.removeAll(blocks.keySet());anchors.removeAll(blocks.keySet());
+            if(blocks.keySet().stream().anyMatch(p->!g.air(p))||clear.stream().anyMatch(p->!g.air(p))
+                ||anchors.stream().anyMatch(p->bounded.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK))continue;
+            var result=new SurveyedCity(districts,links,new Piece(blocks,clear,anchors));
+            if(best==null||result.districts().size()>best.districts().size())best=result;
+            if(districts.size()==maximumDistricts)break;
+        }
+        return Optional.ofNullable(best);
     }
     private static Key key(Pos p) {return new Key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16));}
     public static synchronized Optional<Piece> piece(MegacaveField.Cavern cave,int chunkX,int chunkZ) {
