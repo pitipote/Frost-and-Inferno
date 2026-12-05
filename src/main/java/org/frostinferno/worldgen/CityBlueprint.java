@@ -1,0 +1,154 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+
+/** Chunk-indexed deterministic prototype. The geological field provides a predicted
+ * snapshot; the actual Minecraft adapter must separately validate each chunk.
+ * No global claim of real-world fit is made by this class. */
+public final class CityBlueprint {
+    public record Piece(Map<Pos,StoneArchitecture.Stone> blocks,Set<Pos> clearance,Set<Pos> anchors) {
+        public Piece { blocks=Map.copyOf(blocks); clearance=Set.copyOf(clearance); anchors=Set.copyOf(anchors); }
+    }
+    private record Key(int x,int z) {}
+    private record Path(Map<Pos,StoneArchitecture.Stone> deck,Set<Pos> clearance,Set<Pos> anchors) {}
+    private static final Map<MegacaveField.Cavern,Map<Key,Piece>> CACHE=new LinkedHashMap<>(16,0.75f,true);
+    private final MegacaveField.Cavern cave;
+    private CityBlueprint(MegacaveField.Cavern cave) {this.cave=cave;}
+    private boolean air(int x,int y,int z) {
+        return MegacaveField.shouldCarve(cave,x,y,z,320,-64,319);
+    }
+    private boolean air(Pos p) {return air(p.x(),p.y(),p.z());}
+    private Optional<CityPlanner.Site> site(int id,int x,int y,int z,int radius,boolean cliff) {
+        int clear=60,n=0,supported=0;
+        for(int dx=-radius;dx<=radius;dx+=3) for(int dz=-radius;dz<=radius;dz+=3) {
+            if(dx*dx+dz*dz>radius*radius) continue;
+            n++;
+            if(!air(x+dx,y-1,z+dz)&&!air(x+dx,y-3,z+dz)) supported++;
+            int h=0;while(h<60&&air(x+dx,y+h,z+dz))h++;
+            clear=Math.min(clear,h);
+        }
+        double support=(double)supported/n;
+        if(clear<(id==0?42:12)||support<(id==0?0.85:0.7))return Optional.empty();
+        return Optional.of(new CityPlanner.Site(id,x,y,z,radius,clear,support,cliff));
+    }
+    private Optional<Path> route(CityPlanner.Site a,CityPlanner.Site b) {
+        double dist=Math.hypot((double)b.x()-a.x(),(double)b.z()-a.z());
+        if(dist<1||dist>110) return Optional.empty();
+        double begin=Math.min(a.radius(),dist/3),end=dist-Math.min(b.radius(),dist/3);
+        if(end<=begin||Math.abs(b.y()-a.y())>(end-begin)/2.0) return Optional.empty();
+        int n=(int)Math.ceil(dist*2);
+        double nx=-(b.z()-a.z())/dist,nz=(b.x()-a.x())/dist;
+        Map<Pos,StoneArchitecture.Stone> deck=new HashMap<>();
+        Set<Pos> clear=new HashSet<>(),anchors=new HashSet<>();
+        for(int i=0;i<=n;i++) {
+            double t=(double)i/n, d=dist*t;
+            double v=Math.max(0,Math.min(1,(d-begin)/(end-begin)));
+            int y=(int)Math.round(a.y()+v*(b.y()-a.y()));
+            int cx=(int)Math.round(a.x()+t*(b.x()-a.x())),cz=(int)Math.round(a.z()+t*(b.z()-a.z()));
+            for(int w=-2;w<=2;w++) {
+                int x=(int)Math.round(cx+nx*w),z=(int)Math.round(cz+nz*w);
+                if(!air(x,y,z))return Optional.empty();
+                deck.put(new Pos(x,y,z),DEEPSLATE_TILES);
+                for(int h=1;h<=4;h++) {
+                    var p=new Pos(x,y+h,z);if(!air(p))return Optional.empty();clear.add(p);
+                }
+            }
+            if(i%24==0||i==n) {
+                for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++) {
+                    int x=cx+dx,z=cz+dz;
+                    if(!pier(deck,anchors,x,y-1,z,35))return Optional.empty();
+                }
+            }
+        }
+        clear.removeAll(deck.keySet());
+        return Optional.of(new Path(deck,clear,anchors));
+    }
+    private boolean pier(Map<Pos,StoneArchitecture.Stone> out,Set<Pos> anchors,int x,int y,int z,int maxDepth) {
+        List<Pos> pending=new ArrayList<>();
+        for(int d=0;d<=maxDepth;d++) {
+            var p=new Pos(x,y-d,z);
+            if(!air(p)) {
+                anchors.add(p);for(var q:pending)out.putIfAbsent(q,POLISHED_DEEPSLATE);return true;
+            }
+            pending.add(p);
+        }
+        return false;
+    }
+    private Optional<Piece> building(CityPlanner.District d) {
+        var site=d.site();
+        Map<Pos,StoneArchitecture.Stone> out=new HashMap<>(StoneArchitecture.generate(d,cave.seed()).blocks());
+        if(out.keySet().stream().anyMatch(p->!air(p)))return Optional.empty();
+        Set<Pos> anchors=new HashSet<>(),clear=new HashSet<>();
+        for(var p:List.copyOf(out.keySet())) {
+            if(p.y()!=site.y())continue;
+            // Each floor column is checked for solid support, and short gaps receive masonry.
+            if(!pier(out,anchors,p.x(),p.y()-1,p.z(),12))return Optional.empty();
+        }
+        // Preserve the actual interior/door void rather than putting masonry through natural obstructions.
+        int max=out.keySet().stream().mapToInt(Pos::y).max().orElse(site.y());
+        int r=site.radius();
+        for(int dx=-r;dx<=r;dx++)for(int dz=-r;dz<=r;dz++) {
+            var floor=new Pos(site.x()+dx,site.y(),site.z()+dz);
+            if(!out.containsKey(floor))continue;
+            for(int y=site.y()+1;y<=max;y++) {
+                var p=new Pos(floor.x(),y,floor.z());
+                if(!out.containsKey(p)&&air(p))clear.add(p);
+            }
+        }
+        return Optional.of(new Piece(out,clear,anchors));
+    }
+    private Map<Key,Piece> generate() {
+        var center=site(0,cave.x(),cave.y()-14,cave.z(),24,false);
+        if(center.isEmpty())return Map.of();
+        var palace=center.get();
+        List<CityPlanner.Site> sites=new ArrayList<>();sites.add(palace);
+        List<CityPlanner.Route> routes=new ArrayList<>();
+        Map<Integer,Path> paths=new HashMap<>();
+        int id=1;
+        for(var t:MegacaveField.terraces(cave)) {
+            var candidate=site(id++,t.x(),t.y(),t.z(),Math.min(t.radius()-2,18),false);
+            if(candidate.isEmpty())continue;
+            var s=candidate.get();var path=route(palace,s);
+            if(path.isEmpty())continue;
+            sites.add(s);paths.put(s.id(),path.get());
+            routes.add(new CityPlanner.Route(0,s.id(),Math.hypot((double)s.x()-palace.x(),(double)s.z()-palace.z())));
+        }
+        var plan=CityPlanner.plan(sites,routes,cave.seed(),6);
+        if(plan.isEmpty())return Map.of();
+        var first=building(plan.get().districts().getFirst());
+        if(first.isEmpty())return Map.of();
+        Map<Pos,StoneArchitecture.Stone> blocks=new HashMap<>(first.get().blocks());
+        Set<Pos> clear=new HashSet<>(first.get().clearance()),anchors=new HashSet<>(first.get().anchors());
+        int districts=1;
+        for(var d:plan.get().districts()) {
+            if(d.kind()==CityPlanner.Kind.PALACE)continue;
+            var b=building(d);var path=paths.get(d.site().id());
+            if(b.isEmpty()||path==null)continue;
+            blocks.putAll(b.get().blocks());clear.addAll(b.get().clearance());anchors.addAll(b.get().anchors());
+            for(var p:path.clearance)blocks.remove(p); // planned doorway, never an actual block removal
+            blocks.putAll(path.deck);clear.addAll(path.clearance);anchors.addAll(path.anchors);districts++;
+        }
+        if(districts<2)return Map.of();
+        clear.removeAll(blocks.keySet());anchors.removeAll(blocks.keySet());
+        Map<Key,Map<Pos,StoneArchitecture.Stone>> byBlock=new HashMap<>();
+        Map<Key,Set<Pos>> byClear=new HashMap<>(),byAnchor=new HashMap<>();
+        for(var e:blocks.entrySet())byBlock.computeIfAbsent(key(e.getKey()),k->new HashMap<>()).put(e.getKey(),e.getValue());
+        for(var p:clear)byClear.computeIfAbsent(key(p),k->new HashSet<>()).add(p);
+        for(var p:anchors)byAnchor.computeIfAbsent(key(p),k->new HashSet<>()).add(p);
+        Map<Key,Piece> result=new HashMap<>();
+        Set<Key> keys=new HashSet<>(byBlock.keySet());keys.addAll(byClear.keySet());keys.addAll(byAnchor.keySet());
+        for(var k:keys)result.put(k,new Piece(byBlock.getOrDefault(k,Map.of()),byClear.getOrDefault(k,Set.of()),byAnchor.getOrDefault(k,Set.of())));
+        return Map.copyOf(result);
+    }
+    private static Key key(Pos p) {return new Key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16));}
+    public static synchronized Optional<Piece> piece(MegacaveField.Cavern cave,int chunkX,int chunkZ) {
+        var pieces=CACHE.get(cave);
+        if(pieces==null) {
+            pieces=new CityBlueprint(cave).generate();CACHE.put(cave,pieces);
+            while(CACHE.size()>4)CACHE.remove(CACHE.keySet().iterator().next());
+        }
+        return Optional.ofNullable(pieces.get(new Key(chunkX,chunkZ)));
+    }
+}
