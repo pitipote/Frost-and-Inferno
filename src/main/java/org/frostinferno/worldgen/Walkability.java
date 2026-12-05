@@ -14,7 +14,7 @@ public final class Walkability {
         public boolean complete(){return totalDistricts>0&&reachableDistricts==totalDistricts;}
     }
     private static Pos offset(Pos p,int dx,int dy,int dz) {return new Pos(p.x()+dx,p.y()+dy,p.z()+dz);}
-    private static Set<Pos> reachable(Map<Pos,StoneArchitecture.Stone> blocks,CaveSurvey.Terrain terrain,Pos root) {
+    static Set<Pos> reachable(Map<Pos,StoneArchitecture.Stone> blocks,CaveSurvey.Terrain terrain,Pos root) {
         Set<Pos> floors=new HashSet<>();
         for(var p:blocks.keySet()) {
             var a=offset(p,0,1,0);var b=offset(p,0,2,0);
