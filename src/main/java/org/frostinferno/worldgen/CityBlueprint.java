@@ -281,10 +281,31 @@ public final class CityBlueprint {
      * The caller must guarantee a stable snapshot and perform a final atomic preflight.
      * This pure method never loads chunks or writes blocks.
      */
+    public record RockWorks(Set<Pos> excavations,Set<Pos> replacements,Set<Pos> retainedShell) {
+        public RockWorks {
+            excavations=Set.copyOf(excavations);replacements=Set.copyOf(replacements);
+            retainedShell=Set.copyOf(retainedShell);
+            if(!Collections.disjoint(excavations,replacements)||!Collections.disjoint(excavations,retainedShell)
+                ||!Collections.disjoint(replacements,retainedShell))
+                throw new IllegalArgumentException("Overlapping cliff rock works");
+        }
+        public static RockWorks empty(){return new RockWorks(Set.of(),Set.of(),Set.of());}
+    }
     public record SurveyedCity(List<CityPlanner.District> districts,
-                              List<CityPlanner.Route> routes,Piece geometry) {
+                              List<CityPlanner.Route> routes,Piece geometry,RockWorks rockWorks) {
+        public SurveyedCity(List<CityPlanner.District> districts,List<CityPlanner.Route> routes,Piece geometry) {
+            this(districts,routes,geometry,RockWorks.empty());
+        }
         public SurveyedCity {
             districts=List.copyOf(districts);routes=List.copyOf(routes);
+            Objects.requireNonNull(rockWorks);
+            if(!geometry.blocks().keySet().containsAll(rockWorks.replacements())
+                ||!Collections.disjoint(geometry.blocks().keySet(),rockWorks.excavations())
+                ||!Collections.disjoint(geometry.blocks().keySet(),rockWorks.retainedShell())
+                ||!Collections.disjoint(geometry.clearance(),rockWorks.excavations())
+                ||!Collections.disjoint(geometry.anchors(),rockWorks.excavations())
+                ||!Collections.disjoint(geometry.anchors(),rockWorks.replacements()))
+                throw new IllegalArgumentException("Cliff works conflict with city geometry");
         }
     }
     public static Optional<SurveyedCity> planSurveyed(CaveSurvey.Terrain snapshot,
