@@ -25,16 +25,24 @@ public final class SurveyReplay {
                     continue;
                 }
                 var core=city.get();
-                var result=UrbanInfill.enrich(core,snapshot,cave.seed(),8);var g=result.geometry();
+                var dense=UrbanInfill.enrich(core,snapshot,cave.seed(),8);
+                var result=CliffInfill.enrich(dense,snapshot,cave.seed(),6);var g=result.geometry();
+                System.out.println("REPLAY CLIFF "+name+" rooms="+(result.districts().size()-dense.districts().size())
+                    +" excavations="+result.rockWorks().excavations().size());
                 System.out.println("REPLAY INFILL "+name+" added="+(result.districts().size()-core.districts().size())
                     +" extraBlocks="+(g.blocks().size()-core.geometry().blocks().size()));
                 if(result.routes().size()!=result.districts().size()-1)throw new AssertionError("Disconnected city");
-                for(var p:g.blocks().keySet())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)
+                for(var p:g.blocks().keySet())if(result.rockWorks().replacements().contains(p)
+                    ?!snapshot.excavatable(p.x(),p.y(),p.z()):snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)
                     throw new AssertionError("Masonry intersects measured obstacle");
                 for(var p:g.clearance())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)
                     throw new AssertionError("Clearance intersects measured obstacle");
                 for(var p:g.anchors())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)
                     throw new AssertionError("Unsupported masonry");
+                for(var p:result.rockWorks().excavations())if(!snapshot.excavatable(p.x(),p.y(),p.z()))
+                    throw new AssertionError("Cliff excavation intersects protected rock");
+                for(var p:result.rockWorks().retainedShell())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)
+                    throw new AssertionError("Cliff shell is not intact rock");
                 var walking=Walkability.audit(result,snapshot);
                 System.out.println("REPLAY WALKABILITY "+name+" reachable="+walking.reachableDistricts()+"/"+walking.totalDistricts()+" missing="+walking.unreachableIds());
                 if(!walking.complete())throw new AssertionError("Inaccessible districts: "+walking.unreachableIds());
