@@ -26,6 +26,7 @@ jobs:
       - run: gradle build --stacktrace
       - name: Validate native structure starts and real chunk generation
         env:
+          FROST_REQUIRE_NATIVE: 'true'
           JAVA_TOOL_OPTIONS: '-Dfrostinferno.nativeCities=true -Dfrostinferno.worldgenDebug=true -Dfrostinferno.exportSeededPlan=true'
         run: |
           python3 -m venv .seeded-test-env
