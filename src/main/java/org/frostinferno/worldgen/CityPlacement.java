@@ -11,6 +11,10 @@ import net.minecraft.world.level.levelgen.Heightmap;
  */
 public final class CityPlacement {
     private CityPlacement() {}
+    public static boolean excavatableRock(BlockState s) {
+        return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
+            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE);
+    }
     public static boolean naturalRock(BlockState s) {
         return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
             ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE)||s.is(Blocks.RAW_IRON_BLOCK)||s.is(Blocks.RAW_COPPER_BLOCK)
