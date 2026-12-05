@@ -120,7 +120,7 @@ public abstract class MegacaveCarverMixin {
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_DRY_CAVE chunk {},{} sealed={} drained={}",x0,z0,sealed,drained);
         boolean placed=false;
         if(seeded)
-            placed=SeededCityPlacement.place((NoiseBasedChunkGenerator)(Object)this,random,chunk,cave,
+            placed=SeededCityPlacement.place(region.getLevel(),(NoiseBasedChunkGenerator)(Object)this,random,chunk,cave,
                 p->protectedAt.test(p)||structureSkin[(p.getY()-min)*256+(p.getZ()-z0)*16+p.getX()-x0]);
         else if(CitySurveyCoordinator.enabled())
             CitySurveyCoordinator.record(region.getLevel(),cave,x0,z0,min,chunk.getHeight(),protectedBlocks);
