@@ -27,7 +27,7 @@ jobs:
           path: build/previews/
           if-no-files-found: error
       - name: Dedicated server world-generation integration test
-        timeout-minutes: 10
+        timeout-minutes: 12
         env:
           JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true'
         run: |
@@ -36,8 +36,12 @@ jobs:
           printf 'server-ip=127.0.0.1\nonline-mode=true\nview-distance=3\nsimulation-distance=3\nlevel-seed=42\npause-when-empty-seconds=-1\n' > run/server.properties
           python3 -u - <<'PY'
           import subprocess, sys, time, threading, queue, pathlib, re
-          lines = pathlib.Path('build/previews/world-probes.txt').read_text().splitlines()
-          region, probes = lines[0], lines[1:]
+          fixtures = []
+          for f in sorted(pathlib.Path('build/previews').glob('world-probes-*.txt')):
+              lines = f.read_text().splitlines()
+              fixtures.append((lines[0], lines[1:]))
+          if len(fixtures) != 3:
+              sys.exit('Expected three independent world generation fixtures')
           p = subprocess.Popen(['gradle','runServer','--console=plain'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
           q = queue.Queue()
           def reader():
@@ -50,39 +54,64 @@ jobs:
               p.stdin.write(command+'\n')
               p.stdin.flush()
           ready = False
+          index = -1
+          hits = set()
+          results = []
           carved = False
           placed = False
-          hits = set()
-          deadline = time.monotonic()+360
+          region = ''
+          probes = []
+          deadline = time.monotonic()+540
           next_probe = 0
+          sample_deadline = 0
+          def begin(i):
+              global index, region, probes, hits, carved, placed, next_probe, sample_deadline
+              index = i
+              region, probes = fixtures[i]
+              hits = set()
+              carved = placed = False
+              send('forceload add '+region)
+              print(f'Testing cavern {i+1}: {region}')
+              next_probe = time.monotonic()+5
+              sample_deadline = time.monotonic()+115
           try:
               while time.monotonic()<deadline and p.poll() is None:
                   try: line = q.get(timeout=1)
                   except queue.Empty: line = ''
                   if line is None: break
-                  if 'FROST_WORLDGEN chunk' in line:
-                      carved |= bool(re.search(r'carved=[1-9][0-9]*',line))
-                      placed |= 'city=true' in line
                   if 'Done (' in line and 'For help' in line and not ready:
                       ready = True
-                      send('forceload add '+region)
-                      deadline = min(deadline,time.monotonic()+150)
-                      next_probe = time.monotonic()+5
-                  match = re.search(r'FROST_PROBE_(\d+)',line)
-                  if match and '[Server]' in line: hits.add(int(match.group(1)))
-                  if ready and carved and placed and len(hits)>=1:
+                      begin(0)
+                  if not ready: continue
+                  worldgen = re.search(r'FROST_WORLDGEN chunk (-?\d+),(-?\d+) carved=(\d+) city=(true|false)',line)
+                  if worldgen:
+                      x,z,n,city = worldgen.groups()
+                      x,z,n = int(x),int(z),int(n)
+                      x0,z0,x1,z1 = map(int,region.split())
+                      if x0<=x<=x1 and z0<=z<=z1:
+                          carved |= n>0
+                          placed |= city=='true'
+                  match = re.search(r'FROST_PROBE_(\d+)_(\d+)',line)
+                  if match and '[Server]' in line and int(match.group(1))==index:
+                      hits.add(int(match.group(2)))
+                  if (carved and placed and len(hits)>=3) or time.monotonic()>=sample_deadline:
+                      passed=carved and placed and len(hits)>=3
+                      results.append(passed)
+                      print(f'Cavern {index+1}: carved={carved}, city_placement={placed}, confirmed_chunks={len(hits)} / {len(probes)}, passed={passed}')
                       send('forceload remove '+region)
-                      send('stop')
-                      break
-                  if ready and time.monotonic()>=next_probe:
+                      if index+1==len(fixtures):
+                          send('stop')
+                          break
+                      begin(index+1)
+                  elif time.monotonic()>=next_probe:
                       for i,probe in enumerate(probes):
-                          send('execute if block '+probe+' run say FROST_PROBE_'+str(i))
-                      next_probe = time.monotonic()+8
-              ok=ready and carved and placed and len(hits)>=1
-              if not ok and p.poll() is None:
+                          send('execute if block '+probe+' run say FROST_PROBE_'+str(index)+'_'+str(i))
+                      next_probe=time.monotonic()+8
+              ok=ready and len(results)==3 and sum(results)>=2
+              if p.poll() is None and len(results)<3:
                   send('stop')
               code=p.wait(timeout=45)
-              print(f'World generation checks: server={ready}, carved={carved}, city_placement={placed}, confirmed_blocks={len(hits)} / {len(probes)}')
+              print(f'World generation checks: server={ready}, passed_caverns={sum(results)}/{len(fixtures)}; requires at least two with three confirmed chunks each')
               if code!=0 or not ok: sys.exit('World-generation integration test failed')
           finally:
               if p.poll() is None: p.kill()
