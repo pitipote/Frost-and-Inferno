@@ -87,9 +87,9 @@ public final class SurveyChecks {
             require(irregular.at(p.x(),p.y(),p.z())==ROCK,"Measured foundations use actual rock");
         require(CityBlueprint.planSurveyed((x,y,z)->BLOCKED,b,19L,4).isEmpty(),"Unknown terrain never becomes construction");
         System.out.println("Surveyed terrain city: "+surveyed.districts().size()+" connected districts, "+surveyed.geometry().blocks().size()+" blocks");
-        for(int radius:new int[]{7,8,12,16,24,28,32})for(int clearance:new int[]{12,24,42,60})
+        for(int radius:new int[]{7,8,12,16,24,28,32})for(int clearance:new int[]{12,22,28,42,60})
             for(var kind:CityPlanner.Kind.values()) {
-                if(kind==CityPlanner.Kind.PALACE&&(radius<24||clearance<42))continue;
+                if(kind==CityPlanner.Kind.PALACE&&(radius<12||clearance<22))continue;
                 var s=new CityPlanner.Site(13,0,0,0,radius,clearance,1.0,false);
                 var bp=StoneArchitecture.generate(new CityPlanner.District(s,kind),133L);
                 require(!bp.blocks().isEmpty(),"Architectural variant is nonempty");
@@ -107,6 +107,14 @@ public final class SurveyChecks {
                     &&restored.at(30,20,50)==AIR,"Snapshot categories round trip");
             }finally{java.nio.file.Files.deleteIfExists(temp);}
         }catch(java.io.IOException e){throw new AssertionError("Snapshot replay",e);}
+        var flexible=CityBlueprint.planFlexible(snapshot,b,19L,4,88,88,55).orElseThrow();
+        require(flexible.districts().size()>=2,"Exact flexible plan finds connected measured sites");
+        require(flexible.routes().size()==flexible.districts().size()-1,"Flexible route tree");
+        for(var p:flexible.geometry().blocks().keySet())
+            require(snapshot.at(p.x(),p.y(),p.z())==AIR,"Flexible masonry never overwrites obstacles");
+        for(var p:flexible.geometry().anchors())
+            require(snapshot.at(p.x(),p.y(),p.z())==ROCK,"Flexible anchors have actual rock");
+        System.out.println("Flexible measured city: "+flexible.districts().size()+" connected districts");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
