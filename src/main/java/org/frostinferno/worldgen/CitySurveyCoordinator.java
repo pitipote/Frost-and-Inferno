@@ -134,7 +134,16 @@ public final class CitySurveyCoordinator {
                 LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={}",p.cave.x(),p.cave.z(),chunks.size(),
                     (System.nanoTime()-time)/1_000_000);
                 var cave=p.cave;
-                p.future=CompletableFuture.supplyAsync(()->CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45));
+                p.future=CompletableFuture.supplyAsync(()->{
+                    var counts=snapshot.counts();
+                    LOG.info("FROST_SURVEY_COUNTS cave {},{} air={} rock={} blocked={}",cave.x(),cave.z(),counts.air(),counts.rock(),counts.blocked());
+                    if(Boolean.getBoolean("frostinferno.exportSurvey")) {
+                        try {
+                            snapshot.write(java.nio.file.Path.of("frost-surveys","cave-"+cave.x()+"_"+cave.z()+".bin.gz"));
+                        }catch(java.io.IOException e){LOG.warn("Survey export failed",e);}
+                    }
+                    return CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+                });
             }catch(RuntimeException e){LOG.error("Could not capture measured cave",e);finish(level,p);}
             return;
         }
