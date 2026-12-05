@@ -6,6 +6,7 @@ halfway through generation; no pending-city journal may be created.
 import collections
 import gzip
 import io
+import os
 import pathlib
 import queue
 import random
@@ -159,6 +160,39 @@ def audit(world,expected):
     print("SEEDED AUDIT",world,dict(counts),"examples",errors,flush=True)
     return counts
 
+def audit_native(world,out):
+    for x,z in CAVES:
+        path=out/f"cave-{x}_{z}.tsv"
+        _,expected=read_plan(path)
+        center=read_chunk(world,x//16,z//16)
+        structures=center.get("structures",center.get("Structures",{}))
+        starts=structures.get("starts",structures.get("Starts",{}))
+        start=starts.get("frostinferno:silent_crown")
+        if start is None:
+            raise AssertionError(f"Native structure start missing at {x},{z}; keys {list(starts)}")
+        children=start.get("Children",start.get("children",[]))
+        if len(children)!=len(expected):
+            raise AssertionError(f"Native piece count mismatch: {len(children)}/{len(expected)}")
+        owners=set()
+        for child in children:
+            if str(child["id"])!="frostinferno:kingdom_fragment":
+                raise AssertionError("Unexpected native piece type")
+            owners.add((int(child["ChunkX"]),int(child["ChunkZ"])))
+            if int(child["Version"])!=1:raise AssertionError("Invalid native piece version")
+        if owners!=set(expected):raise AssertionError("Native piece ownership differs from plan")
+        reference_count=0
+        packed=((z//16&0xffffffff)<<32)|(x//16&0xffffffff)
+        for cx,cz in expected:
+            if (cx,cz)==(x//16,z//16):continue
+            chunk=read_chunk(world,cx,cz)
+            structure_data=chunk.get("structures",chunk.get("Structures",{}))
+            refs=structure_data.get("References",structure_data.get("references",{}))
+            if any((int(v)&((1<<64)-1))==packed for v in refs.get("frostinferno:silent_crown",[])):
+                reference_count+=1
+        required=len(expected)-int((x//16,z//16) in expected)
+        if reference_count!=required:raise AssertionError(f"Missing native references: {reference_count}/{required}")
+        print(f"NATIVE SAVE AUDIT {x},{z}: {len(children)} pieces, {reference_count} references",flush=True)
+
 def generate(name,reverse=False):
     world=RUN/name
     if world.exists():raise AssertionError("Refusing to overwrite an existing test world")
@@ -200,7 +234,9 @@ def generate(name,reverse=False):
     finally:srv.close()
     if (world/"frostinferno").exists():
         raise AssertionError("Seeded generation must not depend on custom per-save journals")
-    return districts,audit(world,combined)
+    counts=audit(world,combined)
+    if os.environ.get("FROST_REQUIRE_NATIVE")=="true":audit_native(world,out)
+    return districts,counts
 
 first,first_counts=generate("seeded-a")
 second,second_counts=generate("seeded-b",reverse=True)
