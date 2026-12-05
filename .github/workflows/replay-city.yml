@@ -1,0 +1,39 @@
+name: Measured terrain replay
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - '.github/workflows/replay-city.yml'
+      - 'build.gradle'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: frost-measured-terrain-replay
+          run-id: 47572259430
+          github-token: ${{ github.token }}
+          path: build/replay-input
+      - run: gradle build surveyReplay --stacktrace
+      - name: Save actual-terrain geometry previews
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frost-replayed-city-previews
+          path: build/replay-previews/
+          if-no-files-found: warn
