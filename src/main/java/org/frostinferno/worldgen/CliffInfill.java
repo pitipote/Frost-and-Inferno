@@ -50,6 +50,8 @@ public final class CliffInfill {
                 fitted=CliffChambers.fit(terrain,c.street,c.dx,c.dz,depth);
             if(fitted.isEmpty())continue;
             var r=fitted.get();var masonry=r.masonry().keySet();
+            if(terrain instanceof TerrainSnapshot snapshot && (r.excavations().stream().anyMatch(p->!snapshot.excavatable(p.x(),p.y(),p.z()))
+                ||r.replacedRock().stream().anyMatch(p->!snapshot.excavatable(p.x(),p.y(),p.z()))))continue;
             if(intersects(masonry,blocks.keySet())||intersects(masonry,clear)||intersects(masonry,anchors)
                 ||intersects(masonry,cuts)||intersects(masonry,retained)
                 ||intersects(r.excavations(),blocks.keySet())||intersects(r.excavations(),clear)
