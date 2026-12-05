@@ -1,0 +1,44 @@
+name: Seeded kingdom worldgen
+on:
+  push:
+    branches: [vanilla-style-worldgen]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: seeded-worldgen
+  cancel-in-progress: false
+jobs:
+  seeded:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - run: gradle build --stacktrace
+      - name: Validate deterministic plans and real chunk generation
+        env:
+          JAVA_TOOL_OPTIONS: '-Dfrostinferno.seededCities=true -Dfrostinferno.worldgenDebug=true -Dfrostinferno.exportSeededPlan=true'
+        run: |
+          python3 -m pip install nbtlib==2.0.4
+          python3 -u scripts/test_seeded_city.py
+      - name: Save exact worldgen plans
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: seeded-plans
+          path: build/seeded-results/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frost-seeded-experimental
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
