@@ -15,6 +15,7 @@ import org.frostinferno.worldgen.MegacaveField;
 import org.frostinferno.worldgen.CaveEnvelope;
 import org.frostinferno.worldgen.CityPlacement;
 import org.frostinferno.worldgen.CitySurveyCoordinator;
+import org.frostinferno.worldgen.SeededCityPlacement;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -46,7 +47,8 @@ public abstract class MegacaveCarverMixin {
         // Protect each real structure piece (plus a two-block shell), not empty space
         // inside the aggregate bounding box. Keep the same mask for masonry placement.
         if(high<low)return;
-        boolean dry=CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
+        boolean seeded=SeededCityPlacement.enabled();
+        boolean dry=seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
         var envelope=dry?new CaveEnvelope(x0,z0,low,high,
             (x,y,z)->MegacaveField.shouldCarve(cave,x,y,z,320,min,max)):null;
         boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
@@ -117,7 +119,10 @@ public abstract class MegacaveCarverMixin {
         if(dry&&(sealed>0||drained>0)&&Boolean.getBoolean("frostinferno.worldgenDebug"))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_DRY_CAVE chunk {},{} sealed={} drained={}",x0,z0,sealed,drained);
         boolean placed=false;
-        if(CitySurveyCoordinator.enabled())
+        if(seeded)
+            placed=SeededCityPlacement.place((NoiseBasedChunkGenerator)(Object)this,random,chunk,cave,
+                p->protectedAt.test(p)||structureSkin[(p.getY()-min)*256+(p.getZ()-z0)*16+p.getX()-x0]);
+        else if(CitySurveyCoordinator.enabled())
             CitySurveyCoordinator.record(region.getLevel(),cave,x0,z0,min,chunk.getHeight(),protectedBlocks);
         else placed=CityPlacement.place(chunk,cave,protectedAt);
         if(Boolean.getBoolean("frostinferno.worldgenDebug")&&(carved>0||placed))
