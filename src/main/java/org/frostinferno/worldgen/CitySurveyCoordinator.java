@@ -58,7 +58,7 @@ public final class CitySurveyCoordinator {
     }
     private CitySurveyCoordinator(){}
     public static boolean enabled() {
-        return Boolean.getBoolean("frostinferno.surveyCities")&&!Boolean.getBoolean("frostinferno.disableCities")
+        return !SeededCityPlacement.enabled()&&Boolean.getBoolean("frostinferno.surveyCities")&&!Boolean.getBoolean("frostinferno.disableCities")
             &&!Boolean.getBoolean("frostinferno.disableMegacaves");
     }
     public static synchronized void record(ServerLevel level,MegacaveField.Cavern cave,
