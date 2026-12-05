@@ -83,7 +83,7 @@ public final class StoneArchitecture {
     private void palace(long seed) {
         if(site.radius()<24||budget<41) throw new IllegalArgumentException("Palace requires large site");
         int r=Math.min(14,site.radius()/2);
-        int h=Math.min(20,budget-16);
+        int h=Math.min(24,budget-16);
         shell(0,0,r,r,0,h,true);
         // Lower arcade and projecting side wings: articulated massing rather than a single box.
         int wing=Math.min(4,(site.radius()-r-2)/2);
@@ -121,16 +121,21 @@ public final class StoneArchitecture {
         if(h+2<budget) roof(0,0,h+2,rx-1,rz-1,Math.min(5,budget-h-2),true);
     }
     private void residences(boolean cliff) {
-        int r=Math.min(4,site.radius()/2),h=Math.min(8,budget-3);
+        int r=Math.min(4,Math.max(3,site.radius()/4)),h=Math.min(8,budget-3);
         shell(0,0,r,r,0,h,true);
         if(h+2<budget) roof(0,0,h+2,r-1,r-1,Math.min(4,budget-h-2),true);
-        if(site.radius()>=15) {
-            int offset=2*r+2;
-            shell(offset,0,r,r,0,Math.min(h+2,budget-2),true);
-            shell(-offset,0,r,r,0,h-1,true);
+        int offset=2*r+2;
+        if((offset+r)*(offset+r)+r*r<=site.radius()*site.radius()) {
+            int k=0;
+            for(int[] direction:new int[][]{{1,0},{0,1},{-1,0},{0,-1}}) {
+                int x=direction[0]*offset,z=direction[1]*offset;
+                int height=Math.max(5,Math.min(h+(k++%3)-1,budget-3));
+                shell(x,z,r,r,0,height,true);
+                if(height+2<budget)roof(x,z,height+2,r-1,r-1,Math.min(4,budget-height-2),direction[0]!=0);
+                for(int t=r+1;t<offset-r;t++)set(direction[0]*t,0,direction[1]*t,Stone.STONE_BRICKS);
+            }
         }
         if(cliff) {
-            // Cliff-facing facade prototype, no excavation of protected terrain.
             for(int x=-r;x<=r;x+=2) set(x,h+2,-r,Stone.CHISELED_STONE_BRICKS);
         }
     }
