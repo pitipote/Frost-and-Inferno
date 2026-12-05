@@ -22,6 +22,23 @@ public final class SurveyChecks {
         var sites=divided.sites().stream().collect(java.util.stream.Collectors.toMap(CityPlanner.Site::id,s->s));
         require(divided.routes().stream().noneMatch(r->(sites.get(r.from()).x()<85&&sites.get(r.to()).x()>91)
                 ||(sites.get(r.to()).x()<85&&sites.get(r.from()).x()>91)),"Blocked wall cannot be bridged through");
-        System.out.println("Survey checks passed");
+        var cavern = new MegacaveField.Cavern(0,0,0,160,45,150,99L);
+        require(!MegacaveField.shouldCarve(cavern,0,-20,0,100,-64,319),"Central rock retained");
+        require(MegacaveField.shouldCarve(cavern,0,8,0,100,-64,319),"Central chamber above rock");
+        require(!MegacaveField.shouldCarve(cavern,0,8,0,20,-64,319),"Surface buffer");
+        require(!MegacaveField.shouldCarve(cavern,0,-60,0,100,-64,319),"Bottom buffer");
+        require(!MegacaveField.shouldCarve(cavern,500,0,0,100,-64,319),"Finite cavern");
+        int found=0;
+        for(int x=-16;x<16;x++) for(int z=-16;z<16;z++) {
+            var a=MegacaveField.candidate(42,x,z);
+            require(a.equals(MegacaveField.candidate(42,x,z)),"Seed determinism");
+            if(a.isPresent()) {
+                found++;
+                var v=a.orElseThrow();
+                require(a.equals(MegacaveField.candidateAt(42,v.x(),v.z())),"Cell lookup");
+            }
+        }
+        require(found>60&&found<190,"Rare occurrence");
+        System.out.println("Survey and megacave checks passed");
     }
 }
