@@ -1,5 +1,5 @@
 plugins { id 'net.fabricmc.fabric-loom' version "${loom_version}" }
-version = '0.0.1-smoke'
+version = '0.1.0-alpha.1'
 group = 'org.frostinferno'
 repositories { mavenCentral() }
 dependencies {
@@ -19,3 +19,11 @@ tasks.named('check') { dependsOn tasks.named('surveyChecks') }
 
 // Regression executables are run explicitly by surveyChecks.
 tasks.named('test', Test) { failOnNoDiscoveredTests = false }
+
+
+tasks.register('previewExport', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.PreviewExport'
+    jvmArgs '-Djava.awt.headless=true'
+}
