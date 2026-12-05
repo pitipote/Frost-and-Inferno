@@ -11,10 +11,13 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.WorldgenRandom;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
 
 /** Predict vanilla structure starts with vanilla's placement and piece builders.
- * No generated chunk is requested. Reserve all valid weighted alternatives,
- * rather than gambling that a particular alternative will be selected.
+ * No generated chunk is requested. Select the weighted alternative with the
+ * same large-feature seed as vanilla; reserve only the first valid start.
  * The eight-chunk reference halo mirrors the vanilla reference search.
  */
 public final class VanillaReservations {
@@ -36,13 +39,25 @@ public final class VanillaReservations {
             var set=holder.value();
             for(int x=cx-15;x<=cx+15;x++)for(int z=cz-15;z<=cz+15;z++) {
                 if(!set.placement().isStructureChunk(state,x,z))continue;
-                for(var entry:set.structures()) {
-                    var structure=entry.structure();
-                    if(structure.value() instanceof NativeKingdomStructure)continue;
-                    var start=structure.value().generate(structure,Level.OVERWORLD,registries,
+                var entries=new ArrayList<>(set.structures());
+                entries.removeIf(e->e.structure().value() instanceof NativeKingdomStructure);
+                if(entries.isEmpty())continue;
+                int total=entries.stream().mapToInt(e->e.weight()).sum();
+                var selection=new WorldgenRandom(new LegacyRandomSource(0L));
+                selection.setLargeFeatureSeed(state.getLevelSeed(),x,z);
+                StructureStart start=StructureStart.INVALID_START;
+                while(!entries.isEmpty()) {
+                    int roll=selection.nextInt(total),index=0;
+                    while(roll>=entries.get(index).weight())roll-=entries.get(index++).weight();
+                    var entry=entries.get(index);var structure=entry.structure();
+                    start=structure.value().generate(structure,Level.OVERWORLD,registries,
                         generator,generator.getBiomeSource(),random,templates,
                         seed,new ChunkPos(x,z),0,height,structure.value().biomes()::contains);
-                    if(!start.isValid())continue;
+                    if(start.isValid())break;
+                    total-=entry.weight();entries.remove(index);
+                }
+                if(!start.isValid())continue;
+                {
                     starts++;
                     for(var piece:start.getPieces()) {
                         var b=piece.getBoundingBox();
