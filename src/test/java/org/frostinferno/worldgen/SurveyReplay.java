@@ -29,7 +29,9 @@ public final class SurveyReplay {
                 var royal=RoyalPrecinct.enrich(core,snapshot,cave.seed(),3);
                 System.out.println("REPLAY ROYAL "+name+" wings="+(royal.districts().size()-core.districts().size())
                     +" extraBlocks="+(royal.geometry().blocks().size()-core.geometry().blocks().size()));
-                var dense=UrbanInfill.enrich(royal,snapshot,cave.seed(),8);
+                var housing=UrbanInfill.enrich(royal,snapshot,cave.seed(),8);
+                var dense=CityBlueprint.addStreetLinks(housing,snapshot,cave.seed(),4);
+                System.out.println("REPLAY STREETS "+name+" extraBlocks="+(dense.geometry().blocks().size()-housing.geometry().blocks().size()));
                 var result=CliffInfill.enrich(dense,snapshot,cave.seed(),6);var g=result.geometry();
                 System.out.println("REPLAY CLIFF "+name+" rooms="+(result.districts().size()-dense.districts().size())
                     +" excavations="+result.rockWorks().excavations().size());
