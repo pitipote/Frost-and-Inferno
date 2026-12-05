@@ -25,3 +25,27 @@ jobs:
             build/libs/*.jar
             !build/libs/*-sources.jar
           if-no-files-found: error
+      - name: Dedicated server startup smoke test
+        timeout-minutes: 10
+        run: |
+          mkdir -p run
+          printf 'eula=true\n' > run/eula.txt
+          printf 'server-ip=127.0.0.1\nonline-mode=true\nview-distance=3\nsimulation-distance=3\nlevel-seed=42\n' > run/server.properties
+          python3 -u - <<'PY'
+          import subprocess, sys
+          p = subprocess.Popen(['gradle','runServer','--console=plain'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+          ready = False
+          try:
+              for line in p.stdout:
+                  print(line, end='', flush=True)
+                  if 'Done (' in line and 'For help' in line and not ready:
+                      ready = True
+                      p.stdin.write('stop\n')
+                      p.stdin.flush()
+              code = p.wait()
+              if code != 0 or not ready:
+                  sys.exit('Server startup smoke test failed')
+          finally:
+              if p.poll() is None:
+                  p.kill()
+          PY
