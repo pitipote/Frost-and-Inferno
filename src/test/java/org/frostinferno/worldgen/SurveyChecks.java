@@ -210,6 +210,25 @@ public final class SurveyChecks {
         CaveSurvey.Terrain wetShell=(x,y,z)->x==6&&y==5&&z==0?BLOCKED:cliffFace.at(x,y,z);
         require(CliffChambers.fit(wetShell,new StoneArchitecture.Pos(0,0,0),1,0,5).isEmpty(),"Unknown or wet shell refuses excavation");
         System.out.println("Rock-cut residence: "+cliffRoom.excavations().size()+" interior air blocks, "+cliffRoom.retainedShell().size()+" protected shell blocks");
+        var cliffStreet=new java.util.HashMap<StoneArchitecture.Pos,StoneArchitecture.Stone>();
+        for(int x=-24;x<=0;x++)cliffStreet.put(new StoneArchitecture.Pos(x,0,0),StoneArchitecture.Stone.STONE_BRICKS);
+        var cliffRoyal=new CityPlanner.District(new CityPlanner.Site(1,-24,0,0,12,22,1,false),CityPlanner.Kind.PALACE);
+        var cliffBase=new CityBlueprint.SurveyedCity(java.util.List.of(cliffRoyal),java.util.List.of(),
+            new CityBlueprint.Piece(cliffStreet,java.util.Set.of(),java.util.Set.of()));
+        var cliffCity=CliffInfill.enrich(cliffBase,cliffFace,19L,2);
+        require(cliffCity.districts().size()>1,"Measured cliff street receives rock-cut residences");
+        require(!cliffCity.rockWorks().excavations().isEmpty(),"City includes real excavations");
+        require(cliffCity.geometry().blocks().entrySet().containsAll(cliffStreet.entrySet()),"Cliff additions preserve street");
+        require(Walkability.audit(cliffCity,cliffFace).complete(),"Cliff city walking audit includes excavations");
+        require(cliffCity.equals(CliffInfill.enrich(cliffBase,cliffFace,19L,2)),"Cliff enrichment deterministic");
+        var oreBounds=new CaveSurvey.Bounds(-32,-4,-12,16,12,12);
+        var oreSnapshot=TerrainSnapshot.captureCells(oreBounds,(x,y,z)->{
+            if(x>=3&&y>=0)return TerrainSnapshot.NON_EXCAVATABLE_ROCK;
+            return y<0?TerrainSnapshot.PLAIN_ROCK:TerrainSnapshot.AIR;
+        });
+        require(oreSnapshot.at(3,2,0)==ROCK&&!oreSnapshot.excavatable(3,2,0),"Ore supports but cannot be excavated");
+        require(CliffInfill.enrich(cliffBase,oreSnapshot,19L,2).rockWorks().excavations().isEmpty(),"No cliff chambers through ore");
+        System.out.println("Integrated rock-cut city: "+cliffCity.rockWorks().excavations().size()+" excavations");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
