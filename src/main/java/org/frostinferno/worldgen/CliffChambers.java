@@ -81,6 +81,7 @@ public final class CliffChambers {
         // The narrowest passage is one block wide, others are three.
         // Floors may be laid over short voids, or face a plain natural ledge.
         int lane=width-1;
+        Set<Pos> tunnelCuts=new HashSet<>();
         for(int v=1;v<front;v++)for(int u=-lane;u<=lane;u++) {
             Pos p=at(street,dx,dz,u,0,v);
             if(plain(terrain,p)) {
@@ -101,11 +102,25 @@ public final class CliffChambers {
             } else return Optional.empty();
             for(int y=1;y<=3;y++) {
                 Pos q=at(street,dx,dz,u,y,v);
-                if(!air(terrain,q))return Optional.empty();
-                approach.add(q);
+                if(air(terrain,q))approach.add(q);
+                else if(plain(terrain,q)){cut.add(q);tunnelCuts.add(q);}
+                else return Optional.empty();
             }
         }
+        // A short recessed entry tunnel may pass through plain natural rock.
+        // Its entire two-block neighborhood must be known, dry and unprotected;
+        // every unchanged rock and air position is reserved for final preflight.
+        for(var p:tunnelCuts)for(int dz0=-2;dz0<=2;dz0++)for(int dx0=-2;dx0<=2;dx0++)
+            for(int dy=-2;dy<=2;dy++) {
+                Pos q=new Pos(p.x()+dx0,p.y()+dy,p.z()+dz0);
+                if(cut.contains(q)||masonry.containsKey(q))continue;
+                if(rock(terrain,q))shell.add(q);
+                else if(air(terrain,q))approach.add(q);
+                else return Optional.empty();
+            }
+        if(!Collections.disjoint(shell,cut)||!Collections.disjoint(shell,masonry.keySet()))return Optional.empty();
         approach.removeAll(masonry.keySet());
+        approach.removeAll(cut);
         return Optional.of(new Room(masonry,cut,replaced,shell,approach,
             at(street,dx,dz,0,0,front),at(street,dx,dz,0,0,front+1)));
     }
