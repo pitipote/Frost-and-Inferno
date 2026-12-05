@@ -42,12 +42,15 @@ city=None
 capture=False
 audit=None
 results=[]
+verified_cities=[]
+city_center=None
 def begin(i):
-    global index, sample_deadline, next_probe, probes, hits, city, capture, audit
+    global index, sample_deadline, next_probe, probes, hits, city, capture, audit, city_center
     index=i
     probes=[]
     hits=set()
     city=None
+    city_center=None
     capture=False
     audit=None
     send("forceload add "+fixtures[i])
@@ -81,6 +84,7 @@ try:
             x0,z0,x1,z1=map(int,fixtures[index].split())
             if x0<=x<=x1 and z0<=z<=z1:
                 city=(districts,blocks)
+                city_center=(x,z)
         m=re.search(r"FROST_MEASURED_OK_(\d+)_(\d+)",line)
         if m and "[Server]" in line and int(m.group(1))==index:
             hits.add(int(m.group(2)))
@@ -89,6 +93,7 @@ try:
                 and audit is not None and audit[0]==audit[1]==city[1] and audit[0]>0)
         if passed or failed or time.monotonic()>=sample_deadline:
             results.append(bool(passed))
+            if passed: verified_cities.append(city_center)
             print(f"MEASURED RESULT {index+1}: capture={capture}, city={city}, audit={audit}, verified_chunks={len(hits)}, passed={passed}",flush=True)
             send("forceload remove "+fixtures[index])
             if index+1>=len(fixtures):
@@ -105,5 +110,10 @@ try:
     print(f"MEASURED SUMMARY {sum(results)}/{len(fixtures)} caverns validated")
     if code!=0 or len(results)!=len(fixtures) or sum(results)<2:
         sys.exit("Whole-cave survey integration test failed")
+    for x,z in verified_cities:
+        state=pathlib.Path("run/world/frostinferno/city-ledger-v1") / f"{x}_{z}.state"
+        if not state.is_file() or state.read_bytes()!=b"\x02":
+            sys.exit(f"Completed city ledger missing after server shutdown: {x},{z}")
+    print(f"MEASURED LEDGER: {len(verified_cities)} completed cities recorded on disk")
 finally:
     if p.poll() is None:p.kill()
