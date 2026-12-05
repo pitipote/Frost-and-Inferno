@@ -32,17 +32,18 @@ public final class MinecraftTerrainSnapshot {
             tops[idx]=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,Math.floorMod(x,16),Math.floorMod(z,16))-24;
         }
         var pos=new BlockPos.MutableBlockPos();
-        return TerrainSnapshot.capture(bounds,(x,y,z)->{
+        return TerrainSnapshot.captureCells(bounds,(x,y,z)->{
             int idx=(z-bounds.minZ())*width+x-bounds.minX();
             var chunk=columns[idx];
             if(chunk==null||y<chunk.getMinY()+8||y>=chunk.getMinY()+chunk.getHeight()-8||y>tops[idx])
-                return CaveSurvey.Material.BLOCKED;
+                return TerrainSnapshot.BLOCKED;
             pos.set(x,y,z);
-            if(protectedAt.test(pos))return CaveSurvey.Material.BLOCKED;
+            if(protectedAt.test(pos))return TerrainSnapshot.BLOCKED;
             var state=chunk.getBlockState(pos);
-            if(!state.getFluidState().isEmpty())return CaveSurvey.Material.BLOCKED;
-            if(state.isAir())return CaveSurvey.Material.AIR;
-            return CityPlacement.naturalRock(state)?CaveSurvey.Material.ROCK:CaveSurvey.Material.BLOCKED;
+            if(!state.getFluidState().isEmpty())return TerrainSnapshot.BLOCKED;
+            if(state.isAir())return TerrainSnapshot.AIR;
+            return CityPlacement.excavatableRock(state)?TerrainSnapshot.PLAIN_ROCK:
+                CityPlacement.naturalRock(state)?TerrainSnapshot.NON_EXCAVATABLE_ROCK:TerrainSnapshot.BLOCKED;
         });
     }
 }
