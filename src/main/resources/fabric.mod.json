@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "frostinferno",
+  "version": "0.0.1-smoke",
+  "name": "Frost & Inferno (build smoke test)",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "org.frostinferno.FrostInferno"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.1.2",
+    "java": ">=25"
+  }
+}
