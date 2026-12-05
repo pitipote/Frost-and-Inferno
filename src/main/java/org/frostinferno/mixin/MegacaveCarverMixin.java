@@ -35,11 +35,23 @@ public abstract class MegacaveCarverMixin {
         var cave=candidate.get();
         if(x0>cave.x()+cave.rx()*1.16 || x0+15<cave.x()-cave.rx()*1.16 ||
            z0>cave.z()+cave.rz()*1.16 || z0+15<cave.z()-cave.rz()*1.16) return;
-        // Structure-bearing chunks are conservatively left untouched.
-        if(chunk.hasAnyStructureReferences() || !chunk.getAllStarts().isEmpty()) return;
+        // References also include distant/surface structures. Only protect starts intersecting
+        // this chunk's underground carving interval; unrelated surface villages are harmless.
         int min=chunk.getMinY(), max=min+chunk.getHeight()-1;
         int low=Math.max(min+8,cave.y()-(int)Math.ceil(cave.ry()*1.16));
         int high=Math.min(max-8,cave.y()+(int)Math.ceil(cave.ry()*1.16));
+        var starts=new java.util.ArrayList<>(structures.startsForStructure(chunk.getPos(),s->true));
+        starts.addAll(chunk.getAllStarts().values());
+        for(var start:starts) {
+            if(!start.isValid())continue;
+            var box=start.getBoundingBox();
+            if(box.maxX()+4>=x0&&box.minX()-4<=x0+15&&box.maxZ()+4>=z0&&box.minZ()-4<=z0+15
+                &&box.maxY()+4>=low&&box.minY()-4<=high) {
+                if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+                    org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_PROTECTED chunk {},{}",x0,z0);
+                return;
+            }
+        }
         var pos=new BlockPos.MutableBlockPos();
         var air=Blocks.CAVE_AIR.defaultBlockState();
         int carved=0;
