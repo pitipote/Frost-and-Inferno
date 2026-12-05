@@ -221,7 +221,7 @@ public final class SurveyChecks {
         require(cliffCity.geometry().blocks().entrySet().containsAll(cliffStreet.entrySet()),"Cliff additions preserve street");
         require(Walkability.audit(cliffCity,cliffFace).complete(),"Cliff city walking audit includes excavations");
         require(cliffCity.equals(CliffInfill.enrich(cliffBase,cliffFace,19L,2)),"Cliff enrichment deterministic");
-        var oreBounds=new CaveSurvey.Bounds(-32,-4,-12,16,12,12);
+        var oreBounds=new CaveSurvey.Bounds(-40,-16,-32,32,40,32);
         var oreSnapshot=TerrainSnapshot.captureCells(oreBounds,(x,y,z)->{
             if(x>=3&&y>=0)return TerrainSnapshot.NON_EXCAVATABLE_ROCK;
             return y<0?TerrainSnapshot.PLAIN_ROCK:TerrainSnapshot.AIR;
