@@ -152,6 +152,27 @@ public final class SurveyChecks {
             &&leftEnvelope.zone(7,10,15)==CaveEnvelope.Zone.SKIN,"Lateral rock skin");
         require(leftEnvelope.zone(7,21,7)==CaveEnvelope.Zone.OUTSIDE,"No changes beyond chamber");
         require(Walkability.audit(flexible,snapshot).complete(),"Every measured district physically accessible");
+        try {
+            var root=java.nio.file.Files.createTempDirectory("frost-city-ledger");
+            try {
+                var ledger=new CityBuildLedger(root);
+                require(ledger.status(16,-32)==CityBuildLedger.Status.UNCLAIMED,"Fresh save is unclaimed");
+                require(ledger.claim(16,-32),"First claim succeeds");
+                require(!new CityBuildLedger(root).claim(16,-32),"Restart refuses duplicate claim");
+                require(new CityBuildLedger(root).status(16,-32)==CityBuildLedger.Status.CLAIMED,"Unfinished build stays locked");
+                ledger.complete(16,-32,true);
+                require(new CityBuildLedger(root).status(16,-32)==CityBuildLedger.Status.BUILT,"Completed city survives restart");
+                require(!ledger.claim(16,-32),"Completed city cannot be rebuilt");
+                require(ledger.claim(-16,32),"Independent cave claim");
+                ledger.complete(-16,32,false);
+                require(ledger.status(-16,32)==CityBuildLedger.Status.SKIPPED,"Skipped cave status persists");
+            }finally {
+                try(var paths=java.nio.file.Files.walk(root)) {
+                    for(var file:paths.sorted(java.util.Comparator.reverseOrder()).toList())
+                        java.nio.file.Files.deleteIfExists(file);
+                }
+            }
+        }catch(java.io.IOException e){throw new AssertionError("City ledger persistence",e);}
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
