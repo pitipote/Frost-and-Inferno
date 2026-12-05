@@ -36,3 +36,11 @@ tasks.register('surveyReplay', JavaExec) {
     jvmArgs '-Djava.awt.headless=true', '-Dfrostinferno.worldgenDebug=true'
     args 'build/replay-input'
 }
+
+
+tasks.register('seededPreview', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.SeededPlanPreview'
+    jvmArgs '-Djava.awt.headless=true'
+}
