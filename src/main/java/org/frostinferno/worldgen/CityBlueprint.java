@@ -42,7 +42,8 @@ public final class CityBlueprint {
         if(clear<(id==0?42:12)||support<(id==0?0.85:0.7))return Optional.empty();
         return Optional.of(new CityPlanner.Site(id,x,y,z,radius,clear,support,cliff));
     }
-    private Optional<Path> route(CityPlanner.Site a,CityPlanner.Site b) {
+    private Optional<Path> route(CityPlanner.Site a,CityPlanner.Site b) {return route(a,b,2);}
+    private Optional<Path> route(CityPlanner.Site a,CityPlanner.Site b,int halfWidth) {
         double dist=Math.hypot((double)b.x()-a.x(),(double)b.z()-a.z());
         if(dist<1||dist>110) return Optional.empty();
         double begin=Math.min(a.radius(),dist/3),end=dist-Math.min(b.radius(),dist/3);
@@ -56,7 +57,7 @@ public final class CityBlueprint {
             double v=Math.max(0,Math.min(1,(d-begin)/(end-begin)));
             int y=(int)Math.round(a.y()+v*(b.y()-a.y()));
             int cx=(int)Math.round(a.x()+t*(b.x()-a.x())),cz=(int)Math.round(a.z()+t*(b.z()-a.z()));
-            for(int w=-2;w<=2;w++) {
+            for(int w=-halfWidth;w<=halfWidth;w++) {
                 int x=(int)Math.round(cx+nx*w),z=(int)Math.round(cz+nz*w);
                 if(!air(x,y,z))return Optional.empty();
                 deck.put(new Pos(x,y,z),DEEPSLATE_TILES);
@@ -67,7 +68,8 @@ public final class CityBlueprint {
                 }
             }
             if(i%24==0||i==n) {
-                for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++) {
+                int pierRadius=halfWidth==2?1:0;
+                for(int dx=-pierRadius;dx<=pierRadius;dx++)for(int dz=-pierRadius;dz<=pierRadius;dz++) {
                     int x=cx+dx,z=cz+dz;
                     if(!pier(deck,anchors,x,y-1,z,35))return Optional.empty();
                 }
@@ -77,6 +79,33 @@ public final class CityBlueprint {
         for(var p:rails)if(!deck.containsKey(p))deck.put(p,STONE_BRICKS);
         clear.removeAll(deck.keySet());
         return Optional.of(new Path(deck,clear,anchors));
+    }
+    private Optional<Path> flexibleRoute(CityPlanner.Site a,CityPlanner.Site b) {
+        var direct=route(a,b);
+        if(direct.isPresent())return direct;
+        direct=route(a,b,1);
+        if(direct.isPresent())return direct;
+        double dx=(double)b.x()-a.x(),dz=(double)b.z()-a.z(),dist=Math.hypot(dx,dz);
+        if(dist<12||dist>110)return Optional.empty();
+        for(int offset:new int[]{8,-8,16,-16,24,-24}) {
+            int x=(int)Math.round((a.x()+b.x())*0.5-dz/dist*offset);
+            int z=(int)Math.round((a.z()+b.z())*0.5+dx/dist*offset);
+            for(int dy:new int[]{0,3,-3}) {
+                int y=(a.y()+b.y())/2+dy;
+                var mid=new CityPlanner.Site(-1,x,y,z,0,5,1.0,false);
+                var left=route(a,mid,1);
+                if(left.isEmpty())continue;
+                var right=route(mid,b,1);
+                if(right.isEmpty())continue;
+                Map<Pos,StoneArchitecture.Stone> deck=new HashMap<>(left.get().deck);
+                deck.putAll(right.get().deck);
+                Set<Pos> clear=new HashSet<>(left.get().clearance);clear.addAll(right.get().clearance);
+                Set<Pos> anchors=new HashSet<>(left.get().anchors);anchors.addAll(right.get().anchors);
+                clear.removeAll(deck.keySet());anchors.removeAll(deck.keySet());
+                return Optional.of(new Path(deck,clear,anchors));
+            }
+        }
+        return Optional.empty();
     }
     private boolean pier(Map<Pos,StoneArchitecture.Stone> out,Set<Pos> anchors,int x,int y,int z,int maxDepth) {
         List<Pos> pending=new ArrayList<>();
@@ -306,6 +335,109 @@ public final class CityBlueprint {
             if(best==null||result.districts().size()>best.districts().size())best=result;
             if(districts.size()==maximumDistricts)break;
         }
+        return Optional.ofNullable(best);
+    }
+    private record FitKey(int id,CityPlanner.Kind kind) {}
+    private record Attachment(CityPlanner.District from,CaveSurvey.RankedSite to,double cost) {}
+    /** Exact adaptive placement on measured sites; compact variants and detours
+     * are allowed, but never substitute unknown, water or protected blocks for air.
+     */
+    public static Optional<SurveyedCity> planFlexible(CaveSurvey.Terrain snapshot,CaveSurvey.Bounds bounds,
+            long seed,int maximumDistricts,int palaceX,int palaceZ,int palaceRadius) {
+        if(maximumDistricts<2||maximumDistricts>12)throw new IllegalArgumentException("Invalid district limit");
+        CaveSurvey.Terrain bounded=(x,y,z)->bounds.contains(x,y,z)
+            ?Objects.requireNonNullElse(snapshot.at(x,y,z),CaveSurvey.Material.BLOCKED)
+            :CaveSurvey.Material.BLOCKED;
+        var g=new CityBlueprint(bounded,seed);
+        var scan=CaveSurvey.flexibleSites(bounded,bounds,palaceX,palaceZ,palaceRadius);
+        var log=org.slf4j.LoggerFactory.getLogger("frostinferno");
+        boolean debug=Boolean.getBoolean("frostinferno.worldgenDebug");
+        if(debug)log.info("FROST_FLEXIBLE_SITES palaces={} districts={}",scan.palaces().size(),scan.districts().size());
+        Map<FitKey,Optional<Piece>> fits=new HashMap<>();
+        Map<Long,Optional<Path>> pathCache=new HashMap<>();
+        SurveyedCity best=null;
+        int validPalaces=0,routeAttempts=0;
+        for(var royal:scan.palaces()) {
+            var palace=royal.site();
+            var primary=new CityPlanner.District(palace,CityPlanner.Kind.PALACE);
+            var first=g.building(primary);
+            if(first.isEmpty())continue;
+            validPalaces++;
+            List<CityPlanner.District> districts=new ArrayList<>();districts.add(primary);
+            List<CityPlanner.Route> routes=new ArrayList<>();
+            Set<Integer> ids=new HashSet<>();ids.add(palace.id());
+            Map<Pos,StoneArchitecture.Stone> blocks=new HashMap<>(first.get().blocks());
+            Set<Pos> clear=new HashSet<>(first.get().clearance()),anchors=new HashSet<>(first.get().anchors());
+            int attempts=0;
+            while(districts.size()<maximumDistricts&&attempts<120) {
+                List<Attachment> options=new ArrayList<>();
+                for(var from:districts)for(var candidate:scan.districts()) {
+                    var a=from.site();var b=candidate.site();
+                    if(ids.contains(b.id()))continue;
+                    if(b.radius()>palace.radius()||b.clearance()>palace.clearance()-3)continue;
+                    double distance=Math.hypot((double)a.x()-b.x(),(double)a.z()-b.z());
+                    if(distance<a.radius()+b.radius()+3||distance>92||Math.abs(a.y()-b.y())>24)continue;
+                    if(districts.stream().anyMatch(d->{
+                        var s=d.site();
+                        return Math.hypot((double)s.x()-b.x(),(double)s.z()-b.z())<s.radius()+b.radius()+3||crosses(a,b,s);
+                    }))continue;
+                    double cost=distance+Math.abs(a.y()-b.y())*2-b.radius()*1.25-candidate.quality()*0.06;
+                    options.add(new Attachment(from,candidate,cost));
+                }
+                options.sort(Comparator.comparingDouble(Attachment::cost)
+                    .thenComparingInt(a->a.from.site().id()).thenComparingInt(a->a.to.site().id()));
+                boolean added=false;
+                for(var option:options) {
+                    if(attempts>=120)break;
+                    var a=option.from.site();var b=option.to.site();
+                    CityPlanner.Kind kind=b.cliff()?CityPlanner.Kind.CLIFF_HOMES:
+                        districts.size()==1?CityPlanner.Kind.GATE:
+                        districts.size()%4==3&&b.clearance()>=22?CityPlanner.Kind.TOWER:
+                        districts.size()%4==2&&b.radius()>=10?CityPlanner.Kind.HALL:CityPlanner.Kind.RESIDENCES;
+                    var d=new CityPlanner.District(b,kind);
+                    var fit=fits.computeIfAbsent(new FitKey(b.id(),kind),key->g.building(new CityPlanner.District(b,key.kind)));
+                    if(fit.isEmpty()) {
+                        kind=CityPlanner.Kind.RESIDENCES;d=new CityPlanner.District(b,kind);
+                        fit=fits.computeIfAbsent(new FitKey(b.id(),kind),key->g.building(new CityPlanner.District(b,key.kind)));
+                    }
+                    if(fit.isEmpty())continue;
+                    var piece=fit.get();
+                    if(piece.blocks().keySet().stream().anyMatch(q->blocks.containsKey(q)||clear.contains(q))
+                        ||piece.clearance().stream().anyMatch(blocks::containsKey))continue;
+                    var key=pair(a.id(),b.id());
+                    attempts++;routeAttempts++;
+                    var path=pathCache.computeIfAbsent(key,k->g.flexibleRoute(a,b));
+                    if(path.isEmpty())continue;
+                    var bridge=path.get();
+                    boolean obstructed=false;
+                    for(var q:bridge.clearance)if(blocks.containsKey(q)
+                        &&Math.hypot((double)q.x()-a.x(),(double)q.z()-a.z())>a.radius()) {obstructed=true;break;}
+                    if(obstructed)continue;
+                    // Do not fill previously reserved route headroom outside the new approach.
+                    for(var q:bridge.deck.keySet())if(clear.contains(q)
+                        &&Math.hypot((double)q.x()-a.x(),(double)q.z()-a.z())>a.radius()) {obstructed=true;break;}
+                    if(obstructed)continue;
+                    blocks.putAll(piece.blocks());clear.addAll(piece.clearance());anchors.addAll(piece.anchors());
+                    bridge.clearance.forEach(blocks::remove);blocks.putAll(bridge.deck);
+                    clear.addAll(bridge.clearance);anchors.addAll(bridge.anchors);
+                    districts.add(d);ids.add(b.id());
+                    routes.add(new CityPlanner.Route(a.id(),b.id(),Math.max(1,option.cost)));
+                    added=true;break;
+                }
+                if(!added)break;
+            }
+            if(districts.size()<2)continue;
+            clear.removeAll(blocks.keySet());anchors.removeAll(blocks.keySet());
+            if(blocks.keySet().stream().anyMatch(p->!g.air(p))||clear.stream().anyMatch(p->!g.air(p))
+                ||anchors.stream().anyMatch(p->bounded.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK))continue;
+            var result=new SurveyedCity(districts,routes,new Piece(blocks,clear,anchors));
+            if(best==null||result.districts().size()>best.districts().size()
+                ||result.districts().size()==best.districts().size()
+                &&result.geometry().blocks().size()>best.geometry().blocks().size())best=result;
+            if(districts.size()==maximumDistricts||validPalaces>=10&&best!=null)break;
+        }
+        if(debug)log.info("FROST_FLEXIBLE_RESULT viablePalaces={} routeAttempts={} bestDistricts={}",
+            validPalaces,routeAttempts,best==null?0:best.districts().size());
         return Optional.ofNullable(best);
     }
     private static Key key(Pos p) {return new Key(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16));}
