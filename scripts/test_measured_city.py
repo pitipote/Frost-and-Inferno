@@ -46,6 +46,7 @@ results=[]
 verified_cities=[]
 verified_excavations=[]
 saved_probes=[]
+incremental_caves=set()
 city_center=None
 def begin(i):
     global index, sample_deadline, next_probe, probes, hits, city, capture, audit, city_center, excavation, cut_probes
@@ -74,6 +75,7 @@ try:
         if not ready:continue
         if "FROST_SURVEY_CAPTURE cave" in line and "INFO" in line:
             capture=True
+            if "incremental=true" in line: incremental_caves.add(index)
         m=re.search(r"FROST_SURVEY_PROBE (-?\d+ -?\d+ -?\d+ minecraft:[a-z_]+)",line)
         if m and "INFO" in line and m.group(1) not in probes:
             probes.append(m.group(1))
@@ -136,6 +138,8 @@ try:
             sys.exit(f"Completed city ledger missing after server shutdown: {x},{z}")
     print(f"MEASURED LEDGER: {len(verified_cities)} completed cities recorded on disk")
     print(f"MEASURED CLIFF: {verified_excavations}")
+    if os.environ.get("FROST_REQUIRE_INCREMENTAL")=="true" and len(incremental_caves)<2:
+        sys.exit("Incremental capture did not complete in two independent caverns")
     if os.environ.get("FROST_REQUIRE_CLIFF")=="true" and not any(c>0 and r>0 and s>0 for c,r,s in verified_excavations):
         sys.exit("No verified rock-cut residences in the generated caverns")
     # Reopen the exact same saved world, independently check sampled masonry
