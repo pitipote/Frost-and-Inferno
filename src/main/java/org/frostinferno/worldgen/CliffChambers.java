@@ -124,4 +124,49 @@ public final class CliffChambers {
         return Optional.of(new Room(masonry,cut,replaced,shell,approach,
             at(street,dx,dz,0,0,front),at(street,dx,dz,0,0,front+1)));
     }
+    /** Extend an already accepted chamber into a deeper or lateral rock pocket.
+     * The new excavation has its own two-block buffer, with the old room's
+     * known excavation and lining as the only exceptions. */
+    public static Optional<Room> annex(CaveSurvey.Terrain terrain,Room base,int dx,int dz,int depth) {
+        if(Math.abs(dx)+Math.abs(dz)!=1||depth<3||depth>5)throw new IllegalArgumentException("Invalid annex");
+        Pos origin=base.center();
+        Map<Pos,StoneArchitecture.Stone> masonry=new HashMap<>(base.masonry());
+        Set<Pos> cut=new HashSet<>(base.excavations()),replaced=new HashSet<>(base.replacedRock()),
+            shell=new HashSet<>(base.retainedShell()),clear=new HashSet<>(base.approachClearance());
+        int front=0;
+        for(int v=1;v<=6;v++) {
+            Pos floor=at(origin,dx,dz,0,0,v);
+            Pos head=at(origin,dx,dz,0,1,v);
+            if(!base.masonry().containsKey(floor))return Optional.empty();
+            if(base.replacedRock().contains(head)&&base.replacedRock().contains(at(origin,dx,dz,0,2,v))) {front=v;break;}
+            if(!base.excavations().contains(head)||!base.excavations().contains(at(origin,dx,dz,0,2,v)))return Optional.empty();
+        }
+        if(front==0)return Optional.empty();
+        int back=front+depth;
+        Set<Pos> modified=new HashSet<>();
+        for(int v=front;v<=back;v++)for(int u=-1;u<=1;u++)for(int y=0;y<=3;y++) {
+            if(v==front&&u!=0)continue;
+            Pos p=at(origin,dx,dz,u,y,v);
+            boolean opening=u==0&&y>=1&&y<=2&&v<back;
+            if(v==front&&!opening)continue;
+            if(!plain(terrain,p))return Optional.empty();
+            if(base.excavations().contains(p)||base.masonry().containsKey(p)&&v!=front)return Optional.empty();
+            if(opening){masonry.remove(p);replaced.remove(p);cut.add(p);}
+            else {masonry.put(p,y==0?DEEPSLATE_TILES:y==3?POLISHED_DEEPSLATE:STONE_BRICKS);replaced.add(p);}
+            modified.add(p);
+        }
+        for(var p:modified)for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++)for(int z=-2;z<=2;z++) {
+            Pos q=new Pos(p.x()+x,p.y()+y,p.z()+z);
+            if(cut.contains(q)||masonry.containsKey(q))continue;
+            if(!rock(terrain,q))return Optional.empty();
+            shell.add(q);
+        }
+        shell.removeAll(modified);
+        shell.removeAll(cut);
+        shell.removeAll(masonry.keySet());
+        clear.removeAll(cut);
+        clear.removeAll(masonry.keySet());
+        return Optional.of(new Room(masonry,cut,replaced,shell,clear,base.entrance(),at(origin,dx,dz,0,0,front+1)));
+    }
+
 }
