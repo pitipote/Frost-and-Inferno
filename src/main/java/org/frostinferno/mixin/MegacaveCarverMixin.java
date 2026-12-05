@@ -13,6 +13,7 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.frostinferno.worldgen.MegacaveField;
 import org.frostinferno.worldgen.CityPlacement;
+import org.frostinferno.worldgen.CitySurveyCoordinator;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -83,22 +84,15 @@ public abstract class MegacaveCarverMixin {
                 }
             }
         }
-        boolean placed=CityPlacement.place(chunk,cave,protectedAt);
+        boolean placed=false;
+        if(CitySurveyCoordinator.enabled())
+            CitySurveyCoordinator.record(region.getLevel(),cave,x0,z0,min,chunk.getHeight(),protectedBlocks);
+        else placed=CityPlacement.place(chunk,cave,protectedAt);
         if(Boolean.getBoolean("frostinferno.worldgenDebug")&&(carved>0||placed))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_WORLDGEN chunk {},{} carved={} city={}",x0,z0,carved,placed);
     }
     @org.spongepowered.asm.mixin.Unique
     private static boolean frostinferno$carvable(BlockState s) {
-        return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
-            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)
-            ||s.is(Blocks.CALCITE)||s.is(Blocks.GRAVEL)||s.is(Blocks.DIRT)
-            ||s.is(Blocks.COAL_ORE)||s.is(Blocks.DEEPSLATE_COAL_ORE)
-            ||s.is(Blocks.COPPER_ORE)||s.is(Blocks.DEEPSLATE_COPPER_ORE)
-            ||s.is(Blocks.IRON_ORE)||s.is(Blocks.DEEPSLATE_IRON_ORE)
-            ||s.is(Blocks.GOLD_ORE)||s.is(Blocks.DEEPSLATE_GOLD_ORE)
-            ||s.is(Blocks.REDSTONE_ORE)||s.is(Blocks.DEEPSLATE_REDSTONE_ORE)
-            ||s.is(Blocks.LAPIS_ORE)||s.is(Blocks.DEEPSLATE_LAPIS_ORE)
-            ||s.is(Blocks.DIAMOND_ORE)||s.is(Blocks.DEEPSLATE_DIAMOND_ORE)
-            ||s.is(Blocks.EMERALD_ORE)||s.is(Blocks.DEEPSLATE_EMERALD_ORE);
+        return CityPlacement.naturalRock(s)||s.is(Blocks.GRAVEL)||s.is(Blocks.DIRT);
     }
 }
