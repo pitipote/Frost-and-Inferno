@@ -148,20 +148,36 @@ public final class CitySurveyCoordinator {
                 LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={}",p.cave.x(),p.cave.z(),chunks.size(),
                     (System.nanoTime()-time)/1_000_000);
                 var cave=p.cave;
-                p.future=CompletableFuture.supplyAsync(()->{
-                    var counts=snapshot.counts();
-                    LOG.info("FROST_SURVEY_COUNTS cave {},{} air={} rock={} blocked={}",cave.x(),cave.z(),counts.air(),counts.rock(),counts.blocked());
-                    if(Boolean.getBoolean("frostinferno.exportSurvey")) {
-                        try {
-                            snapshot.write(java.nio.file.Path.of("frost-surveys","cave-"+cave.x()+"_"+cave.z()+".bin.gz"));
-                        }catch(java.io.IOException e){LOG.warn("Survey export failed",e);}
+                if(p.attempts>=3) {
+                    // Last bounded retry in an empty experimental world: snapshot, plan and
+                    // preflight in one server tick. Avoid a further fluid-tick race.
+                    // Deliberately not allowed when players are online.
+                    if(!level.players().isEmpty())return;
+                    LOG.info("FROST_SURVEY_SYNC_FINAL cave {},{}",cave.x(),cave.z());
+                    var result=plan(snapshot,b,cave);
+                    if(result.isEmpty())LOG.info("FROST_SURVEY_EMPTY cave {},{}",cave.x(),cave.z());
+                    else {
+                        CommitResult outcome=commit(level,p,result.get(),chunks,protection(p,mask));
+                        if(outcome==CommitResult.SUCCESS)LOG.info("FROST_SURVEY_CITY cave {},{} districts={} blocks={}",
+                            cave.x(),cave.z(),result.get().districts().size(),result.get().geometry().blocks().size());
+                        else LOG.warn("FROST_SURVEY_REJECT cave {},{} outcome={}",cave.x(),cave.z(),outcome);
                     }
-                    var strict=CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
-                    return strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
-                });
+                    finish(level,p);
+                } else p.future=CompletableFuture.supplyAsync(()->plan(snapshot,b,cave));
             }catch(RuntimeException e){LOG.error("Could not capture measured cave",e);finish(level,p);}
             return;
         }
+    }
+    private static Optional<CityBlueprint.SurveyedCity> plan(TerrainSnapshot snapshot,CaveSurvey.Bounds b,MegacaveField.Cavern cave) {
+        var counts=snapshot.counts();
+        LOG.info("FROST_SURVEY_COUNTS cave {},{} air={} rock={} blocked={}",cave.x(),cave.z(),counts.air(),counts.rock(),counts.blocked());
+        if(Boolean.getBoolean("frostinferno.exportSurvey")) {
+            try {
+                snapshot.write(java.nio.file.Path.of("frost-surveys","cave-"+cave.x()+"_"+cave.z()+".bin.gz"));
+            }catch(java.io.IOException e){LOG.warn("Survey export failed",e);}
+        }
+        var strict=CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+        return strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
     }
     private static boolean matches(Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt,Pos p,boolean rock) {
         var c=chunks.get(new ChunkKey(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
@@ -202,6 +218,10 @@ public final class CitySurveyCoordinator {
                 if(!level.setBlock(w.pos,w.newState,2|16))throw new IllegalStateException("Block write refused");
                 applied++;
             }
+            // Verify every planned block before reporting success, not just probe samples.
+            for(var w:writes)if(!level.getBlockState(w.pos).equals(w.newState))
+                throw new IllegalStateException("Post-write verification failed at "+w.pos);
+            LOG.info("FROST_SURVEY_AUDIT cave {},{} verified={}/{}",p.cave.x(),p.cave.z(),applied,writes.size());
         } catch(RuntimeException failure) {
             // Best-effort rollback of only the blocks written by this transaction.
             for(int i=applied-1;i>=0;i--) {
