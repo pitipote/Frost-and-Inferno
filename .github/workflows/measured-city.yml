@@ -27,9 +27,9 @@ jobs:
         with:
           gradle-version: '9.7.0'
       - run: gradle build previewExport --stacktrace
-      - name: Validate whole-cave survey on three new regions
+      - name: Validate guarded survival mode on three new regions (empty server)
         env:
-          JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true -Dfrostinferno.surveyCities=true -Dfrostinferno.dryMegacaves=true -Dfrostinferno.exportSurvey=true'
+          JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true -Dfrostinferno.surveyCities=true -Dfrostinferno.dryMegacaves=true -Dfrostinferno.survivalCities=true -Dfrostinferno.exportSurvey=true'
         run: |
           mkdir -p run
           printf 'eula=true\n' > run/eula.txt
