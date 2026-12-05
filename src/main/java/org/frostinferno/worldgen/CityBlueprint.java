@@ -80,10 +80,52 @@ public final class CityBlueprint {
         clear.removeAll(deck.keySet());
         return Optional.of(new Path(deck,clear,anchors));
     }
+    /** One unique deck height per horizontal column; diagonal sampling never
+     * stacks two competing floor blocks in the same walking column. */
+    private Optional<Path> walkingRoute(CityPlanner.Site a,CityPlanner.Site b,int halfWidth) {
+        double dx=(double)b.x()-a.x(),dz=(double)b.z()-a.z(),dist=Math.hypot(dx,dz);
+        if(dist<1||dist>110)return Optional.empty();
+        double begin=Math.min(a.radius(),dist/3),end=dist-Math.min(b.radius(),dist/3);
+        if(end<=begin||Math.abs(b.y()-a.y())>(end-begin)/2.0)return Optional.empty();
+        double ux=dx/dist,uz=dz/dist;
+        int n=(int)Math.ceil(dist*2);
+        Map<Column,Integer> heights=new HashMap<>();
+        List<Column> centers=new ArrayList<>();
+        for(int i=0;i<=n;i++) {
+            double d=dist*i/n;
+            int cx=(int)Math.round(a.x()+ux*d),cz=(int)Math.round(a.z()+uz*d);
+            if(i%24==0||i==n)centers.add(new Column(cx,cz));
+            for(int w=-halfWidth;w<=halfWidth;w++) {
+                int x=(int)Math.round(cx-uz*w),z=(int)Math.round(cz+ux*w);
+                double along=(x-a.x())*ux+(z-a.z())*uz;
+                double t=Math.max(0,Math.min(1,(along-begin)/(end-begin)));
+                heights.put(new Column(x,z),(int)Math.round(a.y()+t*(b.y()-a.y())));
+            }
+        }
+        Map<Pos,StoneArchitecture.Stone> deck=new HashMap<>();
+        Set<Pos> clear=new HashSet<>(),anchors=new HashSet<>();
+        for(var e:heights.entrySet()) {
+            var p=e.getKey();int y=e.getValue();
+            if(!air(p.x(),y,p.z()))return Optional.empty();
+            deck.put(new Pos(p.x(),y,p.z()),DEEPSLATE_TILES);
+            for(int h=1;h<=4;h++) {
+                var q=new Pos(p.x(),y+h,p.z());
+                if(!air(q))return Optional.empty();clear.add(q);
+            }
+        }
+        for(var center:centers) {
+            var y=heights.get(center);
+            if(y==null||!pier(deck,anchors,center.x(),y-1,center.z(),35))return Optional.empty();
+        }
+        if(!Collections.disjoint(deck.keySet(),clear))return Optional.empty();
+        var from=new Pos(a.x(),a.y(),a.z());var to=new Pos(b.x(),b.y(),b.z());
+        if(!Walkability.connects(deck,terrain,from,to))return Optional.empty();
+        return Optional.of(new Path(deck,clear,anchors));
+    }
     private Optional<Path> flexibleRoute(CityPlanner.Site a,CityPlanner.Site b) {
-        var direct=route(a,b);
+        var direct=walkingRoute(a,b,2);
         if(direct.isPresent())return direct;
-        direct=route(a,b,1);
+        direct=walkingRoute(a,b,1);
         if(direct.isPresent())return direct;
         double dx=(double)b.x()-a.x(),dz=(double)b.z()-a.z(),dist=Math.hypot(dx,dz);
         if(dist<12||dist>110)return Optional.empty();
@@ -93,15 +135,17 @@ public final class CityBlueprint {
             for(int dy:new int[]{0,3,-3}) {
                 int y=(a.y()+b.y())/2+dy;
                 var mid=new CityPlanner.Site(-1,x,y,z,0,5,1.0,false);
-                var left=route(a,mid,1);
+                var left=walkingRoute(a,mid,1);
                 if(left.isEmpty())continue;
-                var right=route(mid,b,1);
+                var right=walkingRoute(mid,b,1);
                 if(right.isEmpty())continue;
                 Map<Pos,StoneArchitecture.Stone> deck=new HashMap<>(left.get().deck);
                 deck.putAll(right.get().deck);
                 Set<Pos> clear=new HashSet<>(left.get().clearance);clear.addAll(right.get().clearance);
                 Set<Pos> anchors=new HashSet<>(left.get().anchors);anchors.addAll(right.get().anchors);
-                clear.removeAll(deck.keySet());anchors.removeAll(deck.keySet());
+                if(!Collections.disjoint(deck.keySet(),clear))continue;
+                anchors.removeAll(deck.keySet());
+                if(!Walkability.connects(deck,terrain,new Pos(a.x(),a.y(),a.z()),new Pos(b.x(),b.y(),b.z())))continue;
                 return Optional.of(new Path(deck,clear,anchors));
             }
         }
@@ -417,11 +461,19 @@ public final class CityBlueprint {
                     for(var q:bridge.deck.keySet())if(clear.contains(q)
                         &&Math.hypot((double)q.x()-a.x(),(double)q.z()-a.z())>a.radius()) {obstructed=true;break;}
                     if(obstructed)continue;
-                    blocks.putAll(piece.blocks());clear.addAll(piece.clearance());anchors.addAll(piece.anchors());
-                    bridge.clearance.forEach(blocks::remove);blocks.putAll(bridge.deck);
+                    Map<Pos,StoneArchitecture.Stone> trial=new HashMap<>(blocks);
+                    trial.putAll(piece.blocks());
+                    bridge.clearance.forEach(trial::remove);trial.putAll(bridge.deck);
+                    List<CityPlanner.District> trialDistricts=new ArrayList<>(districts);trialDistricts.add(d);
+                    List<CityPlanner.Route> trialRoutes=new ArrayList<>(routes);
+                    trialRoutes.add(new CityPlanner.Route(a.id(),b.id(),Math.max(1,option.cost)));
+                    var trialCity=new SurveyedCity(trialDistricts,trialRoutes,new Piece(trial,Set.of(),Set.of()));
+                    if(!Walkability.audit(trialCity,bounded).complete())continue;
+                    blocks.clear();blocks.putAll(trial);
+                    clear.addAll(piece.clearance());anchors.addAll(piece.anchors());
                     clear.addAll(bridge.clearance);anchors.addAll(bridge.anchors);
                     districts.add(d);ids.add(b.id());
-                    routes.add(new CityPlanner.Route(a.id(),b.id(),Math.max(1,option.cost)));
+                    routes.add(trialRoutes.getLast());
                     added=true;break;
                 }
                 if(!added)break;
