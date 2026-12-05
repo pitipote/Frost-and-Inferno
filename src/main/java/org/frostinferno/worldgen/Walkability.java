@@ -49,7 +49,9 @@ public final class Walkability {
         var districts=city.districts();
         if(districts.isEmpty())return new Report(0,0,0,List.of());
         var royal=districts.getFirst().site();
-        var visited=reachable(city.geometry().blocks(),terrain,new Pos(royal.x(),royal.y(),royal.z()));
+        var cuts=city.rockWorks().excavations();
+        CaveSurvey.Terrain finished=(x,y,z)->cuts.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+        var visited=reachable(city.geometry().blocks(),finished,new Pos(royal.x(),royal.y(),royal.z()));
         List<Integer> missing=new ArrayList<>();
         for(var d:districts) {
             var s=d.site();
