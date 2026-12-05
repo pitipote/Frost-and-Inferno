@@ -5,6 +5,7 @@ import java.util.function.Predicate;
 import java.nio.file.*;
 import java.io.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -25,15 +26,16 @@ public final class SeededCityPlacement {
         return Boolean.getBoolean("frostinferno.seededCities")&&!Boolean.getBoolean("frostinferno.disableCities")
             &&!Boolean.getBoolean("frostinferno.disableMegacaves");
     }
-    private static synchronized Optional<SeededKingdom.Plan> plan(NoiseBasedChunkGenerator generator,
+    private static synchronized Optional<SeededKingdom.Plan> plan(ServerLevel level,NoiseBasedChunkGenerator generator,
             RandomState random,MegacaveField.Cavern cave,ChunkAccess chunk) {
         int min=chunk.getMinY(),max=min+chunk.getHeight()-1;
         var key=new Key(generator,random,cave,min,max);
         var known=CACHE.get(key);
         if(known!=null)return known;
         long start=System.nanoTime();
+        var reservation=VanillaReservations.predict(level,generator,random,cave,chunk);
         var result=SeededKingdom.plan(cave,min,max,(x,z)->generator.getBaseHeight(x,z,
-            Heightmap.Types.OCEAN_FLOOR_WG,chunk,random));
+            Heightmap.Types.OCEAN_FLOOR_WG,chunk,random),reservation);
         CACHE.put(key,result);
         while(CACHE.size()>4)CACHE.remove(CACHE.keySet().iterator().next());
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
@@ -81,11 +83,11 @@ public final class SeededCityPlacement {
             org.slf4j.LoggerFactory.getLogger("frostinferno").warn("FROST_SEEDED_REJECT chunk={} at={} reason={}",c.getPos(),p,reason);
         return false;
     }
-    public static boolean place(NoiseBasedChunkGenerator generator,RandomState random,ChunkAccess chunk,
+    public static boolean place(ServerLevel level,NoiseBasedChunkGenerator generator,RandomState random,ChunkAccess chunk,
             MegacaveField.Cavern cave,Predicate<BlockPos> protectedAt) {
         int cx=Math.floorDiv(chunk.getPos().getMinBlockX(),16),cz=Math.floorDiv(chunk.getPos().getMinBlockZ(),16);
         if(Math.abs(cx-Math.floorDiv(cave.x(),16))>7||Math.abs(cz-Math.floorDiv(cave.z(),16))>7)return false;
-        var plan=plan(generator,random,cave,chunk);
+        var plan=plan(level,generator,random,cave,chunk);
         if(plan.isEmpty())return false;
         var fragment=plan.get().fragments().get(new SeededKingdom.ChunkKey(cx,cz));
         if(fragment==null)return false;
