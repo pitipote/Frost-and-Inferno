@@ -16,6 +16,7 @@ import org.frostinferno.worldgen.CaveEnvelope;
 import org.frostinferno.worldgen.CityPlacement;
 import org.frostinferno.worldgen.CitySurveyCoordinator;
 import org.frostinferno.worldgen.SeededCityPlacement;
+import org.frostinferno.worldgen.NativeKingdomStructure;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -48,7 +49,8 @@ public abstract class MegacaveCarverMixin {
         // inside the aggregate bounding box. Keep the same mask for masonry placement.
         if(high<low)return;
         boolean seeded=SeededCityPlacement.enabled();
-        boolean dry=seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
+        boolean nativeCities=NativeKingdomStructure.enabled();
+        boolean dry=nativeCities||seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
         var envelope=dry?new CaveEnvelope(x0,z0,low,high,
             (x,y,z)->MegacaveField.shouldCarve(cave,x,y,z,320,min,max)):null;
         boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
@@ -57,7 +59,7 @@ public abstract class MegacaveCarverMixin {
         var starts=new java.util.ArrayList<>(structures.startsForStructure(chunk.getPos(),s->true));
         starts.addAll(chunk.getAllStarts().values());
         for(var start:starts) {
-            if(!start.isValid())continue;
+            if(!start.isValid()||start.getStructure() instanceof NativeKingdomStructure)continue;
             for(var piece:start.getPieces()) {
                 var box=piece.getBoundingBox();
                 int bx0=Math.max(x0,box.minX()-2),bx1=Math.min(x0+15,box.maxX()+2);
@@ -119,7 +121,9 @@ public abstract class MegacaveCarverMixin {
         if(dry&&(sealed>0||drained>0)&&Boolean.getBoolean("frostinferno.worldgenDebug"))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_DRY_CAVE chunk {},{} sealed={} drained={}",x0,z0,sealed,drained);
         boolean placed=false;
-        if(seeded)
+        if(nativeCities) {
+            // Native StructurePiece.postProcess owns architectural placement.
+        } else if(seeded)
             placed=SeededCityPlacement.place(region.getLevel(),(NoiseBasedChunkGenerator)(Object)this,random,chunk,cave,
                 p->protectedAt.test(p)||structureSkin[(p.getY()-min)*256+(p.getZ()-z0)*16+p.getX()-x0]);
         else if(CitySurveyCoordinator.enabled())
