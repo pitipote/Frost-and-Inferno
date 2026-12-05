@@ -26,8 +26,12 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: '-Dfrostinferno.seededCities=true -Dfrostinferno.worldgenDebug=true -Dfrostinferno.exportSeededPlan=true'
         run: |
-          python3 -m pip install nbtlib==2.0.4
-          python3 -u scripts/test_seeded_city.py
+          python3 -m venv .seeded-test-env
+          .seeded-test-env/bin/python -m pip install nbtlib==2.0.4
+          .seeded-test-env/bin/python -u scripts/test_seeded_city.py
+      - name: Render exact planned masonry
+        if: always()
+        run: gradle seededPreview --stacktrace
       - name: Save exact worldgen plans
         if: always()
         uses: actions/upload-artifact@v4
