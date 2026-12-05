@@ -35,7 +35,7 @@ public final class PreviewExport {
         int x(double x,double y,double z){return (int)Math.round(ox+(x-z)*scale);}
         int y(double x,double y,double z){return (int)Math.round(oy+((x+z)*0.46-y)*scale);}
     }
-    private static void render(Map<Pos,Stone> blocks,Path file,String label) throws Exception {
+    static void render(Map<Pos,Stone> blocks,Path file,String label) throws Exception {
         if(blocks.isEmpty())throw new IllegalArgumentException("Empty preview");
         List<Face> faces=new ArrayList<>();
         double minU=Double.POSITIVE_INFINITY,maxU=Double.NEGATIVE_INFINITY,minV=minU,maxV=maxU;
