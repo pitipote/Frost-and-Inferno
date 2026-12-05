@@ -52,7 +52,11 @@ public final class SeededCityPlacement {
             plan.city().geometry().blocks().forEach((p,s)->lines.add(p.x()+"\t"+p.y()+"\t"+p.z()+"\tminecraft:"+s.name().toLowerCase(Locale.ROOT)));
             for(var p:plan.city().rockWorks().excavations())lines.add(p.x()+"\t"+p.y()+"\t"+p.z()+"\tminecraft:cave_air");
             lines.sort(String::compareTo);
-            Files.write(path,lines);
+            var tmp=Files.createTempFile(path.getParent(),"plan-",".tmp");
+            try {
+                Files.write(tmp,lines);
+                Files.move(tmp,path,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+            }finally{Files.deleteIfExists(tmp);}
         }catch(IOException e){throw new UncheckedIOException(e);}
     }
     private static BlockPos pos(Pos p){return new BlockPos(p.x(),p.y(),p.z());}
