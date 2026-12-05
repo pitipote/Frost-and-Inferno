@@ -18,14 +18,24 @@ public final class MinecraftTerrainSnapshot {
             Map<ChunkKey,? extends ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
         Objects.requireNonNull(protectedAt);
         var available=Map.copyOf(chunks);
-        var pos=new BlockPos.MutableBlockPos();
-        return TerrainSnapshot.capture(bounds,(x,y,z)->{
+        int width=bounds.maxX()-bounds.minX()+1,depth=bounds.maxZ()-bounds.minZ()+1;
+        if((long)width*depth*(bounds.maxY()-bounds.minY()+1)>16_000_000L)
+            throw new IllegalArgumentException("Snapshot too large");
+        ChunkAccess[] columns=new ChunkAccess[width*depth];
+        int[] tops=new int[columns.length];
+        for(int z=bounds.minZ();z<=bounds.maxZ();z++)for(int x=bounds.minX();x<=bounds.maxX();x++) {
+            int idx=(z-bounds.minZ())*width+x-bounds.minX();
             var chunk=available.get(new ChunkKey(Math.floorDiv(x,16),Math.floorDiv(z,16)));
             if(chunk==null||chunk.getPos().getMinBlockX()!=Math.floorDiv(x,16)*16
-                    ||chunk.getPos().getMinBlockZ()!=Math.floorDiv(z,16)*16)
-                return CaveSurvey.Material.BLOCKED;
-            if(y<chunk.getMinY()+8||y>=chunk.getMinY()+chunk.getHeight()-8
-                    ||y>chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,Math.floorMod(x,16),Math.floorMod(z,16))-24)
+                    ||chunk.getPos().getMinBlockZ()!=Math.floorDiv(z,16)*16)continue;
+            columns[idx]=chunk;
+            tops[idx]=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,Math.floorMod(x,16),Math.floorMod(z,16))-24;
+        }
+        var pos=new BlockPos.MutableBlockPos();
+        return TerrainSnapshot.capture(bounds,(x,y,z)->{
+            int idx=(z-bounds.minZ())*width+x-bounds.minX();
+            var chunk=columns[idx];
+            if(chunk==null||y<chunk.getMinY()+8||y>=chunk.getMinY()+chunk.getHeight()-8||y>tops[idx])
                 return CaveSurvey.Material.BLOCKED;
             pos.set(x,y,z);
             if(protectedAt.test(pos))return CaveSurvey.Material.BLOCKED;
