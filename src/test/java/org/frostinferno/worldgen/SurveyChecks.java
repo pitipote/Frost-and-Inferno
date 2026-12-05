@@ -178,6 +178,12 @@ public final class SurveyChecks {
         require(!ConstructionGuard.near(0,239,-50,45,0,239,-33,45,100),"Distant player does not exclude construction");
         require(!ConstructionGuard.near(0,239,-50,45,0,239,100,66,100),"Player above vertical exclusion region");
         require(ConstructionGuard.near(0,239,-50,45,0,239,Double.NaN,100,100),"Invalid player position fails closed");
+        require(!ConstructionGuard.underground(64,64),"Surface exploration is allowed");
+        require(ConstructionGuard.underground(55,64),"Underground exploration excludes new city");
+        require(ConstructionGuard.underground(64,null),"Unknown terrain does not grant exemption");
+        var occupied=new StoneArchitecture.Pos(0,0,0);
+        require(ConstructionGuard.nearMasonry(0.5,15,0.5,occupied),"Nearby masonry blocked");
+        require(!ConstructionGuard.nearMasonry(0.5,25,0.5,occupied),"Distant masonry allowed");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
