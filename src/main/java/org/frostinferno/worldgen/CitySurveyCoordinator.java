@@ -16,7 +16,7 @@ import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 
 /** Experimental whole-cave survey coordinator. Disabled by default.
  * Only considers chunks carved in this session and already FULL and loaded.
- * Never forces chunk loads, never overwrites non-air, and only operates with no players present.
+ * Never forces chunk loads or overwrites non-air. Opt-in survival mode permits distant players only.
  * A restart discards unfinished surveys. Not yet a production survival lifecycle.
  */
 public final class CitySurveyCoordinator {
@@ -106,15 +106,41 @@ public final class CitySurveyCoordinator {
         return new CaveSurvey.Bounds(p.minCX*16,y0,p.minCZ*16,
             (p.minCX+SIDE)*16-1,y1,(p.minCZ+SIDE)*16-1);
     }
+    private static boolean survivalEnabled() {
+        return Boolean.getBoolean("frostinferno.survivalCities");
+    }
+    private static boolean playerNear(ServerLevel level,Pending p) {
+        for(var player:level.players()) {
+            if(ConstructionGuard.near(p.minCX*16,(p.minCX+SIDE)*16-1,
+                p.cave.y()-p.cave.ry()-6,p.cave.y()+p.cave.ry()+6,
+                p.minCZ*16,(p.minCZ+SIDE)*16-1,player.getX(),player.getY(),player.getZ()))return true;
+        }
+        return false;
+    }
     /** Server thread only, at end of level tick. */
     public static void tick(ServerLevel level) {
-        if(!enabled()||!level.players().isEmpty()||level.getGameTime()%100!=0)return;
+        if(!enabled())return;
+        if(!survivalEnabled()&&!level.players().isEmpty())return;
+        if(survivalEnabled()) {
+            // Observe every tick, not only the slower planning interval.
+            // Never return to a candidate whose underground area has been visited.
+            for(var p:pending(level))if(playerNear(level,p)) {
+                if(p.future!=null)p.future.cancel(false);
+                LOG.info("FROST_SURVEY_VISITED cave {},{}; candidate abandoned",p.cave.x(),p.cave.z());
+                finish(level,p);
+            }
+        }
+        if(level.getGameTime()%100!=0)return;
         var items=pending(level);
         // Finish a running survey before starting another one in this world.
         for(var p:items)if(p.future!=null) {
             if(!p.future.isDone())return;
             var chunks=loaded(level,p);
-            if(chunks.isEmpty())return;
+            if(chunks.isEmpty()) {
+                // A completed plan for unloaded terrain must not starve other candidates.
+                p.future=null;p.attempts=0;p.retryAfter=level.getGameTime()+100;
+                continue;
+            }
             try {
                 var result=p.future.join();
                 if(result.isEmpty()) {
@@ -153,7 +179,7 @@ public final class CitySurveyCoordinator {
                 LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={}",p.cave.x(),p.cave.z(),chunks.size(),
                     (System.nanoTime()-time)/1_000_000);
                 var cave=p.cave;
-                if(p.attempts>=3) {
+                if(p.attempts>=3&&level.players().isEmpty()) {
                     // Last bounded retry in an empty experimental world: snapshot, plan and
                     // preflight in one server tick. Avoid a further fluid-tick race.
                     // Deliberately not allowed when players are online.
@@ -207,7 +233,7 @@ public final class CitySurveyCoordinator {
     private record Write(BlockPos pos,BlockState oldState,BlockState newState) {}
     private static CommitResult commit(ServerLevel level,Pending p,CityBlueprint.SurveyedCity city,
                                   Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
-        if(!level.players().isEmpty())return CommitResult.STALE;
+        if((!survivalEnabled()&&!level.players().isEmpty())||playerNear(level,p))return CommitResult.STALE;
         var geometry=city.geometry();
         for(var q:geometry.anchors())if(!matches(chunks,protectedAt,q,true))return CommitResult.STALE;
         for(var q:geometry.clearance())if(!matches(chunks,protectedAt,q,false))return CommitResult.STALE;
