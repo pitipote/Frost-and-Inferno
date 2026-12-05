@@ -13,7 +13,7 @@ public final class CityPlacement {
     private CityPlacement() {}
     public static boolean naturalRock(BlockState s) {
         return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
-            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE)
+            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE)||s.is(Blocks.RAW_IRON_BLOCK)||s.is(Blocks.RAW_COPPER_BLOCK)
             ||s.is(Blocks.COAL_ORE)||s.is(Blocks.DEEPSLATE_COAL_ORE)
             ||s.is(Blocks.IRON_ORE)||s.is(Blocks.DEEPSLATE_IRON_ORE)
             ||s.is(Blocks.COPPER_ORE)||s.is(Blocks.DEEPSLATE_COPPER_ORE)
@@ -23,7 +23,7 @@ public final class CityPlacement {
             ||s.is(Blocks.DIAMOND_ORE)||s.is(Blocks.DEEPSLATE_DIAMOND_ORE)
             ||s.is(Blocks.EMERALD_ORE)||s.is(Blocks.DEEPSLATE_EMERALD_ORE);
     }
-    private static BlockState material(StoneArchitecture.Stone stone) {
+    static BlockState material(StoneArchitecture.Stone stone) {
         return switch(stone) {
             case DEEPSLATE_BRICKS -> Blocks.DEEPSLATE_BRICKS.defaultBlockState();
             case DEEPSLATE_TILES -> Blocks.DEEPSLATE_TILES.defaultBlockState();
