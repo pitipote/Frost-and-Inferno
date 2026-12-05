@@ -39,6 +39,23 @@ public final class SurveyChecks {
             }
         }
         require(found>60&&found<190,"Rare occurrence");
-        System.out.println("Survey and megacave checks passed");
+        for(var kind:CityPlanner.Kind.values()) {
+            int radius=kind==CityPlanner.Kind.PALACE?24:8;
+            int clearance=kind==CityPlanner.Kind.PALACE?42:12;
+            var site=new CityPlanner.Site(1,100,-10,-100,radius,clearance,1.0,false);
+            var district=new CityPlanner.District(site,kind);
+            var blueprint=StoneArchitecture.generate(district,42L);
+            require(!blueprint.blocks().isEmpty(),"Nonempty building "+kind);
+            require(blueprint.equals(StoneArchitecture.generate(district,42L)),"Deterministic building "+kind);
+            for(var p:blueprint.blocks().keySet()) {
+                long dx=p.x()-site.x(), dz=p.z()-site.z();
+                require(dx*dx+dz*dz<=radius*radius,"Footprint "+kind);
+                require(p.y()>=site.y()&&p.y()<site.y()+clearance-1,"Height "+kind);
+            }
+            int top=blueprint.blocks().keySet().stream().mapToInt(StoneArchitecture.Pos::y).max().orElseThrow();
+            require(top>site.y()+5,"Meaningful height "+kind);
+        }
+        for(var district:plan.districts()) require(!StoneArchitecture.generate(district,19L).blocks().isEmpty(),"Planned building");
+        System.out.println("Survey, megacave and stone architecture checks passed");
     }
 }
