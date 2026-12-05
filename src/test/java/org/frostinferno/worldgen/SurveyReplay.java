@@ -1,0 +1,45 @@
+package org.frostinferno.worldgen;
+
+import java.nio.file.*;
+import java.util.*;
+
+public final class SurveyReplay {
+    public static void main(String[] args) throws Exception {
+        Path input=Path.of(args.length>0?args[0]:"build/replay-input");
+        Path out=Path.of("build","replay-previews");Files.createDirectories(out);
+        int tested=0,passed=0;
+        try(var stream=Files.list(input)) {
+            for(var file:stream.filter(p->p.getFileName().toString().endsWith(".bin.gz")).sorted().toList()) {
+                var name=file.getFileName().toString();
+                var coords=name.substring(5,name.length()-7).split("_");
+                int x=Integer.parseInt(coords[0]),z=Integer.parseInt(coords[1]);
+                var cave=MegacaveField.candidateAt(42,x,z).orElseThrow();
+                if(cave.x()!=x||cave.z()!=z)throw new IllegalStateException("Mismatched captured cave");
+                var snapshot=TerrainSnapshot.read(file);
+                tested++;
+                long start=System.nanoTime();
+                var city=CityBlueprint.planSurveyed(snapshot,snapshot.bounds(),cave.seed(),10,x,z,45);
+                if(city.isEmpty())city=CityBlueprint.planFlexible(snapshot,snapshot.bounds(),cave.seed(),10,x,z,45);
+                if(city.isEmpty()) {
+                    System.out.println("REPLAY "+name+" no city; ms="+(System.nanoTime()-start)/1_000_000);
+                    continue;
+                }
+                var result=city.get();var g=result.geometry();
+                if(result.routes().size()!=result.districts().size()-1)throw new AssertionError("Disconnected city");
+                for(var p:g.blocks().keySet())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)
+                    throw new AssertionError("Masonry intersects measured obstacle");
+                for(var p:g.clearance())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)
+                    throw new AssertionError("Clearance intersects measured obstacle");
+                for(var p:g.anchors())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)
+                    throw new AssertionError("Unsupported masonry");
+                passed++;
+                System.out.println("REPLAY "+name+" districts="+result.districts().size()+" blocks="+g.blocks().size()
+                    +" palaceRadius="+result.districts().getFirst().site().radius()
+                    +" ms="+(System.nanoTime()-start)/1_000_000);
+                PreviewExport.render(g.blocks(),out.resolve(name.replace(".bin.gz",".png")),"Measured cave "+x+", "+z);
+            }
+        }
+        System.out.println("REPLAY SUMMARY "+passed+"/"+tested+" snapshots yielded exact geometry");
+        if(tested!=3||passed<2)throw new AssertionError("Expected connected plans in at least two of three original measured caves");
+    }
+}
