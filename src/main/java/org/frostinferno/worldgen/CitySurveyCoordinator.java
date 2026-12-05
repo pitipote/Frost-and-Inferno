@@ -1,0 +1,190 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Predicate;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.Heightmap;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import static org.frostinferno.worldgen.MinecraftTerrainSnapshot.ChunkKey;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+
+/** Experimental whole-cave survey coordinator. Disabled by default.
+ * Only considers chunks carved in this session and already FULL and loaded.
+ * Never forces chunk loads, never overwrites non-air, and only operates with no players present.
+ * A restart discards unfinished surveys. Not yet a production survival lifecycle.
+ */
+public final class CitySurveyCoordinator {
+    private static final Logger LOG=LoggerFactory.getLogger("frostinferno");
+    public static final int CHUNK_RADIUS=7;
+    private static final int SIDE=2*CHUNK_RADIUS+1;
+    private static final Map<ServerLevel,State> WORLDS=new WeakHashMap<>();
+    private record Mask(int minY,int height,BitSet bits) {
+        boolean protectedAt(int x,int y,int z) {
+            int ly=y-minY;
+            return ly<0||ly>=height||bits.get(ly*256+Math.floorMod(z,16)*16+Math.floorMod(x,16));
+        }
+    }
+    private static final class Pending {
+        final MegacaveField.Cavern cave;
+        final int minCX,minCZ;
+        final Map<ChunkKey,Mask> masks=new HashMap<>();
+        CompletableFuture<Optional<CityBlueprint.SurveyedCity>> future;
+        Pending(MegacaveField.Cavern c) {
+            cave=c;minCX=Math.floorDiv(c.x(),16)-CHUNK_RADIUS;minCZ=Math.floorDiv(c.z(),16)-CHUNK_RADIUS;
+        }
+        boolean contains(int cx,int cz){return cx>=minCX&&cx<minCX+SIDE&&cz>=minCZ&&cz<minCZ+SIDE;}
+    }
+    private static final class State {
+        final Map<MegacaveField.Cavern,Pending> pending=new LinkedHashMap<>();
+        final Set<MegacaveField.Cavern> finished=new HashSet<>();
+    }
+    private CitySurveyCoordinator(){}
+    public static boolean enabled() {
+        return Boolean.getBoolean("frostinferno.surveyCities")&&!Boolean.getBoolean("frostinferno.disableCities")
+            &&!Boolean.getBoolean("frostinferno.disableMegacaves");
+    }
+    public static synchronized void record(ServerLevel level,MegacaveField.Cavern cave,
+                                           int x0,int z0,int minY,int height,boolean[] protection) {
+        if(!enabled())return;
+        int cx=Math.floorDiv(x0,16),cz=Math.floorDiv(z0,16);
+        if(Math.abs(cx-Math.floorDiv(cave.x(),16))>CHUNK_RADIUS||Math.abs(cz-Math.floorDiv(cave.z(),16))>CHUNK_RADIUS)return;
+        var state=WORLDS.computeIfAbsent(level,l->new State());
+        if(state.finished.contains(cave))return;
+        var pending=state.pending.get(cave);
+        if(pending==null) {
+            if(state.pending.size()>=4)return;
+            pending=new Pending(cave);state.pending.put(cave,pending);
+        }
+        var key=new ChunkKey(cx,cz);
+        if(pending.masks.containsKey(key))return;
+        BitSet bits=new BitSet();
+        for(int i=0;i<protection.length;i++)if(protection[i])bits.set(i);
+        pending.masks.put(key,new Mask(minY,height,bits));
+    }
+    private static synchronized List<Pending> pending(ServerLevel level) {
+        var state=WORLDS.get(level);
+        return state==null?List.of():List.copyOf(state.pending.values());
+    }
+    private static synchronized Map<ChunkKey,Mask> masks(Pending p) {
+        return p.masks.size()==SIDE*SIDE?Map.copyOf(p.masks):Map.of();
+    }
+    private static synchronized void finish(ServerLevel level,Pending p) {
+        var state=WORLDS.get(level);
+        if(state!=null){state.pending.remove(p.cave);state.finished.add(p.cave);}
+    }
+    private static Map<ChunkKey,ChunkAccess> loaded(ServerLevel level,Pending p) {
+        Map<ChunkKey,ChunkAccess> out=new HashMap<>();
+        for(int x=p.minCX;x<p.minCX+SIDE;x++)for(int z=p.minCZ;z<p.minCZ+SIDE;z++) {
+            var c=level.getChunkSource().getChunkNow(x,z);
+            if(c==null)return Map.of();
+            out.put(new ChunkKey(x,z),c);
+        }
+        return out;
+    }
+    private static Predicate<BlockPos> protection(Pending p,Map<ChunkKey,Mask> masks) {
+        Mask[] array=new Mask[SIDE*SIDE];
+        for(var e:masks.entrySet())array[(e.getKey().z()-p.minCZ)*SIDE+e.getKey().x()-p.minCX]=e.getValue();
+        return pos->{
+            int x=Math.floorDiv(pos.getX(),16)-p.minCX,z=Math.floorDiv(pos.getZ(),16)-p.minCZ;
+            if(x<0||x>=SIDE||z<0||z>=SIDE)return true;
+            Mask mask=array[z*SIDE+x];
+            return mask==null||mask.protectedAt(pos.getX(),pos.getY(),pos.getZ());
+        };
+    }
+    private static CaveSurvey.Bounds bounds(Pending p,Map<ChunkKey,ChunkAccess> chunks) {
+        var c=chunks.values().iterator().next();
+        int y0=Math.max(c.getMinY()+8,p.cave.y()-p.cave.ry()-6);
+        int y1=Math.min(c.getMinY()+c.getHeight()-9,p.cave.y()+p.cave.ry()+6);
+        return new CaveSurvey.Bounds(p.minCX*16,y0,p.minCZ*16,
+            (p.minCX+SIDE)*16-1,y1,(p.minCZ+SIDE)*16-1);
+    }
+    /** Server thread only, at end of level tick. */
+    public static void tick(ServerLevel level) {
+        if(!enabled()||!level.players().isEmpty()||level.getGameTime()%100!=0)return;
+        var items=pending(level);
+        // Finish a running survey before starting another one in this world.
+        for(var p:items)if(p.future!=null) {
+            if(!p.future.isDone())return;
+            var chunks=loaded(level,p);
+            if(chunks.isEmpty())return;
+            try {
+                var result=p.future.join();
+                if(result.isEmpty())LOG.info("FROST_SURVEY_EMPTY cave {},{}",p.cave.x(),p.cave.z());
+                else if(commit(level,p,result.get(),chunks,protection(p,masks(p))))
+                    LOG.info("FROST_SURVEY_CITY cave {},{} districts={} blocks={}",
+                        p.cave.x(),p.cave.z(),result.get().districts().size(),result.get().geometry().blocks().size());
+                else LOG.warn("FROST_SURVEY_REJECT cave {},{} terrain changed before commit",p.cave.x(),p.cave.z());
+            } catch(RuntimeException e) {
+                LOG.error("Measured city survey failed",e);
+            } finally {finish(level,p);}
+            return;
+        }
+        for(var p:items) {
+            var mask=masks(p);if(mask.isEmpty())continue;
+            var chunks=loaded(level,p);if(chunks.isEmpty())continue;
+            try {
+                long time=System.nanoTime();
+                var b=bounds(p,chunks);
+                var snapshot=MinecraftTerrainSnapshot.capture(b,chunks,protection(p,mask));
+                LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={}",p.cave.x(),p.cave.z(),chunks.size(),
+                    (System.nanoTime()-time)/1_000_000);
+                var cave=p.cave;
+                p.future=CompletableFuture.supplyAsync(()->CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45));
+            }catch(RuntimeException e){LOG.error("Could not capture measured cave",e);finish(level,p);}
+            return;
+        }
+    }
+    private static boolean matches(Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt,Pos p,boolean rock) {
+        var c=chunks.get(new ChunkKey(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
+        if(c==null||p.y()<c.getMinY()+8||p.y()>=c.getMinY()+c.getHeight()-8||
+            p.y()>c.getHeight(Heightmap.Types.OCEAN_FLOOR,Math.floorMod(p.x(),16),Math.floorMod(p.z(),16))-24)return false;
+        var pos=new BlockPos(p.x(),p.y(),p.z());
+        if(protectedAt.test(pos))return false;
+        var s=c.getBlockState(pos);
+        return s.getFluidState().isEmpty()&&(rock?CityPlacement.naturalRock(s):s.isAir());
+    }
+    private record Write(BlockPos pos,BlockState oldState,BlockState newState) {}
+    private static boolean commit(ServerLevel level,Pending p,CityBlueprint.SurveyedCity city,
+                                  Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
+        if(!level.players().isEmpty())return false;
+        var geometry=city.geometry();
+        for(var q:geometry.anchors())if(!matches(chunks,protectedAt,q,true))return false;
+        for(var q:geometry.clearance())if(!matches(chunks,protectedAt,q,false))return false;
+        var entries=new ArrayList<>(geometry.blocks().entrySet());
+        entries.sort(Comparator.<Map.Entry<Pos,StoneArchitecture.Stone>>comparingInt(e->e.getKey().y())
+            .thenComparingInt(e->e.getKey().x()).thenComparingInt(e->e.getKey().z()));
+        List<Write> writes=new ArrayList<>();
+        for(var e:entries) {
+            var q=e.getKey();if(!matches(chunks,protectedAt,q,false))return false;
+            var pos=new BlockPos(q.x(),q.y(),q.z());
+            writes.add(new Write(pos,level.getBlockState(pos),CityPlacement.material(e.getValue())));
+        }
+        int applied=0;
+        try {
+            for(var w:writes) {
+                if(!level.setBlock(w.pos,w.newState,2|16))throw new IllegalStateException("Block write refused");
+                applied++;
+            }
+        } catch(RuntimeException failure) {
+            // Best-effort rollback of only the blocks written by this transaction.
+            for(int i=applied-1;i>=0;i--) {
+                var w=writes.get(i);
+                if(level.getBlockState(w.pos).equals(w.newState))level.setBlock(w.pos,w.oldState,2|16);
+            }
+            LOG.error("Measured city transaction failed",failure);
+            return false;
+        }
+        Set<ChunkKey> sampled=new HashSet<>();
+        for(int i=entries.size()-1;i>=0&&sampled.size()<12;i--) {
+            var e=entries.get(i);var q=e.getKey();
+            if(sampled.add(new ChunkKey(Math.floorDiv(q.x(),16),Math.floorDiv(q.z(),16))))
+                LOG.info("FROST_SURVEY_PROBE {} {} {} minecraft:{}",q.x(),q.y(),q.z(),e.getValue().name().toLowerCase(Locale.ROOT));
+        }
+        return !writes.isEmpty();
+    }
+}
