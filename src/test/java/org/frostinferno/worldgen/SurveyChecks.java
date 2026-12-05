@@ -107,6 +107,15 @@ public final class SurveyChecks {
                     &&restored.at(30,20,50)==AIR,"Snapshot categories round trip");
             }finally{java.nio.file.Files.deleteIfExists(temp);}
         }catch(java.io.IOException e){throw new AssertionError("Snapshot replay",e);}
+        var compactSite=new CityPlanner.Site(123,0,0,0,12,22,1.0,false);
+        var compact=StoneArchitecture.generate(new CityPlanner.District(compactSite,CityPlanner.Kind.PALACE),19L);
+        for(var p:compact.blocks().keySet())require(Math.abs(p.x())<=6&&Math.abs(p.z())<=6
+            &&p.y()>=0&&p.y()<22,"Exact compact palace search envelope");
+        CaveSurvey.Terrain smallPlatform=(x,y,z)->y<12?ROCK:
+            y<34&&Math.abs(x-90)<=6&&Math.abs(z-90)<=6?AIR:BLOCKED;
+        var smallSurvey=CaveSurvey.flexibleSites(smallPlatform,b,90,90,40);
+        require(smallSurvey.palaces().stream().anyMatch(a->a.site().x()==90&&a.site().z()==90&&a.site().y()==12
+            &&a.site().radius()==12),"Dense exact search recovers one-block-aligned compact platform");
         var flexible=CityBlueprint.planFlexible(snapshot,b,19L,4,88,88,55).orElseThrow();
         require(flexible.districts().size()>=2,"Exact flexible plan finds connected measured sites");
         require(flexible.routes().size()==flexible.districts().size()-1,"Flexible route tree");
