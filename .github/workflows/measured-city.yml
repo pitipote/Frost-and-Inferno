@@ -31,6 +31,7 @@ jobs:
         env:
           JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true -Dfrostinferno.surveyCities=true -Dfrostinferno.dryMegacaves=true -Dfrostinferno.survivalCities=true -Dfrostinferno.cliffCities=true -Dfrostinferno.cliffAnnexes=true -Dfrostinferno.incrementalSurvey=true -Dfrostinferno.exportSurvey=true'
           FROST_REQUIRE_CLIFF: 'true'
+          FROST_REQUIRE_INCREMENTAL: 'true'
         run: |
           mkdir -p run
           printf 'eula=true\n' > run/eula.txt
