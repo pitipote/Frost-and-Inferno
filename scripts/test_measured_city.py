@@ -45,9 +45,10 @@ audit=None
 results=[]
 verified_cities=[]
 verified_excavations=[]
+saved_probes=[]
 city_center=None
 def begin(i):
-    global index, sample_deadline, next_probe, probes, hits, city, capture, audit, city_center, excavation
+    global index, sample_deadline, next_probe, probes, hits, city, capture, audit, city_center, excavation, cut_probes
     index=i
     probes=[]
     hits=set()
@@ -56,6 +57,7 @@ def begin(i):
     capture=False
     audit=None
     excavation=None
+    cut_probes=[]
     send("forceload add "+fixtures[i])
     sample_deadline=time.monotonic()+240
     next_probe=time.monotonic()+5
@@ -75,6 +77,9 @@ try:
         m=re.search(r"FROST_SURVEY_PROBE (-?\d+ -?\d+ -?\d+ minecraft:[a-z_]+)",line)
         if m and "INFO" in line and m.group(1) not in probes:
             probes.append(m.group(1))
+        m=re.search(r"FROST_EXCAVATION_PROBE (-?\d+ -?\d+ -?\d+ minecraft:cave_air)",line)
+        if m and "INFO" in line and m.group(1) not in cut_probes:
+            cut_probes.append(m.group(1))
         m=re.search(r"FROST_SURVEY_EXCAVATION cave (-?\d+),(-?\d+) excavated=(\d+) replaced=(\d+) shell=(\d+)",line)
         if m and "INFO" in line:
             x,z,cuts,replaced,shell=map(int,m.groups())
@@ -104,7 +109,11 @@ try:
             results.append(bool(passed))
             if passed:
                 verified_cities.append(city_center)
-                if excavation is not None: verified_excavations.append(excavation)
+                if excavation is not None:
+                    verified_excavations.append(excavation)
+                    if len(cut_probes)!=excavation[0]:
+                        sys.exit("Excavation probe count differs from audited cuts")
+                saved_probes.append((fixtures[index],list(probes),list(cut_probes)))
             print(f"MEASURED RESULT {index+1}: capture={capture}, city={city}, audit={audit}, verified_chunks={len(hits)}, passed={passed}",flush=True)
             send("forceload remove "+fixtures[index])
             if index+1>=len(fixtures):
@@ -129,5 +138,63 @@ try:
     print(f"MEASURED CLIFF: {verified_excavations}")
     if os.environ.get("FROST_REQUIRE_CLIFF")=="true" and not any(c>0 and r>0 and s>0 for c,r,s in verified_excavations):
         sys.exit("No verified rock-cut residences in the generated caverns")
+    # Reopen the exact same saved world, independently check sampled masonry
+    # and every excavated air block. Never reconstruct any city for this test.
+    restart=subprocess.Popen(["gradle","runServer","--console=plain"],stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+    rq=queue.Queue()
+    def restart_reader():
+        for line in restart.stdout:
+            print(line,end="",flush=True)
+            rq.put(line)
+        rq.put(None)
+    threading.Thread(target=restart_reader,daemon=True).start()
+    def restart_send(command):
+        restart.stdin.write(command+"\n")
+        restart.stdin.flush()
+    try:
+        until=time.monotonic()+120
+        ready_again=False
+        while time.monotonic()<until and restart.poll() is None:
+            try: line=rq.get(timeout=1)
+            except queue.Empty: continue
+            if line is None: break
+            if "Done (" in line and "For help" in line:
+                ready_again=True
+                break
+        if not ready_again: sys.exit("Could not reopen saved test world")
+        total_verified_cuts=0
+        for n,(region,masonry,cut) in enumerate(saved_probes):
+            restart_send("forceload add "+region)
+            checks=masonry+cut
+            verified=set()
+            until=time.monotonic()+90
+            next_check=time.monotonic()+5
+            while time.monotonic()<until and restart.poll() is None:
+                try: line=rq.get(timeout=1)
+                except queue.Empty: line=""
+                if line is None:break
+                if "FROST_SURVEY_CITY cave" in line:
+                    sys.exit("Unexpected new city construction during restart verification")
+                match=re.search(r"FROST_RESTART_OK_(\d+)_(\d+)",line)
+                if match and "[Server]" in line and int(match.group(1))==n:
+                    verified.add(int(match.group(2)))
+                if len(verified)==len(checks):break
+                if time.monotonic()>=next_check:
+                    for m,probe in enumerate(checks):
+                        if m not in verified:
+                            restart_send(f"execute if block {probe} run say FROST_RESTART_OK_{n}_{m}")
+                    next_check=time.monotonic()+8
+            if len(verified)!=len(checks):
+                sys.exit(f"Saved world mismatch in region {n}: {len(verified)}/{len(checks)}")
+            total_verified_cuts+=len(cut)
+            print(f"MEASURED RESTART {n+1}: {len(masonry)} masonry probes, {len(cut)} excavation blocks verified")
+            restart_send("forceload remove "+region)
+        if os.environ.get("FROST_REQUIRE_CLIFF")=="true" and total_verified_cuts==0:
+            sys.exit("No excavated chamber survived restart verification")
+        restart_send("stop")
+        if restart.wait(timeout=45)!=0: sys.exit("Restart server did not stop cleanly")
+    finally:
+        if restart.poll() is None:restart.kill()
 finally:
     if p.poll() is None:p.kill()
