@@ -6,6 +6,7 @@ import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.storage.LevelResource;
@@ -217,7 +218,9 @@ public final class CitySurveyCoordinator {
         }
         var strict=CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
         var core=strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
-        return core.map(city->UrbanInfill.enrich(city,snapshot,cave.seed(),8));
+        return core.map(city->UrbanInfill.enrich(city,snapshot,cave.seed(),8))
+            .map(city->Boolean.getBoolean("frostinferno.cliffCities")
+                ?CliffInfill.enrich(city,snapshot,cave.seed(),6):city);
     }
     private static boolean matches(Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt,Pos p,boolean rock) {
         var c=chunks.get(new ChunkKey(Math.floorDiv(p.x(),16),Math.floorDiv(p.z(),16)));
@@ -260,25 +263,44 @@ public final class CitySurveyCoordinator {
                                   Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
         if((!survivalEnabled()&&!level.players().isEmpty())||playerNear(level,p))return CommitResult.STALE;
         var geometry=city.geometry();
-        for(var player:level.players())for(var q:geometry.blocks().keySet())
+        var rock=city.rockWorks();
+        Set<Pos> changed=new HashSet<>(geometry.blocks().keySet());changed.addAll(rock.excavations());
+        for(var player:level.players())for(var q:changed)
             if(ConstructionGuard.nearMasonry(player.getX(),player.getY(),player.getZ(),q)) {
                 LOG.info("FROST_SURVEY_DEFER cave {},{} player near masonry",p.cave.x(),p.cave.z());
                 return CommitResult.STALE;
             }
-        if(entityCollision(level,p,geometry.blocks().keySet())) {
+        if(entityCollision(level,p,changed)) {
             LOG.info("FROST_SURVEY_DEFER cave {},{} entity intersects proposed masonry",p.cave.x(),p.cave.z());
             return CommitResult.STALE;
         }
         for(var q:geometry.anchors())if(!matches(chunks,protectedAt,q,true))return CommitResult.STALE;
+        for(var q:rock.retainedShell())if(!matches(chunks,protectedAt,q,true))return CommitResult.STALE;
+        var naturalCuts=new HashSet<>(rock.excavations());naturalCuts.addAll(rock.replacements());
+        for(var q:naturalCuts) {
+            if(!matches(chunks,protectedAt,q,true))return CommitResult.STALE;
+            if(!CityPlacement.excavatableRock(level.getBlockState(new BlockPos(q.x(),q.y(),q.z())))) {
+                LOG.warn("FROST_SURVEY_STALE at={} reason=non-excavatable stone",q);
+                return CommitResult.STALE;
+            }
+        }
         for(var q:geometry.clearance())if(!matches(chunks,protectedAt,q,false))return CommitResult.STALE;
         var entries=new ArrayList<>(geometry.blocks().entrySet());
         entries.sort(Comparator.<Map.Entry<Pos,StoneArchitecture.Stone>>comparingInt(e->e.getKey().y())
             .thenComparingInt(e->e.getKey().x()).thenComparingInt(e->e.getKey().z()));
         List<Write> writes=new ArrayList<>();
         for(var e:entries) {
-            var q=e.getKey();if(!matches(chunks,protectedAt,q,false))return CommitResult.STALE;
+            var q=e.getKey();if(!matches(chunks,protectedAt,q,rock.replacements().contains(q)))return CommitResult.STALE;
             var pos=new BlockPos(q.x(),q.y(),q.z());
             writes.add(new Write(pos,level.getBlockState(pos),CityPlacement.material(e.getValue())));
+        }
+        // Install the lining and floor first, then open the chamber. All old
+        // states were read during preflight on the same server thread.
+        var excavations=new ArrayList<>(rock.excavations());
+        excavations.sort(Comparator.comparingInt(Pos::y).thenComparingInt(Pos::x).thenComparingInt(Pos::z));
+        for(var q:excavations) {
+            var pos=new BlockPos(q.x(),q.y(),q.z());
+            writes.add(new Write(pos,level.getBlockState(pos),Blocks.CAVE_AIR.defaultBlockState()));
         }
         if(writes.isEmpty())return CommitResult.WRITE_FAILED;
         var ledger=ledger(level);
@@ -297,7 +319,11 @@ public final class CitySurveyCoordinator {
             // Verify every planned block before reporting success, not just probe samples.
             for(var w:writes)if(!level.getBlockState(w.pos).equals(w.newState))
                 throw new IllegalStateException("Post-write verification failed at "+w.pos);
-            LOG.info("FROST_SURVEY_AUDIT cave {},{} verified={}/{}",p.cave.x(),p.cave.z(),applied,writes.size());
+            for(var q:rock.retainedShell())if(!matches(chunks,protectedAt,q,true))
+                throw new IllegalStateException("Retained rock shell changed at "+q);
+            LOG.info("FROST_SURVEY_EXCAVATION cave {},{} excavated={} replaced={} shell={}",
+                p.cave.x(),p.cave.z(),rock.excavations().size(),rock.replacements().size(),rock.retainedShell().size());
+            LOG.info("FROST_SURVEY_AUDIT cave {},{} verified={}/{}",p.cave.x(),p.cave.z(),entries.size(),entries.size());
         } catch(RuntimeException failure) {
             // Best-effort rollback of only the blocks written by this transaction.
             for(int i=applied-1;i>=0;i--) {
