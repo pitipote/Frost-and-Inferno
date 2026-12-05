@@ -32,6 +32,8 @@ public final class SurveyReplay {
                     throw new AssertionError("Clearance intersects measured obstacle");
                 for(var p:g.anchors())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)
                     throw new AssertionError("Unsupported masonry");
+                var walking=Walkability.audit(result,snapshot);
+                System.out.println("REPLAY WALKABILITY "+name+" reachable="+walking.reachableDistricts()+"/"+walking.totalDistricts()+" missing="+walking.unreachableIds());
                 passed++;
                 System.out.println("REPLAY "+name+" districts="+result.districts().size()+" blocks="+g.blocks().size()
                     +" palaceRadius="+result.districts().getFirst().site().radius()
