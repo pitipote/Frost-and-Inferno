@@ -87,6 +87,26 @@ public final class SurveyChecks {
             require(irregular.at(p.x(),p.y(),p.z())==ROCK,"Measured foundations use actual rock");
         require(CityBlueprint.planSurveyed((x,y,z)->BLOCKED,b,19L,4).isEmpty(),"Unknown terrain never becomes construction");
         System.out.println("Surveyed terrain city: "+surveyed.districts().size()+" connected districts, "+surveyed.geometry().blocks().size()+" blocks");
+        for(int radius:new int[]{7,8,12,16,24,28,32})for(int clearance:new int[]{12,24,42,60})
+            for(var kind:CityPlanner.Kind.values()) {
+                if(kind==CityPlanner.Kind.PALACE&&(radius<24||clearance<42))continue;
+                var s=new CityPlanner.Site(13,0,0,0,radius,clearance,1.0,false);
+                var bp=StoneArchitecture.generate(new CityPlanner.District(s,kind),133L);
+                require(!bp.blocks().isEmpty(),"Architectural variant is nonempty");
+                for(var p:bp.blocks().keySet())require((long)p.x()*p.x()+(long)p.z()*p.z()<=radius*radius
+                    &&p.y()>=0&&p.y()<clearance-1,"Variant envelope: "+kind+"/"+radius+"/"+clearance);
+            }
+        try {
+            var temp=java.nio.file.Files.createTempFile("frost-snapshot",".bin.gz");
+            try {
+                snapshot.write(temp);
+                var restored=TerrainSnapshot.read(temp);
+                require(restored.bounds().equals(snapshot.bounds()),"Snapshot bounds round trip");
+                require(restored.counts().equals(snapshot.counts()),"Snapshot cell counts round trip");
+                require(restored.at(82,20,50)==BLOCKED&&restored.at(30,8,50)==ROCK
+                    &&restored.at(30,20,50)==AIR,"Snapshot categories round trip");
+            }finally{java.nio.file.Files.deleteIfExists(temp);}
+        }catch(java.io.IOException e){throw new AssertionError("Snapshot replay",e);}
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
