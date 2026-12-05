@@ -196,23 +196,24 @@ public final class StoneArchitecture {
     }
     /** Reduced royal keep for constrained natural platforms, never a fixed city copy. */
     private void compactPalace(long seed) {
-        if(site.radius()<16||budget<27)throw new IllegalArgumentException("Compact palace needs radius 16 and clearance 28");
-        int r=Math.min(10,site.radius()/2);
+        if(site.radius()<12||budget<21)throw new IllegalArgumentException("Compact palace needs radius 12 and clearance 22");
+        int r=Math.min(9,Math.max(6,site.radius()/2-1));
         int h=Math.min(17,budget-12);
         shell(0,0,r,r,0,h,true);
         for(int side:new int[]{-1,1}) {
-            if(fitsBox(side*(r+2),0,2,4)) {
+            if(site.radius()>=18&&site.clearance()>=32&&fitsBox(side*(r+2),0,2,4)) {
                 shell(side*(r+2),0,2,4,0,Math.min(8,h-3),true);
                 hipRoof(side*(r+2),0,Math.min(8,h-3)+2,2,3,3);
             }
-            if(fitsBox(0,side*(r+3),5,2))gallery(0,side*(r+3),5,2,0,5);
+            if(site.radius()>=16&&site.clearance()>=30&&fitsBox(0,side*(r+3),5,2))gallery(0,side*(r+3),5,2,0,5);
             for(int z:new int[]{-4,4})box(side*4,1,z,side*4,h-1,z,Stone.POLISHED_DEEPSLATE);
         }
         int keep=Math.min(7,budget-h-6);
-        shell(0,0,4,4,h+1,keep,false);
+        int keepRadius=site.radius()<16?3:4;
+        shell(0,0,keepRadius,keepRadius,h+1,keep,false);
         int top=h+keep+3;
         spire(0,0,top,3,Math.min(5,budget-top));
-        int offset=r-2;
+        int offset=r-1;
         for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1}) {
             int height=3+(int)((seed>>>((sx+1)*8+(sz+1)*2))&1);
             roundTower(sx*offset,sz*offset,h+1,2,height,true);
