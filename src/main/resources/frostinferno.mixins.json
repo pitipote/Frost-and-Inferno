@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "org.frostinferno.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "MegacaveCarverMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
