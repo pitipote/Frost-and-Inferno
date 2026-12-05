@@ -29,7 +29,7 @@ public final class VanillaReservations {
                 for(var entry:set.structures()) {
                     var structure=entry.structure();
                     var start=structure.value().generate(structure,level.dimension(),level.registryAccess(),
-                        generator,generator.getBiomeSource(),random,level.getStructureTemplateManager(),
+                        generator,generator.getBiomeSource(),random,level.getServer().getStructureTemplateManager(),
                         level.getSeed(),new ChunkPos(x,z),0,height,structure.value().biomes()::contains);
                     if(!start.isValid())continue;
                     starts++;
