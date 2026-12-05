@@ -208,7 +208,11 @@ def generate(name,reverse=False):
             initial=[(x//16,z//16)]
             srv.load(initial)
             path=PLANS/f"cave-{x}_{z}.tsv"
-            srv.wait(lambda _:path.is_file(),180)
+            def plan_ready(line):
+                if f"FROST_NATIVE_EMPTY cave {x},{z}" in line:
+                    raise AssertionError(f"No valid adaptive kingdom in fixture {x},{z}")
+                return path.is_file()
+            srv.wait(plan_ready,180)
             data=path.read_bytes()
             (out/path.name).write_bytes(data)
             n,expected=read_plan(path);districts.append(n)
