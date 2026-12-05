@@ -1,0 +1,44 @@
+name: Measured city integration
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'scripts/test_measured_city.py'
+      - '.github/workflows/measured-city.yml'
+      - 'build.gradle'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: measured-city-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  measured-city:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - run: gradle build previewExport --stacktrace
+      - name: Validate whole-cave survey on three new regions
+        env:
+          JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true -Dfrostinferno.surveyCities=true'
+        run: |
+          mkdir -p run
+          printf 'eula=true\n' > run/eula.txt
+          printf 'server-ip=127.0.0.1\nonline-mode=true\nview-distance=3\nsimulation-distance=3\nlevel-seed=42\npause-when-empty-seconds=-1\n' > run/server.properties
+          python3 -u scripts/test_measured_city.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frost-and-inferno-measured-experimental
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
