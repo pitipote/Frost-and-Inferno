@@ -21,40 +21,74 @@ public final class CliffChambers {
         return new Pos(p.x()+dx*v-dz*u,p.y()+y,p.z()+dz*v+dx*u);
     }
     public static Optional<Room> fit(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int depth) {
-        if(Math.abs(dx)+Math.abs(dz)!=1||depth<3||depth>7)throw new IllegalArgumentException("Invalid cliff room");
-        // Floor height coincides with the existing street; two columns of
-        // natural rock must remain on every side, behind and above the room.
-        int front=3,back=front+depth-1;
+        return fit(terrain,street,dx,dz,3,2,depth);
+    }
+    private static boolean plain(CaveSurvey.Terrain t,Pos p) {
+        return t.at(p.x(),p.y(),p.z())==CaveSurvey.Material.ROCK
+            &&(!(t instanceof TerrainSnapshot s)||s.excavatable(p.x(),p.y(),p.z()));
+    }
+    private static boolean rock(CaveSurvey.Terrain t,Pos p) {
+        return t.at(p.x(),p.y(),p.z())==CaveSurvey.Material.ROCK;
+    }
+    private static boolean air(CaveSurvey.Terrain t,Pos p) {
+        return t.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;
+    }
+    /** Narrow or broad chambers, with a variable-length, supported stone approach.
+     * Retain a two-block shell on each side, above, behind and beneath the room.
+     * The front face is permitted to be irregular only at the entrance.
+     */
+    public static Optional<Room> fit(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,
+                                     int front,int width,int depth) {
+        if(Math.abs(dx)+Math.abs(dz)!=1||depth<3||depth>7||front<2||front>12||width<1||width>2)
+            throw new IllegalArgumentException("Invalid cliff room");
+        int back=front+depth-1;
         Map<Pos,StoneArchitecture.Stone> masonry=new HashMap<>();
         Set<Pos> cut=new HashSet<>(),replaced=new HashSet<>(),shell=new HashSet<>(),approach=new HashSet<>();
-        for(int v=front;v<=back+2;v++)for(int u=-4;u<=4;u++)for(int y=-2;y<=6;y++) {
+        for(int v=front;v<=back+2;v++)for(int u=-width-2;u<=width+2;u++)for(int y=-2;y<=6;y++) {
             Pos p=at(street,dx,dz,u,y,v);
-            if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)return Optional.empty();
-            if(Math.abs(u)<=2&&y>=0&&y<=4&&v<=back) {
-                if(y==0) {masonry.put(p,DEEPSLATE_TILES);replaced.add(p);}
-                else if(y==4||Math.abs(u)==2&&v%2==0||v==back) {
-                    masonry.put(p,y==4?POLISHED_DEEPSLATE:STONE_BRICKS);replaced.add(p);
-                } else cut.add(p);
-            } else shell.add(p);
+            boolean interior=Math.abs(u)<=width&&y>=0&&y<=4&&v<=back;
+            if(!interior) {
+                if(!rock(terrain,p))return Optional.empty();
+                shell.add(p);continue;
+            }
+            boolean door=v==front&&Math.abs(u)<width&&y>=1&&y<=3;
+            boolean lining=y==0||y==4||v==back||Math.abs(u)==width;
+            if(door&&air(terrain,p)) {approach.add(p);continue;}
+            if(!plain(terrain,p))return Optional.empty();
+            if(lining) {
+                masonry.put(p,y==0?DEEPSLATE_TILES:y==4?POLISHED_DEEPSLATE:
+                    v==front?CHISELED_STONE_BRICKS:STONE_BRICKS);
+                replaced.add(p);
+            } else cut.add(p);
         }
-        // Build an approach on the air side, with real solid floor support.
-        for(int v=1;v<front;v++)for(int u=-1;u<=1;u++) {
+        // The narrowest passage is one block wide, others are three.
+        // Floors may be laid over short voids, or face a plain natural ledge.
+        int lane=width-1;
+        for(int v=1;v<front;v++)for(int u=-lane;u<=lane;u++) {
             Pos p=at(street,dx,dz,u,0,v);
-            if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)return Optional.empty();
-            Pos support=at(street,dx,dz,u,-1,v);
-            if(terrain.at(support.x(),support.y(),support.z())!=CaveSurvey.Material.ROCK)return Optional.empty();
-            shell.add(support);masonry.put(p,STONE_BRICKS);
+            if(plain(terrain,p)) {
+                replaced.add(p);masonry.put(p,STONE_BRICKS);
+                Pos support=at(street,dx,dz,u,-1,v);
+                if(!rock(terrain,support))return Optional.empty();
+                shell.add(support);
+            } else if(air(terrain,p)) {
+                masonry.put(p,STONE_BRICKS);
+                boolean supported=false;
+                for(int d=1;d<=8;d++) {
+                    Pos support=at(street,dx,dz,u,-d,v);
+                    if(rock(terrain,support)){shell.add(support);supported=true;break;}
+                    if(!air(terrain,support))return Optional.empty();
+                    masonry.put(support,POLISHED_DEEPSLATE);
+                }
+                if(!supported)return Optional.empty();
+            } else return Optional.empty();
             for(int y=1;y<=3;y++) {
                 Pos q=at(street,dx,dz,u,y,v);
-                if(terrain.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.AIR)return Optional.empty();
+                if(!air(terrain,q))return Optional.empty();
                 approach.add(q);
             }
         }
-        // Raised arch at the face, entrance deliberately left open.
-        for(int u:new int[]{-2,2})for(int y=1;y<=4;y++) {
-            Pos p=at(street,dx,dz,u,y,front);
-            cut.remove(p);masonry.put(p,CHISELED_STONE_BRICKS);replaced.add(p);
-        }
-        return Optional.of(new Room(masonry,cut,replaced,shell,approach,at(street,dx,dz,0,0,front),at(street,dx,dz,0,0,front+1)));
+        return Optional.of(new Room(masonry,cut,replaced,shell,approach,
+            at(street,dx,dz,0,0,front),at(street,dx,dz,0,0,front+1)));
     }
 }
