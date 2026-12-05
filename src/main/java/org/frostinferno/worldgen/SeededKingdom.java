@@ -77,6 +77,10 @@ public final class SeededKingdom {
         var bounds=forecast.bounds();
         var core=CityBlueprint.planSurveyed(forecast,bounds,cave.seed(),10,cave.x(),cave.z(),45);
         if(core.isEmpty())core=CityBlueprint.planFlexible(forecast,bounds,cave.seed(),10,cave.x(),cave.z(),45);
+        // A protected vanilla underground structure can occupy the central
+        // pedestal. Try the surrounding natural terraces before abandoning.
+        if(core.isEmpty())core=CityBlueprint.planFlexible(forecast,bounds,cave.seed(),10,cave.x(),cave.z(),72);
+        if(core.isEmpty())core=CityBlueprint.planFlexible(forecast,bounds,cave.seed(),10,cave.x(),cave.z(),96);
         if(core.isEmpty())return Optional.empty();
         var royal=RoyalPrecinct.enrich(core.get(),forecast,cave.seed(),3);
         var housing=UrbanInfill.enrich(royal,forecast,cave.seed(),8);
