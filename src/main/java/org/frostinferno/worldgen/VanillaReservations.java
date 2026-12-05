@@ -2,6 +2,11 @@ package org.frostinferno.worldgen;
 
 import java.util.*;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelHeightAccessor;
+import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -16,11 +21,16 @@ public final class VanillaReservations {
     private VanillaReservations(){}
     public static SeededKingdom.Reservation predict(ServerLevel level,NoiseBasedChunkGenerator generator,
             RandomState random,MegacaveField.Cavern cave,ChunkAccess height) {
+        return predict(level.registryAccess(),level.getChunkSource().getGeneratorState(),level.getStructureManager(),
+            generator,random,level.getSeed(),cave,height);
+    }
+    public static SeededKingdom.Reservation predict(RegistryAccess registries,ChunkGeneratorStructureState state,
+            StructureTemplateManager templates,NoiseBasedChunkGenerator generator,RandomState random,long seed,
+            MegacaveField.Cavern cave,LevelHeightAccessor height) {
         int cx=Math.floorDiv(cave.x(),16),cz=Math.floorDiv(cave.z(),16);
         int x0=(cx-7)*16,z0=(cz-7)*16;
         int y0=height.getMinY(),h=height.getHeight(),top=y0+h-1;
         BitSet[] chunks=new BitSet[225];
-        var state=level.getChunkSource().getGeneratorState();
         int starts=0,pieces=0;
         for(var holder:state.possibleStructureSets()) {
             var set=holder.value();
@@ -28,9 +38,10 @@ public final class VanillaReservations {
                 if(!set.placement().isStructureChunk(state,x,z))continue;
                 for(var entry:set.structures()) {
                     var structure=entry.structure();
-                    var start=structure.value().generate(structure,level.dimension(),level.registryAccess(),
-                        generator,generator.getBiomeSource(),random,level.getStructureManager(),
-                        level.getSeed(),new ChunkPos(x,z),0,height,structure.value().biomes()::contains);
+                    if(structure.value() instanceof NativeKingdomStructure)continue;
+                    var start=structure.value().generate(structure,Level.OVERWORLD,registries,
+                        generator,generator.getBiomeSource(),random,templates,
+                        seed,new ChunkPos(x,z),0,height,structure.value().biomes()::contains);
                     if(!start.isValid())continue;
                     starts++;
                     for(var piece:start.getPieces()) {
