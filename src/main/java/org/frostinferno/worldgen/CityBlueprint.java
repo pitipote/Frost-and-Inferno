@@ -90,18 +90,28 @@ public final class CityBlueprint {
             // Each floor column is checked for solid support, and short gaps receive masonry.
             if(!pier(out,anchors,p.x(),p.y()-1,p.z(),12))return Optional.empty();
         }
-        // Preserve the actual interior/door void rather than putting masonry through natural obstructions.
-        int max=out.keySet().stream().mapToInt(Pos::y).max().orElse(site.y());
-        int r=site.radius();
-        for(int dx=-r;dx<=r;dx++)for(int dz=-r;dz<=r;dz++) {
-            var floor=new Pos(site.x()+dx,site.y(),site.z()+dz);
-            if(!out.containsKey(floor))continue;
-            for(int y=site.y()+1;y<=max;y++) {
-                var p=new Pos(floor.x(),y,floor.z());
-                if(!out.containsKey(p)&&air(p))clear.add(p);
+        // Validate only real building interiors and local headroom, not the empty
+        // sky above a low roof up to the tallest tower in the district.
+        clear.addAll(buildingClearance(out,site.y()));
+        if(clear.stream().anyMatch(p->!air(p)))return Optional.empty();
+        return Optional.of(new Piece(out,clear,anchors));
+    }
+    private record Column(int x,int z) {}
+    static Set<Pos> buildingClearance(Map<Pos,StoneArchitecture.Stone> masonry,int floorY) {
+        Map<Column,Integer> top=new HashMap<>();
+        for(var p:masonry.keySet()) {
+            if(p.y()>=floorY)top.merge(new Column(p.x(),p.z()),p.y(),Math::max);
+        }
+        Set<Pos> clear=new HashSet<>();
+        for(var p:masonry.keySet()) {
+            if(p.y()!=floorY)continue;
+            int ceiling=Math.max(floorY+4,top.get(new Column(p.x(),p.z())));
+            for(int y=floorY+1;y<=ceiling;y++) {
+                var q=new Pos(p.x(),y,p.z());
+                if(!masonry.containsKey(q))clear.add(q);
             }
         }
-        return Optional.of(new Piece(out,clear,anchors));
+        return clear;
     }
     private static long pair(int a,int b) {
         return ((long)Math.min(a,b)<<32)|(Math.max(a,b)&0xffffffffL);
