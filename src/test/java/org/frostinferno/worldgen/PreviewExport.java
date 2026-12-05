@@ -87,12 +87,13 @@ public final class PreviewExport {
             }
         }
         if(made!=2)throw new IllegalStateException("Two model cities required");
-        // Find an actual natural candidate for the fixed CI world seed.
+        // Sample the three nearest naturally selected, model-buildable caverns in the fixed CI world seed.
         List<MegacaveField.Cavern> candidates=new ArrayList<>();
-        for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)MegacaveField.candidate(42,x,z).ifPresent(candidates::add);
+        for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++)MegacaveField.candidate(42,x,z).ifPresent(candidates::add);
         candidates.sort(Comparator.comparingDouble(c->Math.hypot(c.x(),c.z())));
-        List<String> fixture=new ArrayList<>();
+        int fixtures=0;
         for(var c:candidates) {
+            List<String> fixture=new ArrayList<>();
             int cx=Math.floorDiv(c.x(),16),cz=Math.floorDiv(c.z(),16);
             List<String> probes=new ArrayList<>();
             for(int x=cx-1;x<=cx+1;x++)for(int z=cz-1;z<=cz+1;z++) {
@@ -104,10 +105,14 @@ public final class PreviewExport {
             }
             if(probes.size()<3)continue;
             fixture.add((cx-1)*16+" "+(cz-1)*16+" "+((cx+1)*16+15)+" "+((cz+1)*16+15));
-            fixture.addAll(probes);break;
+            fixture.addAll(probes);
+            fixtures++;
+            Files.write(out.resolve("world-probes-"+fixtures+".txt"),fixture);
+            System.out.println("Real-world test fixture "+fixtures+": "+fixture.getFirst()+" ("+probes.size()+" chunk probes)");
+            // Legacy single-fixture CI compatibility until the integration runner is updated.
+            if(fixtures==1)Files.write(out.resolve("world-probes.txt"),fixture);
+            if(fixtures==3)break;
         }
-        if(fixture.size()<4)throw new IllegalStateException("No CI fixture");
-        Files.write(out.resolve("world-probes.txt"),fixture);
-        System.out.println("Preview geometry exported; real-world test fixture: "+fixture.getFirst());
+        if(fixtures<3)throw new IllegalStateException("Three independent CI fixtures required");
     }
 }
