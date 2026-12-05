@@ -24,7 +24,10 @@ public final class SurveyReplay {
                     System.out.println("REPLAY "+name+" no city; ms="+(System.nanoTime()-start)/1_000_000);
                     continue;
                 }
-                var result=city.get();var g=result.geometry();
+                var core=city.get();
+                var result=UrbanInfill.enrich(core,snapshot,cave.seed(),8);var g=result.geometry();
+                System.out.println("REPLAY INFILL "+name+" added="+(result.districts().size()-core.districts().size())
+                    +" extraBlocks="+(g.blocks().size()-core.geometry().blocks().size()));
                 if(result.routes().size()!=result.districts().size()-1)throw new AssertionError("Disconnected city");
                 for(var p:g.blocks().keySet())if(snapshot.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)
                     throw new AssertionError("Masonry intersects measured obstacle");
