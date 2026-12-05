@@ -21,6 +21,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.0'
+      - name: Inspect exact Minecraft dependency API
+        run: gradle minecraftApiProbe --stacktrace
       - run: gradle build --stacktrace
       - name: Validate deterministic plans and real chunk generation
         env:
