@@ -340,7 +340,7 @@ public final class CityBlueprint {
                         return Math.hypot((double)s.x()-b.x(),(double)s.z()-b.z())<s.radius()+b.radius()+4;
                     }))continue;
                     if(districts.stream().anyMatch(d->crosses(a,b,d.site())))continue;
-                    var path=g.route(a,b);
+                    var path=g.flexibleRoute(a,b);
                     if(path.isEmpty())continue;
                     CityPlanner.Kind kind=b.cliff()?CityPlanner.Kind.CLIFF_HOMES:
                         districts.size()==1?CityPlanner.Kind.GATE:
@@ -376,6 +376,7 @@ public final class CityBlueprint {
             if(blocks.keySet().stream().anyMatch(p->!g.air(p))||clear.stream().anyMatch(p->!g.air(p))
                 ||anchors.stream().anyMatch(p->bounded.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK))continue;
             var result=new SurveyedCity(districts,links,new Piece(blocks,clear,anchors));
+            if(!Walkability.audit(result,bounded).complete())continue;
             if(best==null||result.districts().size()>best.districts().size())best=result;
             if(districts.size()==maximumDistricts)break;
         }
