@@ -324,6 +324,33 @@ public final class SurveyChecks {
             }
         }catch(java.io.IOException e){throw new AssertionError("Pending survey journal",e);}
         System.out.println("Pending survey journal round-trip and immutable masks validated");
+        var partition=SeededKingdom.partition(new MegacaveField.Cavern(0,0,0,170,45,165,99L),cliffCity);
+        var recoveredBlocks=new java.util.HashMap<StoneArchitecture.Pos,StoneArchitecture.Stone>();
+        var recoveredCuts=new java.util.HashSet<StoneArchitecture.Pos>();
+        var recoveredShell=new java.util.HashSet<StoneArchitecture.Pos>();
+        var recoveredClear=new java.util.HashSet<StoneArchitecture.Pos>();
+        var recoveredAnchors=new java.util.HashSet<StoneArchitecture.Pos>();
+        var recoveredReplacement=new java.util.HashSet<StoneArchitecture.Pos>();
+        var order=new java.util.ArrayList<>(partition.fragments().keySet());
+        java.util.Collections.shuffle(order,new java.util.Random(42L));
+        for(var key:order) {
+            var part=partition.fragments().get(key);
+            for(var e:part.geometry().blocks().entrySet()) {
+                require(SeededKingdom.key(e.getKey()).equals(key),"Fragment cannot write neighboring chunk");
+                require(recoveredBlocks.put(e.getKey(),e.getValue())==null,"No duplicate masonry");
+            }
+            recoveredCuts.addAll(part.rockWorks().excavations());recoveredShell.addAll(part.rockWorks().retainedShell());
+            recoveredClear.addAll(part.geometry().clearance());recoveredAnchors.addAll(part.geometry().anchors());
+            recoveredReplacement.addAll(part.rockWorks().replacements());
+        }
+        require(recoveredBlocks.equals(cliffCity.geometry().blocks()),"Chunk partition preserves all masonry");
+        require(recoveredCuts.equals(cliffCity.rockWorks().excavations()),"Chunk partition preserves excavations");
+        require(recoveredShell.equals(cliffCity.rockWorks().retainedShell()),"Chunk partition preserves retained shell");
+        require(recoveredClear.equals(cliffCity.geometry().clearance()),"Chunk partition preserves passages");
+        require(recoveredAnchors.equals(cliffCity.geometry().anchors()),"Chunk partition preserves supports");
+        require(recoveredReplacement.equals(cliffCity.rockWorks().replacements()),"Chunk partition preserves rock replacement mask");
+        require(SeededKingdom.key(new StoneArchitecture.Pos(-1,0,-17)).equals(new SeededKingdom.ChunkKey(-1,-2)),"Negative chunk coordinates");
+        System.out.println("Seeded fragment partition validated in shuffled order");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
