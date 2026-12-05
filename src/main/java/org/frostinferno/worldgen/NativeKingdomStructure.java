@@ -32,7 +32,10 @@ public final class NativeKingdomStructure extends Structure {
             generator,context.randomState(),context.seed(),c,h);
         var plan=SeededKingdom.plan(c,h.getMinY(),h.getMinY()+h.getHeight()-1,
             (x,z)->generator.getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,h,context.randomState()),reservations);
-        if(plan.isEmpty())return Optional.empty();
+        if(plan.isEmpty()) {
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_NATIVE_EMPTY cave {},{}",c.x(),c.z());
+            return Optional.empty();
+        }
         var result=plan.get();
         if(Boolean.getBoolean("frostinferno.exportSeededPlan"))SeededCityPlacement.export(result);
         var palace=result.city().districts().getFirst().site();
