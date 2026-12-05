@@ -39,12 +39,11 @@ public final class CityPlanner {
                 - 0.15*Math.hypot(s.x-cx,s.z-cz);
     }
     private static Kind kind(Site s, Site palace, long seed, int count) {
-        if (s.cliff && s.clearance >= 12) return Kind.CLIFF_HOMES;
         if (count == 1) return Kind.GATE;
-        if (s.clearance >= 34 && s.radius >= 9 && s.y > palace.y-15) return Kind.TOWER;
-        if (s.radius >= 18 && s.clearance >= 22 && count % 3 == 0) return Kind.HALL;
-        return new Random(seed ^ ((long)s.id*0x9E3779B97F4A7C15L)).nextInt(5)==0
-                && s.clearance>=26 && s.radius>=8 ? Kind.TOWER : Kind.RESIDENCES;
+        if (s.cliff && s.clearance >= 12) return Kind.CLIFF_HOMES;
+        if (count % 4 == 3 && s.clearance >= 30 && s.radius >= 9) return Kind.TOWER;
+        if (count % 4 == 2 && s.radius >= 12 && s.clearance >= 22) return Kind.HALL;
+        return Kind.RESIDENCES;
     }
     public static Optional<Plan> plan(Collection<Site> measured, Collection<Route> routes,
                                       long seed, int maximumDistricts) {
