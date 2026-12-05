@@ -23,7 +23,7 @@ public final class SeededCityPlacement {
     private record Key(NoiseBasedChunkGenerator generator,RandomState random,MegacaveField.Cavern cave,int min,int max){}
     private static final Map<Key,Optional<SeededKingdom.Plan>> CACHE=new LinkedHashMap<>(8,0.75f,true);
     public static boolean enabled(){
-        return Boolean.getBoolean("frostinferno.seededCities")&&!Boolean.getBoolean("frostinferno.disableCities")
+        return !NativeKingdomStructure.enabled()&&Boolean.getBoolean("frostinferno.seededCities")&&!Boolean.getBoolean("frostinferno.disableCities")
             &&!Boolean.getBoolean("frostinferno.disableMegacaves");
     }
     private static synchronized Optional<SeededKingdom.Plan> plan(ServerLevel level,NoiseBasedChunkGenerator generator,
@@ -46,7 +46,7 @@ public final class SeededCityPlacement {
         if(Boolean.getBoolean("frostinferno.exportSeededPlan")&&result.isPresent())export(result.get());
         return result;
     }
-    private static void export(SeededKingdom.Plan plan) {
+    static void export(SeededKingdom.Plan plan) {
         var path=Path.of("frost-seeded-plans","cave-"+plan.cave().x()+"_"+plan.cave().z()+".tsv");
         try {
             Files.createDirectories(path.getParent());
@@ -91,6 +91,11 @@ public final class SeededCityPlacement {
         if(plan.isEmpty())return false;
         var fragment=plan.get().fragments().get(new SeededKingdom.ChunkKey(cx,cz));
         if(fragment==null)return false;
+        return placeFragment(chunk,fragment,protectedAt,cave.x(),cave.z());
+    }
+    static boolean placeFragment(ChunkAccess chunk,SeededKingdom.Fragment fragment,
+            Predicate<BlockPos> protectedAt,int caveX,int caveZ) {
+        int cx=Math.floorDiv(chunk.getPos().getMinBlockX(),16),cz=Math.floorDiv(chunk.getPos().getMinBlockZ(),16);
         var geometry=fragment.geometry();var rock=fragment.rockWorks();
         Map<Pos,BlockState> writes=new HashMap<>();
         // Restore only the precise support and shell required by the planned
@@ -123,7 +128,7 @@ public final class SeededCityPlacement {
             throw new IllegalStateException("Seeded fragment write mismatch "+e.getKey());
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_SEEDED_FRAGMENT cave {},{} chunk {},{} masonry={} excavations={}",
-                cave.x(),cave.z(),cx,cz,geometry.blocks().size(),rock.excavations().size());
+                caveX,caveZ,cx,cz,geometry.blocks().size(),rock.excavations().size());
         return !geometry.blocks().isEmpty()||!rock.excavations().isEmpty();
     }
 }
