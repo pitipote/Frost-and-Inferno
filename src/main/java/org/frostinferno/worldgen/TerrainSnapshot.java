@@ -33,13 +33,14 @@ public final class TerrainSnapshot implements CaveSurvey.Terrain {
      * it. Published snapshots are immutable and may be planned off-thread. */
     static final class Builder {
         private final CaveSurvey.Bounds bounds;
-        private final int width,depth,area;
+        private final int width,depth,area,height;
         private byte[] data;
         private int cursor;
         Builder(CaveSurvey.Bounds b) {
             bounds=Objects.requireNonNull(b);
             width=b.maxX()-b.minX()+1;depth=b.maxZ()-b.minZ()+1;area=width*depth;
-            long volume=(long)area*(b.maxY()-b.minY()+1);
+            height=b.maxY()-b.minY()+1;
+            long volume=(long)area*height;
             if(volume>16_000_000L)throw new IllegalArgumentException("Snapshot exceeds 16 million cells");
             data=new byte[(int)volume];
         }
@@ -51,12 +52,13 @@ public final class TerrainSnapshot implements CaveSurvey.Terrain {
             if(data==null||maximumCells<1||maximumCells>1_000_000)throw new IllegalArgumentException("Invalid capture step");
             int start=cursor,stop=Math.min(data.length,cursor+maximumCells);
             for(;cursor<stop;cursor++) {
-                int y=bounds.minY()+cursor/area;
-                int z=bounds.minZ()+(cursor%area)/width;
-                int x=bounds.minX()+cursor%width;
+                int column=cursor/height,localY=cursor%height;
+                int y=bounds.minY()+localY;
+                int z=bounds.minZ()+column/width;
+                int x=bounds.minX()+column%width;
                 byte m=reader.at(x,y,z);
                 if(m<0||m>3)throw new IllegalArgumentException("Invalid snapshot cell");
-                data[cursor]=m;
+                data[localY*area+column]=m;
             }
             return cursor-start;
         }
