@@ -388,6 +388,7 @@ public final class CitySurveyCoordinator {
             LOG.error("City placed but ledger completion failed; claim retained",e);
             return CommitResult.WRITE_FAILED;
         }
+        for(var q:excavations)LOG.info("FROST_EXCAVATION_PROBE {} {} {} minecraft:cave_air",q.x(),q.y(),q.z());
         Set<ChunkKey> sampled=new HashSet<>();
         for(int i=entries.size()-1;i>=0&&sampled.size()<12;i--) {
             var e=entries.get(i);var q=e.getKey();
