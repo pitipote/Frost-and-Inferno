@@ -7,7 +7,7 @@ import static org.frostinferno.worldgen.StoneArchitecture.Pos;
  * approaches a thick, dry natural wall. Never remove previously planned masonry. */
 public final class CliffInfill {
     private CliffInfill(){}
-    private record Candidate(Pos street,int dx,int dz,int depth,long rank){}
+    private record Candidate(Pos street,int dx,int dz,int front,int width,int depth,long rank){}
     private static long hash(long n) {
         n=(n^(n>>>30))*0xbf58476d1ce4e5b9L;
         n=(n^(n>>>27))*0x94d049bb133111ebL;
@@ -33,23 +33,38 @@ public final class CliffInfill {
         for(var p:accessible) {
             if(Math.hypot((double)p.x()-royal.x(),(double)p.z()-royal.z())<royal.radius()+3)continue;
             for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) {
-                if(terrain.at(p.x()+d[0]*3,p.y()+2,p.z()+d[1]*3)!=CaveSurvey.Material.ROCK)continue;
-                long h=hash(seed^p.x()*73428767L^p.y()*131071L^p.z()*912931L^d[0]*31L^d[1]*73L);
-                options.add(new Candidate(p,d[0],d[1],3+(int)Math.floorMod(h,5),h));
+                for(int front=2;front<=12;front++) {
+                    var face=terrain.at(p.x()+d[0]*front,p.y()+2,p.z()+d[1]*front);
+                    if(face==CaveSurvey.Material.BLOCKED)break;
+                    if(face!=CaveSurvey.Material.ROCK)continue;
+                    long h=hash(seed^p.x()*73428767L^p.y()*131071L^p.z()*912931L^d[0]*31L^d[1]*73L^front*191L);
+                    for(int width=2;width>=1;width--)
+                        options.add(new Candidate(p,d[0],d[1],front,width,3+(int)Math.floorMod(h,5),h));
+                    break;
+                }
             }
         }
         options.sort(Comparator.comparingLong(Candidate::rank).thenComparingInt(c->c.street.x())
             .thenComparingInt(c->c.street.y()).thenComparingInt(c->c.street.z())
-            .thenComparingInt(Candidate::dx).thenComparingInt(Candidate::dz));
+            .thenComparingInt(Candidate::dx).thenComparingInt(Candidate::dz)
+            .thenComparingInt(Candidate::front).thenComparing(Comparator.comparingInt(Candidate::width).reversed()));
         int nextId=districts.stream().mapToInt(d->d.site().id()).max().orElse(0)+1;
-        int added=0,attempted=0;
+        int added=0,attempted=0,fittedCount=0,conflicts=0,unreachable=0;
         for(var c:options) {
-            if(added>=limit||attempted++>=2000)break;
+            if(added>=limit||attempted++>=4000)break;
             Optional<CliffChambers.Room> fitted=Optional.empty();
             for(int depth=c.depth;depth>=3&&fitted.isEmpty();depth--)
-                fitted=CliffChambers.fit(terrain,c.street,c.dx,c.dz,depth);
+                fitted=CliffChambers.fit(terrain,c.street,c.dx,c.dz,c.front,c.width,depth);
             if(fitted.isEmpty())continue;
-            var r=fitted.get();var masonry=r.masonry().keySet();
+            var r=fitted.get();fittedCount++;
+            // Reuse already planned approach floors and their foundations rather
+            // than rebuilding them. Rock replacements and existing room walls
+            // are still forbidden from overlapping other buildings.
+            var additions=new HashMap<>(r.masonry());
+            var existingBlocks=blocks;
+            additions.entrySet().removeIf(e->existingBlocks.containsKey(e.getKey())
+                &&!r.replacedRock().contains(e.getKey())&&e.getKey().y()<=c.street.y());
+            var masonry=additions.keySet();
             if(terrain instanceof TerrainSnapshot snapshot && (r.excavations().stream().anyMatch(p->!snapshot.excavatable(p.x(),p.y(),p.z()))
                 ||r.replacedRock().stream().anyMatch(p->!snapshot.excavatable(p.x(),p.y(),p.z()))))continue;
             if(intersects(masonry,blocks.keySet())||intersects(masonry,clear)||intersects(masonry,anchors)
@@ -57,8 +72,8 @@ public final class CliffInfill {
                 ||intersects(r.excavations(),blocks.keySet())||intersects(r.excavations(),clear)
                 ||intersects(r.excavations(),anchors)||intersects(r.excavations(),cuts)||intersects(r.excavations(),retained)
                 ||intersects(r.retainedShell(),blocks.keySet())||intersects(r.retainedShell(),cuts)
-                ||intersects(r.approachClearance(),blocks.keySet()))continue;
-            var nextBlocks=new HashMap<>(blocks);nextBlocks.putAll(r.masonry());
+                ||intersects(r.approachClearance(),blocks.keySet())){conflicts++;continue;}
+            var nextBlocks=new HashMap<>(blocks);nextBlocks.putAll(additions);
             var nextClear=new HashSet<>(clear);nextClear.addAll(r.approachClearance());
             var nextCuts=new HashSet<>(cuts);nextCuts.addAll(r.excavations());
             var nextReplace=new HashSet<>(replace);nextReplace.addAll(r.replacedRock());
@@ -72,10 +87,13 @@ public final class CliffInfill {
             var rs=new ArrayList<>(routes);rs.add(new CityPlanner.Route(nearest.site().id(),site.id(),4));
             var city=new CityBlueprint.SurveyedCity(ds,rs,new CityBlueprint.Piece(nextBlocks,nextClear,anchors),
                 new CityBlueprint.RockWorks(nextCuts,nextReplace,nextShell));
-            if(!Walkability.audit(city,terrain).complete())continue;
+            if(!Walkability.audit(city,terrain).complete()){unreachable++;continue;}
             blocks=nextBlocks;clear=nextClear;cuts=nextCuts;replace=nextReplace;retained=nextShell;
             districts=ds;routes=rs;added++;nextId++;
         }
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_CLIFF_CANDIDATES options={} attempted={} fitted={} conflicts={} unreachable={} rooms={}",
+                options.size(),Math.min(attempted,4000),fittedCount,conflicts,unreachable,added);
         return new CityBlueprint.SurveyedCity(districts,routes,new CityBlueprint.Piece(blocks,clear,anchors),
             new CityBlueprint.RockWorks(cuts,replace,retained));
     }
