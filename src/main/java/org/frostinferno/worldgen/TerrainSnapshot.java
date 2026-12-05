@@ -25,20 +25,47 @@ public final class TerrainSnapshot implements CaveSurvey.Terrain {
         });
     }
     static TerrainSnapshot captureCells(CaveSurvey.Bounds b,CellReader reader) {
-        Objects.requireNonNull(b);Objects.requireNonNull(reader);
-        int width=b.maxX()-b.minX()+1,depth=b.maxZ()-b.minZ()+1,height=b.maxY()-b.minY()+1;
-        long volume=(long)width*depth*height;
-        if(volume>16_000_000L)throw new IllegalArgumentException("Snapshot exceeds 16 million cells");
-        byte[] cells=new byte[(int)volume];
-        int i=0;
-        for(int y=b.minY();y<=b.maxY();y++)
-            for(int z=b.minZ();z<=b.maxZ();z++)
-                for(int x=b.minX();x<=b.maxX();x++) {
-                    byte m=reader.at(x,y,z);
-                    if(m<0||m>3)throw new IllegalArgumentException("Invalid snapshot cell");
-                    cells[i++]=m;
-                }
-        return new TerrainSnapshot(b,cells);
+        var builder=new Builder(b);
+        while(!builder.complete())builder.step(reader,262144);
+        return builder.finish();
+    }
+    /** Bounded incremental capture. Only the owning server thread may advance
+     * it. Published snapshots are immutable and may be planned off-thread. */
+    static final class Builder {
+        private final CaveSurvey.Bounds bounds;
+        private final int width,depth,area;
+        private byte[] data;
+        private int cursor;
+        Builder(CaveSurvey.Bounds b) {
+            bounds=Objects.requireNonNull(b);
+            width=b.maxX()-b.minX()+1;depth=b.maxZ()-b.minZ()+1;area=width*depth;
+            long volume=(long)area*(b.maxY()-b.minY()+1);
+            if(volume>16_000_000L)throw new IllegalArgumentException("Snapshot exceeds 16 million cells");
+            data=new byte[(int)volume];
+        }
+        boolean complete(){return data!=null&&cursor==data.length;}
+        int captured(){return cursor;}
+        int total(){if(data==null)throw new IllegalStateException("Finished");return data.length;}
+        int step(CellReader reader,int maximumCells) {
+            Objects.requireNonNull(reader);
+            if(data==null||maximumCells<1||maximumCells>1_000_000)throw new IllegalArgumentException("Invalid capture step");
+            int start=cursor,stop=Math.min(data.length,cursor+maximumCells);
+            for(;cursor<stop;cursor++) {
+                int y=bounds.minY()+cursor/area;
+                int z=bounds.minZ()+(cursor%area)/width;
+                int x=bounds.minX()+cursor%width;
+                byte m=reader.at(x,y,z);
+                if(m<0||m>3)throw new IllegalArgumentException("Invalid snapshot cell");
+                data[cursor]=m;
+            }
+            return cursor-start;
+        }
+        TerrainSnapshot finish() {
+            if(!complete())throw new IllegalStateException("Snapshot incomplete");
+            var snapshot=new TerrainSnapshot(bounds,data);
+            data=null;
+            return snapshot;
+        }
     }
     public record Counts(int air,int rock,int blocked) {}
     public Counts counts() {
