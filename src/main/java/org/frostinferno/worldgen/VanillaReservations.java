@@ -1,0 +1,61 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.RandomState;
+
+/** Predict vanilla structure starts with vanilla's placement and piece builders.
+ * No generated chunk is requested. Reserve all valid weighted alternatives,
+ * rather than gambling that a particular alternative will be selected.
+ * The eight-chunk reference halo mirrors the vanilla reference search.
+ */
+public final class VanillaReservations {
+    private VanillaReservations(){}
+    public static SeededKingdom.Reservation predict(ServerLevel level,NoiseBasedChunkGenerator generator,
+            RandomState random,MegacaveField.Cavern cave,ChunkAccess height) {
+        int cx=Math.floorDiv(cave.x(),16),cz=Math.floorDiv(cave.z(),16);
+        int x0=(cx-7)*16,z0=(cz-7)*16;
+        int y0=height.getMinY(),h=height.getHeight(),top=y0+h-1;
+        BitSet[] chunks=new BitSet[225];
+        var state=level.getChunkSource().getGeneratorState();
+        int starts=0,pieces=0;
+        for(var holder:state.possibleStructureSets()) {
+            var set=holder.value();
+            for(int x=cx-15;x<=cx+15;x++)for(int z=cz-15;z<=cz+15;z++) {
+                if(!set.placement().isStructureChunk(state,x,z))continue;
+                for(var entry:set.structures()) {
+                    var structure=entry.structure();
+                    var start=structure.value().generate(structure,level.dimension(),level.registryAccess(),
+                        generator,generator.getBiomeSource(),random,level.getStructureTemplateManager(),
+                        level.getSeed(),new ChunkPos(x,z),0,height,structure.value().biomes()::contains);
+                    if(!start.isValid())continue;
+                    starts++;
+                    for(var piece:start.getPieces()) {
+                        var b=piece.getBoundingBox();
+                        int bx0=Math.max(x0,b.minX()-3),bx1=Math.min(x0+239,b.maxX()+3);
+                        int bz0=Math.max(z0,b.minZ()-3),bz1=Math.min(z0+239,b.maxZ()+3);
+                        int by0=Math.max(y0,b.minY()-3),by1=Math.min(top,b.maxY()+3);
+                        if(bx1<bx0||bz1<bz0||by1<by0)continue;
+                        pieces++;
+                        for(int xx=bx0;xx<=bx1;xx++)for(int zz=bz0;zz<=bz1;zz++) {
+                            int k=((zz-z0)/16)*15+(xx-x0)/16;
+                            var bits=chunks[k];if(bits==null){bits=new BitSet(h*256);chunks[k]=bits;}
+                            int offset=Math.floorMod(zz,16)*16+Math.floorMod(xx,16);
+                            for(int yy=by0;yy<=by1;yy++)bits.set((yy-y0)*256+offset);
+                        }
+                    }
+                }
+            }
+        }
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_VANILLA_RESERVATIONS cave {},{} starts={} pieces={}",cave.x(),cave.z(),starts,pieces);
+        return (x,y,z)->{
+            if(x<x0||x>=x0+240||z<z0||z>=z0+240||y<y0||y>top)return true;
+            var bits=chunks[((z-z0)/16)*15+(x-x0)/16];
+            return bits!=null&&bits.get((y-y0)*256+Math.floorMod(z,16)*16+Math.floorMod(x,16));
+        };
+    }
+}
