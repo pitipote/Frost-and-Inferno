@@ -19,6 +19,53 @@ for f in files:
     cz=(z0//16+z1//16)//2
     fixtures.append(f"{(cx-7)*16} {(cz-7)*16} {(cx+8)*16-1} {(cz+8)*16-1}")
 
+# Optional interrupted-generation checkpoint test: load only a small central
+# region, wait for a partial mask journal, stop cleanly, then resume normally.
+if os.environ.get("FROST_REQUIRE_JOURNAL")=="true":
+    x0,z0,x1,z1=map(int,fixtures[0].split())
+    cx=(x0//16+x1//16)//2
+    cz=(z0//16+z1//16)//2
+    region=f"{(cx-1)*16} {(cz-1)*16} {(cx+2)*16-1} {(cz+2)*16-1}"
+    warm=subprocess.Popen(["gradle","runServer","--console=plain"],stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
+    wq=queue.Queue()
+    def warm_reader():
+        for line in warm.stdout:
+            print(line,end="",flush=True)
+            wq.put(line)
+        wq.put(None)
+    threading.Thread(target=warm_reader,daemon=True).start()
+    def warm_send(command):
+        warm.stdin.write(command+"\n")
+        warm.stdin.flush()
+    try:
+        until=time.monotonic()+180
+        started=False
+        partial=None
+        while time.monotonic()<until and warm.poll() is None:
+            try: line=wq.get(timeout=1)
+            except queue.Empty: continue
+            if line is None:break
+            if not started and "Done (" in line and "For help" in line:
+                started=True
+                warm_send("forceload add "+region)
+            m=re.search(r"FROST_JOURNAL_SAVED cave (-?\d+),(-?\d+) masks=(\d+)",line)
+            if m:
+                x,z,count=map(int,m.groups())
+                if x0<=x<=x1 and z0<=z<=z1 and 0<count<225:
+                    partial=(x,z,count)
+                    warm_send("forceload remove "+region)
+                    warm_send("stop")
+                    break
+        if partial is None:sys.exit("No partial survey checkpoint generated")
+        if warm.wait(timeout=45)!=0:sys.exit("Partial generation server did not stop cleanly")
+        x,z,count=partial
+        journal=pathlib.Path("run/world/frostinferno/pending-surveys-v1") / f"{x}_{z}.bin.gz"
+        if not journal.is_file():sys.exit("Partial survey journal missing after shutdown")
+        print(f"MEASURED INTERRUPTED: cave {x},{z} checkpointed {count} masks before restart")
+    finally:
+        if warm.poll() is None:warm.kill()
+
 p=subprocess.Popen(["gradle","runServer","--console=plain"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
 q=queue.Queue()
 def reader():
@@ -47,6 +94,7 @@ verified_cities=[]
 verified_excavations=[]
 saved_probes=[]
 incremental_caves=set()
+restored_journal=False
 city_center=None
 def begin(i):
     global index, sample_deadline, next_probe, probes, hits, city, capture, audit, city_center, excavation, cut_probes
@@ -72,6 +120,7 @@ try:
         if not ready and "Done (" in line and "For help" in line:
             ready=True
             begin(0)
+        if "FROST_JOURNAL_RESTORED cave" in line:restored_journal=True
         if not ready:continue
         if "FROST_SURVEY_CAPTURE cave" in line and "INFO" in line:
             capture=True
@@ -138,6 +187,8 @@ try:
             sys.exit(f"Completed city ledger missing after server shutdown: {x},{z}")
     print(f"MEASURED LEDGER: {len(verified_cities)} completed cities recorded on disk")
     print(f"MEASURED CLIFF: {verified_excavations}")
+    if os.environ.get("FROST_REQUIRE_JOURNAL")=="true" and not restored_journal:
+        sys.exit("Pending survey was not restored on startup")
     if os.environ.get("FROST_REQUIRE_INCREMENTAL")=="true" and len(incremental_caves)<2:
         sys.exit("Incremental capture did not complete in two independent caverns")
     if os.environ.get("FROST_REQUIRE_CLIFF")=="true" and not any(c>0 and r>0 and s>0 for c,r,s in verified_excavations):
