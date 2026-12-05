@@ -16,3 +16,6 @@ tasks.register('surveyChecks', JavaExec) {
     mainClass = 'org.frostinferno.worldgen.SurveyChecks'
 }
 tasks.named('check') { dependsOn tasks.named('surveyChecks') }
+
+// Regression executables are run explicitly by surveyChecks.
+tasks.named('test', Test) { failOnNoDiscoveredTests = false }
