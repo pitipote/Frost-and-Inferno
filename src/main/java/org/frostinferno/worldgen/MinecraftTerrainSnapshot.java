@@ -16,6 +16,10 @@ public final class MinecraftTerrainSnapshot {
     public record ChunkKey(int x,int z) {}
     public static TerrainSnapshot capture(CaveSurvey.Bounds bounds,
             Map<ChunkKey,? extends ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
+        return TerrainSnapshot.captureCells(bounds,reader(bounds,chunks,protectedAt));
+    }
+    static TerrainSnapshot.CellReader reader(CaveSurvey.Bounds bounds,
+            Map<ChunkKey,? extends ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
         Objects.requireNonNull(protectedAt);
         var available=Map.copyOf(chunks);
         int width=bounds.maxX()-bounds.minX()+1,depth=bounds.maxZ()-bounds.minZ()+1;
@@ -32,7 +36,7 @@ public final class MinecraftTerrainSnapshot {
             tops[idx]=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,Math.floorMod(x,16),Math.floorMod(z,16))-24;
         }
         var pos=new BlockPos.MutableBlockPos();
-        return TerrainSnapshot.captureCells(bounds,(x,y,z)->{
+        return (x,y,z)->{
             int idx=(z-bounds.minZ())*width+x-bounds.minX();
             var chunk=columns[idx];
             if(chunk==null||y<chunk.getMinY()+8||y>=chunk.getMinY()+chunk.getHeight()-8||y>tops[idx])
@@ -44,6 +48,6 @@ public final class MinecraftTerrainSnapshot {
             if(state.isAir())return TerrainSnapshot.AIR;
             return CityPlacement.excavatableRock(state)?TerrainSnapshot.PLAIN_ROCK:
                 CityPlacement.naturalRock(state)?TerrainSnapshot.NON_EXCAVATABLE_ROCK:TerrainSnapshot.BLOCKED;
-        });
+        };
     }
 }
