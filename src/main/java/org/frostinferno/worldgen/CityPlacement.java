@@ -13,7 +13,15 @@ public final class CityPlacement {
     private CityPlacement() {}
     public static boolean naturalRock(BlockState s) {
         return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
-            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE);
+            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE)
+            ||s.is(Blocks.COAL_ORE)||s.is(Blocks.DEEPSLATE_COAL_ORE)
+            ||s.is(Blocks.IRON_ORE)||s.is(Blocks.DEEPSLATE_IRON_ORE)
+            ||s.is(Blocks.COPPER_ORE)||s.is(Blocks.DEEPSLATE_COPPER_ORE)
+            ||s.is(Blocks.GOLD_ORE)||s.is(Blocks.DEEPSLATE_GOLD_ORE)
+            ||s.is(Blocks.REDSTONE_ORE)||s.is(Blocks.DEEPSLATE_REDSTONE_ORE)
+            ||s.is(Blocks.LAPIS_ORE)||s.is(Blocks.DEEPSLATE_LAPIS_ORE)
+            ||s.is(Blocks.DIAMOND_ORE)||s.is(Blocks.DEEPSLATE_DIAMOND_ORE)
+            ||s.is(Blocks.EMERALD_ORE)||s.is(Blocks.DEEPSLATE_EMERALD_ORE);
     }
     private static BlockState material(StoneArchitecture.Stone stone) {
         return switch(stone) {
@@ -36,6 +44,11 @@ public final class CityPlacement {
         if(!valid(c,p))return false;
         BlockState s=c.getBlockState(position(p));return s.isAir()&&s.getFluidState().isEmpty();
     }
+    private static boolean reject(ChunkAccess c,String reason,StoneArchitecture.Pos p) {
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_CITY_REJECT chunk {} reason={} at={}",c.getPos(),reason,p);
+        return false;
+    }
     public static boolean place(ChunkAccess c,MegacaveField.Cavern cave) {
         if(Boolean.getBoolean("frostinferno.disableCities"))return false;
         int cx=Math.floorDiv(c.getPos().getMinBlockX(),16),cz=Math.floorDiv(c.getPos().getMinBlockZ(),16);
@@ -44,12 +57,23 @@ public final class CityPlacement {
         var found=CityBlueprint.piece(cave,cx,cz);
         if(found.isEmpty())return false;
         var piece=found.get();
+        var extensions=new java.util.HashSet<StoneArchitecture.Pos>();
         for(var p:piece.anchors()) {
-            if(!valid(c,p))return false;
-            BlockState s=c.getBlockState(position(p));if(!naturalRock(s)||!s.getFluidState().isEmpty())return false;
+            boolean supported=false;
+            for(int d=0;d<=12;d++) {
+                var q=new StoneArchitecture.Pos(p.x(),p.y()-d,p.z());
+                if(!valid(c,q))return reject(c,"foundation outside safe bounds",q);
+                BlockState s=c.getBlockState(position(q));
+                if(naturalRock(s)&&s.getFluidState().isEmpty()) {supported=true;break;}
+                if(!s.isAir()||!s.getFluidState().isEmpty()||piece.clearance().contains(q))
+                    return reject(c,"foundation blocked",q);
+                extensions.add(q);
+            }
+            if(!supported)return reject(c,"foundation lacks rock",p);
         }
-        for(var p:piece.clearance())if(!dryAir(c,p))return false;
-        for(var p:piece.blocks().keySet())if(!dryAir(c,p))return false;
+        for(var p:piece.clearance())if(!dryAir(c,p))return reject(c,"clearance blocked",p);
+        for(var p:piece.blocks().keySet())if(!dryAir(c,p))return reject(c,"masonry blocked",p);
+        for(var p:extensions)c.setBlockState(position(p),Blocks.POLISHED_DEEPSLATE.defaultBlockState(),0);
         for(var e:piece.blocks().entrySet())c.setBlockState(position(e.getKey()),material(e.getValue()),0);
         return !piece.blocks().isEmpty();
     }
