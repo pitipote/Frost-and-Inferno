@@ -29,7 +29,7 @@ jobs:
       - run: gradle build previewExport --stacktrace
       - name: Validate guarded survival mode on three new regions (empty server)
         env:
-          JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true -Dfrostinferno.surveyCities=true -Dfrostinferno.dryMegacaves=true -Dfrostinferno.survivalCities=true -Dfrostinferno.cliffCities=true -Dfrostinferno.exportSurvey=true'
+          JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true -Dfrostinferno.surveyCities=true -Dfrostinferno.dryMegacaves=true -Dfrostinferno.survivalCities=true -Dfrostinferno.cliffCities=true -Dfrostinferno.cliffAnnexes=true -Dfrostinferno.exportSurvey=true'
           FROST_REQUIRE_CLIFF: 'true'
         run: |
           mkdir -p run
