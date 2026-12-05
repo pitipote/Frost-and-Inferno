@@ -49,7 +49,7 @@ public final class CityPlacement {
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_CITY_REJECT chunk {} reason={} at={}",c.getPos(),reason,p);
         return false;
     }
-    public static boolean place(ChunkAccess c,MegacaveField.Cavern cave) {
+    public static boolean place(ChunkAccess c,MegacaveField.Cavern cave,java.util.function.Predicate<BlockPos> protectedAt) {
         if(Boolean.getBoolean("frostinferno.disableCities"))return false;
         int cx=Math.floorDiv(c.getPos().getMinBlockX(),16),cz=Math.floorDiv(c.getPos().getMinBlockZ(),16);
         // All city geometry is within the central 120-block radius.
@@ -62,7 +62,7 @@ public final class CityPlacement {
             boolean supported=false;
             for(int d=0;d<=12;d++) {
                 var q=new StoneArchitecture.Pos(p.x(),p.y()-d,p.z());
-                if(!valid(c,q))return reject(c,"foundation outside safe bounds",q);
+                if(!valid(c,q)||protectedAt.test(position(q)))return reject(c,"foundation outside safe bounds or intersects vanilla structure",q);
                 BlockState s=c.getBlockState(position(q));
                 if(naturalRock(s)&&s.getFluidState().isEmpty()) {supported=true;break;}
                 if(!s.isAir()||!s.getFluidState().isEmpty()||piece.clearance().contains(q))
@@ -71,8 +71,8 @@ public final class CityPlacement {
             }
             if(!supported)return reject(c,"foundation lacks rock",p);
         }
-        for(var p:piece.clearance())if(!dryAir(c,p))return reject(c,"clearance blocked",p);
-        for(var p:piece.blocks().keySet())if(!dryAir(c,p))return reject(c,"masonry blocked",p);
+        for(var p:piece.clearance())if(protectedAt.test(position(p))||!dryAir(c,p))return reject(c,"clearance blocked or protected",p);
+        for(var p:piece.blocks().keySet())if(protectedAt.test(position(p))||!dryAir(c,p))return reject(c,"masonry blocked or protected",p);
         for(var p:extensions)c.setBlockState(position(p),Blocks.POLISHED_DEEPSLATE.defaultBlockState(),0);
         for(var e:piece.blocks().entrySet())c.setBlockState(position(e.getKey()),material(e.getValue()),0);
         return !piece.blocks().isEmpty();
