@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: frost-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,35 +20,77 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.0'
-      - run: gradle build --stacktrace
+      - run: gradle build previewExport --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: frost-and-inferno-smoke
+          name: frost-and-inferno-generated-previews
+          path: build/previews/
+          if-no-files-found: error
+      - name: Dedicated server world-generation integration test
+        timeout-minutes: 10
+        env:
+          JAVA_TOOL_OPTIONS: '-Dfrostinferno.worldgenDebug=true'
+        run: |
+          mkdir -p run
+          printf 'eula=true\n' > run/eula.txt
+          printf 'server-ip=127.0.0.1\nonline-mode=true\nview-distance=3\nsimulation-distance=3\nlevel-seed=42\npause-when-empty-seconds=-1\n' > run/server.properties
+          python3 -u - <<'PY'
+          import subprocess, sys, time, threading, queue, pathlib, re
+          lines = pathlib.Path('build/previews/world-probes.txt').read_text().splitlines()
+          region, probes = lines[0], lines[1:]
+          p = subprocess.Popen(['gradle','runServer','--console=plain'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+          q = queue.Queue()
+          def reader():
+              for line in p.stdout:
+                  print(line, end='', flush=True)
+                  q.put(line)
+              q.put(None)
+          threading.Thread(target=reader, daemon=True).start()
+          def send(command):
+              p.stdin.write(command+'\n')
+              p.stdin.flush()
+          ready = False
+          carved = False
+          placed = False
+          hits = set()
+          deadline = time.monotonic()+360
+          next_probe = 0
+          try:
+              while time.monotonic()<deadline and p.poll() is None:
+                  try: line = q.get(timeout=1)
+                  except queue.Empty: line = ''
+                  if line is None: break
+                  if 'FROST_WORLDGEN chunk' in line:
+                      carved |= bool(re.search(r'carved=[1-9][0-9]*',line))
+                      placed |= 'city=true' in line
+                  if 'Done (' in line and 'For help' in line and not ready:
+                      ready = True
+                      send('forceload add '+region)
+                      deadline = min(deadline,time.monotonic()+150)
+                      next_probe = time.monotonic()+5
+                  match = re.search(r'FROST_PROBE_(\d+)',line)
+                  if match and '[Server]' in line: hits.add(int(match.group(1)))
+                  if ready and carved and placed and len(hits)>=1:
+                      send('forceload remove '+region)
+                      send('stop')
+                      break
+                  if ready and time.monotonic()>=next_probe:
+                      for i,probe in enumerate(probes):
+                          send('execute if block '+probe+' run say FROST_PROBE_'+str(i))
+                      next_probe = time.monotonic()+8
+              ok=ready and carved and placed and len(hits)>=1
+              if not ok and p.poll() is None:
+                  send('stop')
+              code=p.wait(timeout=45)
+              print(f'World generation checks: server={ready}, carved={carved}, city_placement={placed}, confirmed_blocks={len(hits)} / {len(probes)}')
+              if code!=0 or not ok: sys.exit('World-generation integration test failed')
+          finally:
+              if p.poll() is None: p.kill()
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frost-and-inferno-alpha
           path: |
             build/libs/*.jar
             !build/libs/*-sources.jar
           if-no-files-found: error
-      - name: Dedicated server startup smoke test
-        timeout-minutes: 10
-        run: |
-          mkdir -p run
-          printf 'eula=true\n' > run/eula.txt
-          printf 'server-ip=127.0.0.1\nonline-mode=true\nview-distance=3\nsimulation-distance=3\nlevel-seed=42\n' > run/server.properties
-          python3 -u - <<'PY'
-          import subprocess, sys
-          p = subprocess.Popen(['gradle','runServer','--console=plain'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-          ready = False
-          try:
-              for line in p.stdout:
-                  print(line, end='', flush=True)
-                  if 'Done (' in line and 'For help' in line and not ready:
-                      ready = True
-                      p.stdin.write('stop\n')
-                      p.stdin.flush()
-              code = p.wait()
-              if code != 0 or not ready:
-                  sys.exit('Server startup smoke test failed')
-          finally:
-              if p.poll() is None:
-                  p.kill()
-          PY
