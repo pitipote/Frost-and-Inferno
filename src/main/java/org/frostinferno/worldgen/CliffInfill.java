@@ -61,13 +61,39 @@ public final class CliffInfill {
                 fitted=CliffChambers.fit(terrain,c.street,c.dx,c.dz,c.front,c.width,depth);
             if(fitted.isEmpty())continue;
             var r=fitted.get();fittedCount++;
+            // Keep the accepted room as a fallback if a deeper annex cannot fit.
+            if(Boolean.getBoolean("frostinferno.cliffAnnexes")) {
+                var expanded=CliffChambers.annex(terrain,r,c.dx,c.dz,4);
+                if(expanded.isEmpty())expanded=CliffChambers.annex(terrain,r,-c.dz,c.dx,3);
+                if(expanded.isEmpty())expanded=CliffChambers.annex(terrain,r,c.dz,-c.dx,3);
+                if(expanded.isPresent()) {
+                    var e=expanded.get();
+                    // Audit the entire expanded module against the original room's
+                    // approach and all existing city geometry before selecting it.
+                    var test=new HashMap<>(blocks);
+                    e.masonry().forEach(test::putIfAbsent);
+                    CaveSurvey.Terrain finished=(x,y,z)->e.excavations().contains(new Pos(x,y,z))
+                        ?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+                    boolean conflict=false;
+                    for(var q:e.masonry().keySet())if((blocks.containsKey(q)&&q.y()>c.street.y())
+                            ||clear.contains(q)||anchors.contains(q)||cuts.contains(q)||retained.contains(q)){conflict=true;break;}
+                    if(!conflict&&!intersects(e.excavations(),blocks.keySet())
+                        &&!intersects(e.excavations(),clear)&&!intersects(e.excavations(),anchors)
+                        &&!intersects(e.excavations(),retained)&&!intersects(e.excavations(),cuts)
+                        &&!intersects(e.replacedRock(),blocks.keySet())&&!intersects(e.replacedRock(),retained)
+                        &&!intersects(e.retainedShell(),blocks.keySet())&&!intersects(e.retainedShell(),cuts)
+                        &&!intersects(e.approachClearance(),blocks.keySet())
+                        &&Walkability.connects(test,finished,root,e.center()))r=e;
+                }
+            }
             // Reuse already planned approach floors and their foundations rather
             // than rebuilding them. Rock replacements and existing room walls
             // are still forbidden from overlapping other buildings.
+            final var room=r;
             var additions=new HashMap<>(r.masonry());
             var existingBlocks=blocks;
             additions.entrySet().removeIf(e->existingBlocks.containsKey(e.getKey())
-                &&!r.replacedRock().contains(e.getKey())&&e.getKey().y()<=c.street.y());
+                &&!room.replacedRock().contains(e.getKey())&&e.getKey().y()<=c.street.y());
             var masonry=additions.keySet();
             if(terrain instanceof TerrainSnapshot snapshot && (r.excavations().stream().anyMatch(p->!snapshot.excavatable(p.x(),p.y(),p.z()))
                 ||r.replacedRock().stream().anyMatch(p->!snapshot.excavatable(p.x(),p.y(),p.z()))))continue;
