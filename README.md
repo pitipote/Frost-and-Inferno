@@ -1,5 +1,14 @@
 # Frost & Inferno — Silent Crown
 
+## Seeded chunk-generation migration (development branch)
+
+This branch adds an opt-in `-Dfrostinferno.seededCities=true` mode for new disposable worlds. It does not activate the measured-city coordinator, require a fully loaded 225-chunk region, create a survey journal, or construct cities during server ticks. Instead a bounded deterministic forecast is built from the cave field, dry envelope, world height limits and height samples from the active noise generator. The existing measured architectural planner is reused, including royal precincts, housing, streets and rock-cut annexes. The exact plan is partitioned into chunk-local immutable fragments. The adapter applies fragments during the existing carver hook, after local protection checks, and may restore natural stone supports/clearances within the new chunk. No saved chunks are modified by this adapter.
+
+This implements vanilla-style deterministic fragment placement, **not yet native registered Structure/StructureStart/StructurePiece serialization**. A protected structure, unforeseen ore/terrain conflict, or later feature can still leave a fragment incomplete. The new mode must not replace the validated measured-city mode until the full integration gate passes. It predicts geology rather than surveying completed chunks; exact visual fidelity to the measured plans and V6 is not yet demonstrated. Keep the seed, generation version, mod version, datapack and generation settings fixed throughout a test save.
+
+The seeded CI workflow compiles the new mode, reconstructs the original plan from a shuffled fragment partition, generates the same two kingdoms in opposite orders with at most eight explicitly forced chunks per batch, interrupts and reopens one save, then audits every planned masonry, excavation, clearance and support position directly in the saved region files. Its architectural gate requires at least 18 built ensembles in each city, at least 24,533 masonry blocks total and at least 22 excavations, without allowing missing fragments. Diagnostic TSVs and actual block-geometry renders are exported as CI artifacts; the JAR is published only on success.
+
+
 Experimental Fabric world-generation mod for Minecraft Java **26.1.2**, Java 25. This repository implements the underground megacave/city layer, not a replacement for the Frost & Inferno terrain datapack.
 
 ## Validated dedicated-server prototype
