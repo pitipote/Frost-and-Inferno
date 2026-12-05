@@ -67,6 +67,10 @@ public final class TerrainSnapshot implements CaveSurvey.Terrain {
             byte[] data=in.readNBytes(size);
             if(data.length!=size||in.read()!=-1)throw new java.io.IOException("Incomplete or oversized snapshot");
             for(byte v:data)if(v<0||v>(magic==0x46534E31?2:3))throw new java.io.IOException("Invalid cell");
+            // Old diagnostic captures did not distinguish ores from plain rock.
+            // Preserve their support semantics, but never authorize new excavation.
+            if(magic==0x46534E31)for(int i=0;i<data.length;i++)
+                if(data[i]==PLAIN_ROCK)data[i]=NON_EXCAVATABLE_ROCK;
             return new TerrainSnapshot(b,data);
         }
     }
