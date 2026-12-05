@@ -115,7 +115,13 @@ public final class CitySurveyCoordinator {
         for(var player:level.players()) {
             if(ConstructionGuard.near(p.minCX*16,(p.minCX+SIDE)*16-1,
                 p.cave.y()-p.cave.ry()-6,p.cave.y()+p.cave.ry()+6,
-                p.minCZ*16,(p.minCZ+SIDE)*16-1,player.getX(),player.getY(),player.getZ()))return true;
+                p.minCZ*16,(p.minCZ+SIDE)*16-1,player.getX(),player.getY(),player.getZ())) {
+                int x=(int)Math.floor(player.getX()),z=(int)Math.floor(player.getZ());
+                var chunk=level.getChunkSource().getChunkNow(Math.floorDiv(x,16),Math.floorDiv(z,16));
+                Integer surface=chunk==null?null:chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,
+                    Math.floorMod(x,16),Math.floorMod(z,16));
+                if(ConstructionGuard.underground(player.getY(),surface))return true;
+            }
         }
         return false;
     }
@@ -253,6 +259,11 @@ public final class CitySurveyCoordinator {
                                   Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
         if((!survivalEnabled()&&!level.players().isEmpty())||playerNear(level,p))return CommitResult.STALE;
         var geometry=city.geometry();
+        for(var player:level.players())for(var q:geometry.blocks().keySet())
+            if(ConstructionGuard.nearMasonry(player.getX(),player.getY(),player.getZ(),q)) {
+                LOG.info("FROST_SURVEY_DEFER cave {},{} player near masonry",p.cave.x(),p.cave.z());
+                return CommitResult.STALE;
+            }
         if(entityCollision(level,p,geometry.blocks().keySet())) {
             LOG.info("FROST_SURVEY_DEFER cave {},{} entity intersects proposed masonry",p.cave.x(),p.cave.z());
             return CommitResult.STALE;
