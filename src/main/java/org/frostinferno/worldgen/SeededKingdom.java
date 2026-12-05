@@ -11,6 +11,7 @@ public final class SeededKingdom {
     public static final int GENERATION_VERSION=1;
     public record ChunkKey(int x,int z) {}
     @FunctionalInterface public interface Surface {int height(int x,int z);}
+    @FunctionalInterface public interface Reservation {boolean blocked(int x,int y,int z);}
     public record Fragment(CityBlueprint.Piece geometry,CityBlueprint.RockWorks rockWorks) {}
     public record Plan(MegacaveField.Cavern cave,CityBlueprint.SurveyedCity city,Map<ChunkKey,Fragment> fragments) {
         public Plan {fragments=Map.copyOf(fragments);}
@@ -41,6 +42,9 @@ public final class SeededKingdom {
      * Each 16x16 tile uses the minimum of nine samples plus a safety margin.
      */
     public static TerrainSnapshot forecast(MegacaveField.Cavern cave,int minY,int maxY,Surface surface) {
+        return forecast(cave,minY,maxY,surface,(x,y,z)->false);
+    }
+    public static TerrainSnapshot forecast(MegacaveField.Cavern cave,int minY,int maxY,Surface surface,Reservation reservation) {
         int cx=Math.floorDiv(cave.x(),16),cz=Math.floorDiv(cave.z(),16),r=7;
         int low=Math.max(minY+8,cave.y()-cave.ry()-6),high=Math.min(maxY-8,cave.y()+cave.ry()+6);
         if(high-low<48)throw new IllegalArgumentException("Insufficient geological height");
@@ -58,15 +62,18 @@ public final class SeededKingdom {
         }
         return TerrainSnapshot.captureCells(bounds,(x,y,z)->{
             int k=(Math.floorDiv(z,16)-cz+r)*15+Math.floorDiv(x,16)-cx+r;
-            if(y>tops[k])return TerrainSnapshot.BLOCKED;
+            if(y>tops[k]||reservation.blocked(x,y,z))return TerrainSnapshot.BLOCKED;
             return envelopes[k].zone(x,y,z)==CaveEnvelope.Zone.INTERIOR&&y<tops[k]
                 ?TerrainSnapshot.AIR:TerrainSnapshot.PLAIN_ROCK;
         });
     }
     public static Optional<Plan> plan(MegacaveField.Cavern cave,int minY,int maxY,Surface surface) {
+        return plan(cave,minY,maxY,surface,(x,y,z)->false);
+    }
+    public static Optional<Plan> plan(MegacaveField.Cavern cave,int minY,int maxY,Surface surface,Reservation reservation) {
         if(Math.min(maxY-8,cave.y()+cave.ry()+6)-Math.max(minY+8,cave.y()-cave.ry()-6)<48)
             return Optional.empty();
-        var forecast=forecast(cave,minY,maxY,surface);
+        var forecast=forecast(cave,minY,maxY,surface,reservation);
         var bounds=forecast.bounds();
         var core=CityBlueprint.planSurveyed(forecast,bounds,cave.seed(),10,cave.x(),cave.z(),45);
         if(core.isEmpty())core=CityBlueprint.planFlexible(forecast,bounds,cave.seed(),10,cave.x(),cave.z(),45);
