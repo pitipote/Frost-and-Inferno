@@ -40,18 +40,33 @@ public abstract class MegacaveCarverMixin {
         int min=chunk.getMinY(), max=min+chunk.getHeight()-1;
         int low=Math.max(min+8,cave.y()-(int)Math.ceil(cave.ry()*1.16));
         int high=Math.min(max-8,cave.y()+(int)Math.ceil(cave.ry()*1.16));
+        // The bounding box of an entire mineshaft can span many empty chunks.
+        // Protect each real structure piece (plus a two-block shell), not empty space
+        // inside the aggregate bounding box. Keep the same mask for masonry placement.
+        boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
+        int protectedCount=0;
         var starts=new java.util.ArrayList<>(structures.startsForStructure(chunk.getPos(),s->true));
         starts.addAll(chunk.getAllStarts().values());
         for(var start:starts) {
             if(!start.isValid())continue;
-            var box=start.getBoundingBox();
-            if(box.maxX()+4>=x0&&box.minX()-4<=x0+15&&box.maxZ()+4>=z0&&box.minZ()-4<=z0+15
-                &&box.maxY()+4>=low&&box.minY()-4<=high) {
-                if(Boolean.getBoolean("frostinferno.worldgenDebug"))
-                    org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_PROTECTED chunk {},{}",x0,z0);
-                return;
+            for(var piece:start.getPieces()) {
+                var box=piece.getBoundingBox();
+                int bx0=Math.max(x0,box.minX()-2),bx1=Math.min(x0+15,box.maxX()+2);
+                int bz0=Math.max(z0,box.minZ()-2),bz1=Math.min(z0+15,box.maxZ()+2);
+                int by0=Math.max(min,box.minY()-2),by1=Math.min(max,box.maxY()+2);
+                for(int y=by0;y<=by1;y++)for(int x=bx0;x<=bx1;x++)for(int z=bz0;z<=bz1;z++) {
+                    int idx=(y-min)*256+(z-z0)*16+x-x0;
+                    if(!protectedBlocks[idx]) {protectedBlocks[idx]=true;protectedCount++;}
+                }
             }
         }
+        final java.util.function.Predicate<BlockPos> protectedAt=p->{
+            int x=p.getX()-x0,z=p.getZ()-z0,y=p.getY()-min;
+            return x<0||x>=16||z<0||z>=16||y<0||y>=chunk.getHeight()
+                ||protectedBlocks[y*256+z*16+x];
+        };
+        if(protectedCount>0&&Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_PROTECTED_VOLUME chunk {},{} blocks={}",x0,z0,protectedCount);
         var pos=new BlockPos.MutableBlockPos();
         var air=Blocks.CAVE_AIR.defaultBlockState();
         int carved=0;
@@ -60,6 +75,7 @@ public abstract class MegacaveCarverMixin {
             int surface=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,dx,dz);
             for(int y=low;y<=Math.min(high,surface-24);y++) {
                 pos.set(x,y,z);
+                if(protectedAt.test(pos))continue;
                 BlockState state=chunk.getBlockState(pos);
                 if(!frostinferno$carvable(state)||!state.getFluidState().isEmpty()) continue;
                 if(MegacaveField.shouldCarve(cave,x,y,z,surface,min,max)) {
@@ -67,7 +83,7 @@ public abstract class MegacaveCarverMixin {
                 }
             }
         }
-        boolean placed=CityPlacement.place(chunk,cave);
+        boolean placed=CityPlacement.place(chunk,cave,protectedAt);
         if(Boolean.getBoolean("frostinferno.worldgenDebug")&&(carved>0||placed))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_WORLDGEN chunk {},{} carved={} city={}",x0,z0,carved,placed);
     }
