@@ -216,15 +216,22 @@ public final class CityBlueprint {
     }
     public static Optional<SurveyedCity> planSurveyed(CaveSurvey.Terrain snapshot,
             CaveSurvey.Bounds bounds,long seed,int maximumDistricts) {
-        if(maximumDistricts<2||maximumDistricts>12)throw new IllegalArgumentException("District limit 2–12");
+        return planSurveyed(snapshot,bounds,seed,maximumDistricts,
+            (bounds.minX()+bounds.maxX())/2,(bounds.minZ()+bounds.maxZ())/2,80);
+    }
+    public static Optional<SurveyedCity> planSurveyed(CaveSurvey.Terrain snapshot,
+            CaveSurvey.Bounds bounds,long seed,int maximumDistricts,int palaceX,int palaceZ,int palaceRadius) {
+        if(maximumDistricts<2||maximumDistricts>12||palaceRadius<16||palaceRadius>128)
+            throw new IllegalArgumentException("Invalid measured city bounds");
         CaveSurvey.Terrain bounded=(x,y,z)->bounds.contains(x,y,z)
             ?Objects.requireNonNullElse(snapshot.at(x,y,z),CaveSurvey.Material.BLOCKED)
             :CaveSurvey.Material.BLOCKED;
         var scan=CaveSurvey.scan(bounded,bounds);
         var g=new CityBlueprint(bounded,seed);
         // Keep alternative sites so failure of a large building does not invalidate the entire city.
-        var candidates=scan.sites().stream().filter(s->s.radius()>=24&&s.clearance()>=42&&!s.cliff())
-            .sorted(Comparator.comparingInt(CityPlanner.Site::radius).reversed()
+        var candidates=scan.sites().stream().filter(s->s.radius()>=24&&s.clearance()>=42&&!s.cliff()
+                &&Math.hypot((double)s.x()-palaceX,(double)s.z()-palaceZ)<=palaceRadius)
+            .sorted(Comparator.<CityPlanner.Site>comparingDouble(s->Math.hypot((double)s.x()-palaceX,(double)s.z()-palaceZ)-s.radius())
                 .thenComparing(Comparator.comparingInt(CityPlanner.Site::clearance).reversed())
                 .thenComparingInt(CityPlanner.Site::id)).limit(12).toList();
         SurveyedCity best=null;
