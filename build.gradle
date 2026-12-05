@@ -1,0 +1,10 @@
+plugins { id 'net.fabricmc.fabric-loom' version "${loom_version}" }
+version = '0.0.1-smoke'
+group = 'org.frostinferno'
+repositories { mavenCentral() }
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+}
+java { sourceCompatibility = JavaVersion.VERSION_25; targetCompatibility = JavaVersion.VERSION_25; withSourcesJar() }
+tasks.withType(JavaCompile).configureEach { options.release = 25; options.encoding = 'UTF-8' }
