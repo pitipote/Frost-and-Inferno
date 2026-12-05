@@ -56,6 +56,16 @@ public final class SurveyChecks {
             require(top>site.y()+5,"Meaningful height "+kind);
         }
         for(var district:plan.districts()) require(!StoneArchitecture.generate(district,19L).blocks().isEmpty(),"Planned building");
+        var low=new StoneArchitecture.Pos(0,0,0);
+        var high=new StoneArchitecture.Pos(1,0,0);
+        var stone=StoneArchitecture.Stone.STONE_BRICKS;
+        var stepped=java.util.Map.of(low,stone,new StoneArchitecture.Pos(0,5,0),stone,
+            high,stone,new StoneArchitecture.Pos(1,20,0),stone);
+        var interior=CityBlueprint.buildingClearance(stepped,0);
+        require(interior.contains(new StoneArchitecture.Pos(0,4,0)),"Low room interior protected");
+        require(!interior.contains(new StoneArchitecture.Pos(0,6,0)),"Sky above low roof is not interior");
+        require(interior.contains(new StoneArchitecture.Pos(1,19,0)),"Tall room interior protected");
+        require(!interior.contains(new StoneArchitecture.Pos(1,20,0)),"Masonry is not clearance");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
