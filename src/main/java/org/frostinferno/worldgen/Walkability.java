@@ -14,8 +14,7 @@ public final class Walkability {
         public boolean complete(){return totalDistricts>0&&reachableDistricts==totalDistricts;}
     }
     private static Pos offset(Pos p,int dx,int dy,int dz) {return new Pos(p.x()+dx,p.y()+dy,p.z()+dz);}
-    public static Report audit(CityBlueprint.SurveyedCity city,CaveSurvey.Terrain terrain) {
-        var blocks=city.geometry().blocks();
+    private static Set<Pos> reachable(Map<Pos,StoneArchitecture.Stone> blocks,CaveSurvey.Terrain terrain,Pos root) {
         Set<Pos> floors=new HashSet<>();
         for(var p:blocks.keySet()) {
             var a=offset(p,0,1,0);var b=offset(p,0,2,0);
@@ -23,11 +22,6 @@ public final class Walkability {
                 &&terrain.at(a.x(),a.y(),a.z())==CaveSurvey.Material.AIR
                 &&terrain.at(b.x(),b.y(),b.z())==CaveSurvey.Material.AIR)floors.add(p);
         }
-        var districts=city.districts();
-        if(districts.isEmpty())return new Report(0,0,0,List.of());
-        // The central ground-floor path, rather than a roof or inaccessible balcony.
-        var royal=districts.getFirst().site();
-        var root=new Pos(royal.x(),royal.y(),royal.z());
         Set<Pos> visited=new HashSet<>();
         ArrayDeque<Pos> queue=new ArrayDeque<>();
         if(floors.contains(root)){visited.add(root);queue.add(root);}
@@ -46,6 +40,16 @@ public final class Walkability {
                 visited.add(q);queue.addLast(q);
             }
         }
+        return visited;
+    }
+    public static boolean connects(Map<Pos,StoneArchitecture.Stone> blocks,CaveSurvey.Terrain terrain,Pos from,Pos to) {
+        return reachable(blocks,terrain,from).contains(to);
+    }
+    public static Report audit(CityBlueprint.SurveyedCity city,CaveSurvey.Terrain terrain) {
+        var districts=city.districts();
+        if(districts.isEmpty())return new Report(0,0,0,List.of());
+        var royal=districts.getFirst().site();
+        var visited=reachable(city.geometry().blocks(),terrain,new Pos(royal.x(),royal.y(),royal.z()));
         List<Integer> missing=new ArrayList<>();
         for(var d:districts) {
             var s=d.site();
