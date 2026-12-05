@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "frostinferno",
   "version": "0.0.1-smoke",
-  "name": "Frost & Inferno (build smoke test)",
+  "name": "Frost & Inferno (experimental megacaves)",
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -13,5 +13,8 @@
     "fabricloader": ">=0.19.5",
     "minecraft": "26.1.2",
     "java": ">=25"
-  }
+  },
+  "mixins": [
+    "frostinferno.mixins.json"
+  ]
 }
