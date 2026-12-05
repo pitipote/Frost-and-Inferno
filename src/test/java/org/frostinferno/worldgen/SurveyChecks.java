@@ -56,6 +56,28 @@ public final class SurveyChecks {
             require(top>site.y()+5,"Meaningful height "+kind);
         }
         for(var district:plan.districts()) require(!StoneArchitecture.generate(district,19L).blocks().isEmpty(),"Planned building");
-        System.out.println("Survey, megacave and stone architecture checks passed");
+        int cities=0;
+        for(int i=0;i<12;i++) {
+            var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
+            var piece=CityBlueprint.piece(cave,0,0);
+            if(piece.isEmpty())continue;
+            cities++;
+            require(!piece.get().blocks().isEmpty(),"Central piece has palace blocks");
+            require(piece.equals(CityBlueprint.piece(cave,0,0)),"Cached plan deterministic");
+            int count=0;
+            for(int x=-8;x<=8;x++)for(int z=-8;z<=8;z++) {
+                var chunk=CityBlueprint.piece(cave,x,z);
+                if(chunk.isEmpty())continue;
+                count++;
+                for(var p:chunk.get().blocks().keySet()) {
+                    require(Math.floorDiv(p.x(),16)==x&&Math.floorDiv(p.z(),16)==z,"Chunk isolation");
+                    require(MegacaveField.shouldCarve(cave,p.x(),p.y(),p.z(),320,-64,319),"Blueprint fits predicted air");
+                }
+            }
+            require(count>8,"City spans multiple chunks");
+        }
+        require(cities>0,"At least one complete model city must be possible");
+        System.out.println("Generated "+cities+" model cities from 12 geological samples");
+        System.out.println("Survey, megacave, architecture and city checks passed");
     }
 }
