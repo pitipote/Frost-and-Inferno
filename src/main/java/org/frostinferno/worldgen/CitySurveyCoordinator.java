@@ -40,6 +40,9 @@ public final class CitySurveyCoordinator {
         CompletableFuture<Optional<CityBlueprint.SurveyedCity>> future;
         int attempts;
         long retryAfter;
+        TerrainSnapshot.Builder capture;
+        CaveSurvey.Bounds captureBounds;
+        long captureStart;
         Pending(MegacaveField.Cavern c) {
             cave=c;minCX=Math.floorDiv(c.x(),16)-CHUNK_RADIUS;minCZ=Math.floorDiv(c.z(),16)-CHUNK_RADIUS;
         }
@@ -139,8 +142,40 @@ public final class CitySurveyCoordinator {
                 finish(level,p);
             }
         }
-        if(level.getGameTime()%100!=0)return;
         var items=pending(level);
+        // Keep only one active capture or plan per dimension. Resolve every
+        // chunk again each tick; never retain live chunk references off-thread.
+        for(var p:items)if(p.capture!=null) {
+            var chunks=loaded(level,p);
+            if(chunks.isEmpty()) {
+                p.capture=null;p.captureBounds=null;p.retryAfter=level.getGameTime()+100;
+                LOG.info("FROST_CAPTURE_PAUSED cave {},{} chunks unloaded",p.cave.x(),p.cave.z());
+                return;
+            }
+            try {
+                long start=System.nanoTime();
+                var reader=MinecraftTerrainSnapshot.reader(p.captureBounds,chunks,protection(p,masks(p)));
+                int budget=level.players().isEmpty()?8_000_000:3_000_000;
+                int cap=level.players().isEmpty()?262144:65536;
+                int read=0;
+                do {read+=p.capture.step(reader,8192);}
+                while(!p.capture.complete()&&read<cap&&System.nanoTime()-start<budget);
+                if(p.capture.complete()) {
+                    var snapshot=p.capture.finish();var b=p.captureBounds;
+                    p.capture=null;p.captureBounds=null;
+                    p.attempts++;
+                    LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={} incremental=true",p.cave.x(),p.cave.z(),chunks.size(),
+                        (System.nanoTime()-p.captureStart)/1_000_000);
+                    var cave=p.cave;
+                    p.future=CompletableFuture.supplyAsync(()->plan(snapshot,b,cave));
+                }
+            }catch(RuntimeException e) {
+                LOG.error("Incremental terrain capture failed",e);
+                finish(level,p);
+            }
+            return;
+        }
+        if(level.getGameTime()%100!=0)return;
         // Finish a running survey before starting another one in this world.
         for(var p:items)if(p.future!=null) {
             if(!p.future.isDone())return;
@@ -183,6 +218,19 @@ public final class CitySurveyCoordinator {
                 }
                 long time=System.nanoTime();
                 var b=bounds(p,chunks);
+                if((survivalEnabled()&&!level.players().isEmpty()
+                    ||Boolean.getBoolean("frostinferno.incrementalSurvey"))&&p.attempts<2) {
+                    p.capture=new TerrainSnapshot.Builder(b);
+                    p.captureBounds=b;p.captureStart=time;
+                    LOG.info("FROST_CAPTURE_BEGIN cave {},{} cells={}",p.cave.x(),p.cave.z(),p.capture.total());
+                    return;
+                }
+                // With players online, never revert to an unbounded same-tick
+                // capture after repeated failures. Instead retry incrementally.
+                if(survivalEnabled()&&!level.players().isEmpty()) {
+                    p.capture=new TerrainSnapshot.Builder(b);p.captureBounds=b;p.captureStart=time;
+                    return;
+                }
                 var snapshot=MinecraftTerrainSnapshot.capture(b,chunks,protection(p,mask));
                 p.attempts++;
                 LOG.info("FROST_SURVEY_CAPTURE cave {},{} chunks={} ms={}",p.cave.x(),p.cave.z(),chunks.size(),
