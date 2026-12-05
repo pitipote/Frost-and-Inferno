@@ -107,7 +107,11 @@ def read_plan(path):
     return int(count),dict(expected)
 
 def read_chunk(world,cx,cz):
-    path=world/"region"/f"r.{cx//32}.{cz//32}.mca"
+    filename=f"r.{cx//32}.{cz//32}.mca"
+    paths=[world/"dimensions"/"minecraft"/"overworld"/"region"/filename,world/"region"/filename]
+    path=next((p for p in paths if p.is_file()),None)
+    if path is None:
+        raise AssertionError(f"Missing overworld region {filename}; available: {list(world.rglob('*.mca'))[:20]}")
     with path.open("rb") as f:
         f.seek(4*((cx%32)+(cz%32)*32))
         entry=int.from_bytes(f.read(4),"big")
