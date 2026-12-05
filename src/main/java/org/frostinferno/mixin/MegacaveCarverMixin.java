@@ -1,0 +1,61 @@
+package org.frostinferno.mixin;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.WorldGenRegion;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.StructureManager;
+import net.minecraft.world.level.biome.BiomeManager;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
+import net.minecraft.world.level.levelgen.RandomState;
+import org.frostinferno.worldgen.MegacaveField;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** Experimental chunk-local carving pass after vanilla carvers, before decoration.
+ * No neighbor chunk loads, world saves, renderer hooks or replacement of noise settings.
+ */
+@Mixin(NoiseBasedChunkGenerator.class)
+public abstract class MegacaveCarverMixin {
+    @Inject(method="applyCarvers", at=@At("TAIL"))
+    private void frostinferno$carve(WorldGenRegion region,long seed,RandomState random,
+            BiomeManager biomes,StructureManager structures,ChunkAccess chunk,CallbackInfo ci) {
+        if(!region.getLevel().dimension().equals(Level.OVERWORLD)) return;
+        if(chunk.isUpgrading() || chunk.isOldNoiseGeneration()) return;
+        if(Boolean.getBoolean("frostinferno.disableMegacaves")) return;
+        int x0=chunk.getPos().getMinBlockX(), z0=chunk.getPos().getMinBlockZ();
+        var candidate=MegacaveField.candidateAt(seed,x0,z0);
+        if(candidate.isEmpty()) return;
+        var cave=candidate.get();
+        if(x0>cave.x()+cave.rx()*1.16 || x0+15<cave.x()-cave.rx()*1.16 ||
+           z0>cave.z()+cave.rz()*1.16 || z0+15<cave.z()-cave.rz()*1.16) return;
+        // Structure-bearing chunks are conservatively left untouched.
+        if(chunk.hasAnyStructureReferences() || !chunk.getAllStarts().isEmpty()) return;
+        int min=chunk.getMinY(), max=min+chunk.getHeight()-1;
+        int low=Math.max(min+8,cave.y()-(int)Math.ceil(cave.ry()*1.16));
+        int high=Math.min(max-8,cave.y()+(int)Math.ceil(cave.ry()*1.16));
+        var pos=new BlockPos.MutableBlockPos();
+        var air=Blocks.CAVE_AIR.defaultBlockState();
+        for(int dx=0;dx<16;dx++) for(int dz=0;dz<16;dz++) {
+            int x=x0+dx,z=z0+dz;
+            int surface=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,dx,dz);
+            for(int y=low;y<=Math.min(high,surface-24);y++) {
+                pos.set(x,y,z);
+                BlockState state=chunk.getBlockState(pos);
+                if(!naturalRock(state)||!state.getFluidState().isEmpty()) continue;
+                if(MegacaveField.shouldCarve(cave,x,y,z,surface,min,max))
+                    chunk.setBlockState(pos,air,0);
+            }
+        }
+    }
+    private static boolean naturalRock(BlockState s) {
+        return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
+            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)
+            ||s.is(Blocks.CALCITE);
+    }
+}
