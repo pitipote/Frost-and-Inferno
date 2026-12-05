@@ -41,7 +41,7 @@ public final class CityBlueprint {
         int n=(int)Math.ceil(dist*2);
         double nx=-(b.z()-a.z())/dist,nz=(b.x()-a.x())/dist;
         Map<Pos,StoneArchitecture.Stone> deck=new HashMap<>();
-        Set<Pos> clear=new HashSet<>(),anchors=new HashSet<>();
+        Set<Pos> clear=new HashSet<>(),anchors=new HashSet<>(),walkway=new HashSet<>(),rails=new HashSet<>();
         for(int i=0;i<=n;i++) {
             double t=(double)i/n, d=dist*t;
             double v=Math.max(0,Math.min(1,(d-begin)/(end-begin)));
@@ -53,6 +53,8 @@ public final class CityBlueprint {
                 deck.put(new Pos(x,y,z),DEEPSLATE_TILES);
                 for(int h=1;h<=4;h++) {
                     var p=new Pos(x,y+h,z);if(!air(p))return Optional.empty();clear.add(p);
+                    if(Math.abs(w)<=1)walkway.add(p);
+                    if(h==1&&Math.abs(w)==2&&d>begin+2&&d<end-2&&i%3==0)rails.add(p);
                 }
             }
             if(i%24==0||i==n) {
@@ -62,6 +64,8 @@ public final class CityBlueprint {
                 }
             }
         }
+        rails.removeAll(walkway);
+        for(var p:rails)if(!deck.containsKey(p))deck.put(p,STONE_BRICKS);
         clear.removeAll(deck.keySet());
         return Optional.of(new Path(deck,clear,anchors));
     }
@@ -99,36 +103,71 @@ public final class CityBlueprint {
         }
         return Optional.of(new Piece(out,clear,anchors));
     }
+    private static long pair(int a,int b) {
+        return ((long)Math.min(a,b)<<32)|(Math.max(a,b)&0xffffffffL);
+    }
+    private static boolean crosses(CityPlanner.Site a,CityPlanner.Site b,CityPlanner.Site other) {
+        if(other.id()==a.id()||other.id()==b.id())return false;
+        double dx=(double)b.x()-a.x(),dz=(double)b.z()-a.z(),den=dx*dx+dz*dz;
+        if(den==0)return true;
+        double t=((other.x()-a.x())*dx+(other.z()-a.z())*dz)/den;
+        if(t<=0||t>=1)return false;
+        double dist=Math.hypot(other.x()-a.x()-t*dx,other.z()-a.z()-t*dz);
+        return dist<other.radius()+3;
+    }
+    private boolean cliff(CityPlanner.Site s) {
+        int r=s.radius()+3;
+        for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}) {
+            int rock=0;
+            for(int y=1;y<=10;y++)if(!air(s.x()+d[0]*r,s.y()+y,s.z()+d[1]*r))rock++;
+            if(rock>=8)return true;
+        }
+        return false;
+    }
     private Map<Key,Piece> generate() {
-        var center=site(0,cave.x(),cave.y()-14,cave.z(),24,false);
+        var center=site(0,cave.x(),cave.y()-14,cave.z(),28,false);
+        if(center.isEmpty())center=site(0,cave.x(),cave.y()-14,cave.z(),24,false);
         if(center.isEmpty())return Map.of();
         var palace=center.get();
         List<CityPlanner.Site> sites=new ArrayList<>();sites.add(palace);
         List<CityPlanner.Route> routes=new ArrayList<>();
-        Map<Integer,Path> paths=new HashMap<>();
+        Map<Long,Path> paths=new HashMap<>();
         int id=1;
         for(var t:MegacaveField.terraces(cave)) {
             var candidate=site(id++,t.x(),t.y(),t.z(),Math.min(t.radius()-2,18),false);
             if(candidate.isEmpty())continue;
-            var s=candidate.get();var path=route(palace,s);
-            if(path.isEmpty())continue;
-            sites.add(s);paths.put(s.id(),path.get());
-            routes.add(new CityPlanner.Route(0,s.id(),Math.hypot((double)s.x()-palace.x(),(double)s.z()-palace.z())));
+            var s=candidate.get();
+            if(cliff(s))s=new CityPlanner.Site(s.id(),s.x(),s.y(),s.z(),s.radius(),s.clearance(),s.support(),true);
+            sites.add(s);
         }
-        var plan=CityPlanner.plan(sites,routes,cave.seed(),6);
+        for(int i=0;i<sites.size();i++)for(int j=i+1;j<sites.size();j++) {
+            var a=sites.get(i);var b=sites.get(j);
+            double distance=Math.hypot((double)a.x()-b.x(),(double)a.z()-b.z());
+            if(distance<a.radius()+b.radius()+4||distance>110)continue;
+            if(sites.stream().anyMatch(s->crosses(a,b,s)))continue;
+            var path=route(a,b);
+            if(path.isEmpty())continue;
+            paths.put(pair(a.id(),b.id()),path.get());
+            routes.add(new CityPlanner.Route(a.id(),b.id(),distance+2*Math.abs(a.y()-b.y())));
+        }
+        var plan=CityPlanner.plan(sites,routes,cave.seed(),10);
         if(plan.isEmpty())return Map.of();
         var first=building(plan.get().districts().getFirst());
         if(first.isEmpty())return Map.of();
         Map<Pos,StoneArchitecture.Stone> blocks=new HashMap<>(first.get().blocks());
         Set<Pos> clear=new HashSet<>(first.get().clearance()),anchors=new HashSet<>(first.get().anchors());
         int districts=1;
+        Set<Integer> built=new HashSet<>();built.add(palace.id());
         for(var d:plan.get().districts()) {
             if(d.kind()==CityPlanner.Kind.PALACE)continue;
-            var b=building(d);var path=paths.get(d.site().id());
+            int did=d.site().id();
+            var link=plan.get().connections().stream().filter(e->(e.from()==did&&built.contains(e.to()))||(e.to()==did&&built.contains(e.from()))).findFirst();
+            if(link.isEmpty())continue;
+            var b=building(d);var path=paths.get(pair(link.get().from(),link.get().to()));
             if(b.isEmpty()||path==null)continue;
             blocks.putAll(b.get().blocks());clear.addAll(b.get().clearance());anchors.addAll(b.get().anchors());
             for(var p:path.clearance)blocks.remove(p); // planned doorway, never an actual block removal
-            blocks.putAll(path.deck);clear.addAll(path.clearance);anchors.addAll(path.anchors);districts++;
+            blocks.putAll(path.deck);clear.addAll(path.clearance);anchors.addAll(path.anchors);districts++;built.add(did);
         }
         if(districts<2)return Map.of();
         clear.removeAll(blocks.keySet());anchors.removeAll(blocks.keySet());
