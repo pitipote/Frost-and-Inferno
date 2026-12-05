@@ -123,6 +123,53 @@ public final class CaveSurvey {
         }
         return new Sample((double)supported/n,(double)air/total);
     }
+    private static int rect(int[] sums,int stride,int x0,int z0,int x1,int z1) {
+        return sums[(z1+1)*stride+x1+1]-sums[z0*stride+x1+1]
+            -sums[(z1+1)*stride+x0]+sums[z0*stride+x0];
+    }
+    /** Exact fast scan of the smallest royal tier, including every individual floor column.
+     * Dense search catches narrow dry platforms that a coarse grid can miss.
+     */
+    private List<RankedSite> compactRoyalSites(int palaceX,int palaceZ,int radius,int firstId) {
+        int pad=6,h=22;
+        int x0=Math.max(bounds.minX,palaceX-radius-pad),x1=Math.min(bounds.maxX,palaceX+radius+pad);
+        int z0=Math.max(bounds.minZ,palaceZ-radius-pad),z1=Math.min(bounds.maxZ,palaceZ+radius+pad);
+        int width=x1-x0+1,depth=z1-z0+1,height=bounds.maxY-bounds.minY+1,area=width*depth;
+        if(width<13||depth<13)return List.of();
+        byte[] vertical=new byte[area*height];
+        for(int y=height-1;y>=0;y--)for(int z=0;z<depth;z++)for(int x=0;x<width;x++) {
+            int k=y*area+z*width+x;
+            if(at(x0+x,bounds.minY+y,z0+z)==Material.AIR)
+                vertical[k]=(byte)Math.min(h,1+(y+1<height?vertical[k+area]:0));
+        }
+        int[] support=new int[area];Arrays.fill(support,99);
+        int stride=width+1;
+        int[] dry=new int[stride*(depth+1)],strong=new int[dry.length];
+        List<RankedSite> result=new ArrayList<>();
+        int id=firstId;
+        for(int y=1;y+h<=height;y++) {
+            for(int z=0;z<depth;z++)for(int x=0;x<width;x++) {
+                int k=z*width+x;
+                var below=at(x0+x,bounds.minY+y-1,z0+z);
+                support[k]=below==Material.ROCK?1:below==Material.AIR&&support[k]<12?support[k]+1:99;
+                boolean valid=vertical[y*area+k]>=h&&support[k]<=12;
+                int q=(z+1)*stride+x+1;
+                dry[q]=(valid?1:0)+dry[q-1]+dry[q-stride]-dry[q-stride-1];
+                strong[q]=(valid&&support[k]<=5?1:0)+strong[q-1]+strong[q-stride]-strong[q-stride-1];
+            }
+            if(y<5)continue;
+            for(int z=pad;z<depth-pad;z++)for(int x=pad;x<width-pad;x++) {
+                double d=Math.hypot((double)x0+x-palaceX,(double)z0+z-palaceZ);
+                if(d>radius||rect(dry,stride,x-pad,z-pad,x+pad,z+pad)!=169)continue;
+                double ratio=rect(strong,stride,x-pad,z-pad,x+pad,z+pad)/169.0;
+                if(ratio<0.72)continue;
+                var site=new CityPlanner.Site(id++,x0+x,bounds.minY+y,z0+z,12,h,ratio,false);
+                result.add(new RankedSite(site,200+ratio*30-d*0.24-support[z*width+x]));
+            }
+        }
+        result.sort(Comparator.comparingDouble(RankedSite::quality).reversed().thenComparingInt(a->a.site.id()));
+        return result.size()>160?List.copyOf(result.subList(0,160)):List.copyOf(result);
+    }
     /** Coarse ranking for exact geometry fitting. Unlike the conservative cylinder
      * survey this does not assert that every sampled site is fully buildable.
      * Each final block, opening, and foundation is checked by CityBlueprint.
@@ -165,6 +212,10 @@ public final class CaveSurvey {
                 }
             }
         }
+        var exact= s.compactRoyalSites(palaceX,palaceZ,palaceRadius,id);
+        palaceTiers.computeIfAbsent(12,k->new ArrayList<>()).addAll(exact);
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_EXACT_COMPACT_SITES {}",exact.size());
         Comparator<RankedSite> quality=Comparator.comparingDouble(RankedSite::quality).reversed()
             .thenComparingInt(a->a.site.id());
         List<RankedSite> palaces=new ArrayList<>(),districts=new ArrayList<>();
