@@ -197,7 +197,7 @@ public final class StoneArchitecture {
     /** Reduced royal keep for constrained natural platforms, never a fixed city copy. */
     private void compactPalace(long seed) {
         if(site.radius()<12||budget<21)throw new IllegalArgumentException("Compact palace needs radius 12 and clearance 22");
-        int r=Math.min(9,Math.max(6,site.radius()/2-1));
+        int r=Math.min(9,Math.max(5,site.radius()/2-1));
         int h=Math.min(17,budget-12);
         shell(0,0,r,r,0,h,true);
         for(int side:new int[]{-1,1}) {
