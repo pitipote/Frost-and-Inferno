@@ -44,3 +44,17 @@ tasks.register('seededPreview', JavaExec) {
     mainClass = 'org.frostinferno.worldgen.SeededPlanPreview'
     jvmArgs '-Djava.awt.headless=true'
 }
+
+// Diagnostic against the exact Minecraft dependency, independent of mod compilation.
+tasks.register('minecraftApiProbe') {
+    doLast {
+        def cp=sourceSets.main.compileClasspath.asPath
+        def classes=['net.minecraft.server.MinecraftServer','net.minecraft.server.level.ServerLevel','net.minecraft.world.level.levelgen.structure.Structure','net.minecraft.world.level.levelgen.structure.StructureStart','net.minecraft.world.level.levelgen.structure.StructurePiece','net.minecraft.world.level.levelgen.structure.StructureType','net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType','net.minecraft.world.level.levelgen.structure.Structure$GenerationContext','net.minecraft.world.level.levelgen.structure.Structure$GenerationStub','net.minecraft.world.level.chunk.ChunkGenerator','net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplateManager','net.minecraft.world.level.levelgen.structure.placement.StructurePlacement']
+        classes.each { name ->
+            println "API PROBE: "+name
+            def proc = new ProcessBuilder('javap','-classpath',cp,'-public',name).redirectErrorStream(true).start()
+            println proc.inputStream.getText('UTF-8')
+            if(proc.waitFor()!=0)println "Probe unavailable: "+name
+        }
+    }
+}
