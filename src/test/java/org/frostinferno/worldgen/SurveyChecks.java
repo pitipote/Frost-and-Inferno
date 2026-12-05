@@ -66,6 +66,22 @@ public final class SurveyChecks {
         require(!interior.contains(new StoneArchitecture.Pos(0,6,0)),"Sky above low roof is not interior");
         require(interior.contains(new StoneArchitecture.Pos(1,19,0)),"Tall room interior protected");
         require(!interior.contains(new StoneArchitecture.Pos(1,20,0)),"Masonry is not clearance");
+        // Full surveyed-city preflight: an obstruction in the measured cave is not rock support.
+        CaveSurvey.Terrain irregular=(x,y,z)->{
+            if(x>=80&&x<=87&&z>=0&&z<=110&&y>=12&&y<85)return BLOCKED;
+            return open.at(x,y,z);
+        };
+        var surveyed=CityBlueprint.planSurveyed(irregular,b,19L,4).orElseThrow();
+        require(surveyed.districts().size()>=2,"Measured city has connected districts");
+        require(surveyed.routes().size()==surveyed.districts().size()-1,"Measured city is connected");
+        for(var p:surveyed.geometry().blocks().keySet())
+            require(irregular.at(p.x(),p.y(),p.z())==AIR,"Measured masonry avoids obstacles");
+        for(var p:surveyed.geometry().clearance())
+            require(irregular.at(p.x(),p.y(),p.z())==AIR,"Measured clearance avoids obstacles");
+        for(var p:surveyed.geometry().anchors())
+            require(irregular.at(p.x(),p.y(),p.z())==ROCK,"Measured foundations use actual rock");
+        require(CityBlueprint.planSurveyed((x,y,z)->BLOCKED,b,19L,4).isEmpty(),"Unknown terrain never becomes construction");
+        System.out.println("Surveyed terrain city: "+surveyed.districts().size()+" connected districts, "+surveyed.geometry().blocks().size()+" blocks");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
