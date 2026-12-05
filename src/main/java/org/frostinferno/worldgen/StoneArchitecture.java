@@ -61,7 +61,7 @@ public final class StoneArchitecture {
     }
     private void facadeTrim(int cx,int cz,int rx,int rz,int base,int height) {
         if(!fitsBox(cx,cz,rx+1,rz+1))return;
-        for(int y=1;y<height;y++) {
+        for(int y=0;y<height;y++) {
             for(int x=-rx;x<=rx;x++) {
                 if(Math.abs(x)>2&&(Math.abs(x)==rx||Math.floorMod(x,6)==0)) {
                     set(cx+x,base+y,cz-rz-1,y%7==0?Stone.STONE_BRICKS:Stone.POLISHED_DEEPSLATE);
@@ -108,7 +108,7 @@ public final class StoneArchitecture {
             if(d>radius*radius||d<(radius-1)*(radius-1))continue;
             boolean axial=Math.abs(x)<=1||Math.abs(z)<=1;
             if(open&&axial&&y<=height-3)continue;
-            if(!open&&axial&&y>=2&&y%7>=2&&y%7<=5)continue;
+            if(!open&&axial&&(y<=3||y%7>=2&&y%7<=5))continue;
             set(cx+x,base+y,cz+z,(x==0||z==0||y%7==0)?Stone.POLISHED_DEEPSLATE:Stone.DEEPSLATE_BRICKS);
         }
         disk(cx,cz,base+height,radius,Stone.STONE_BRICKS);
