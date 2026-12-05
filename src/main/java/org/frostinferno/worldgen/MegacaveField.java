@@ -29,7 +29,11 @@ public final class MegacaveField {
         return candidate(seed,Math.floorDiv(x,CELL_SIZE),Math.floorDiv(z,CELL_SIZE));
     }
     public record Terrace(int x,int y,int z,int radius) {}
+    private record TerraceCache(Cavern cave,java.util.List<Terrace> list) {}
+    private static final ThreadLocal<TerraceCache> LAST_TERRACES=new ThreadLocal<>();
     public static java.util.List<Terrace> terraces(Cavern c) {
+        TerraceCache previous=LAST_TERRACES.get();
+        if(previous!=null&&previous.cave.equals(c)) return previous.list;
         var list=new java.util.ArrayList<Terrace>();
         var random=new SplittableRandom(c.seed^0x73C6A7L);
         double angle=random.nextDouble(0,Math.PI*2);
@@ -39,7 +43,9 @@ public final class MegacaveField {
             int z=c.z+(int)Math.round(Math.sin(a)*random.nextInt(68,86));
             list.add(new Terrace(x,c.y+random.nextInt(-23,-10),z,random.nextInt(15,22)));
         }
-        return java.util.List.copyOf(list);
+        var result=java.util.List.copyOf(list);
+        LAST_TERRACES.set(new TerraceCache(c,result));
+        return result;
     }
     private static double lerp(double a,double b,double t) { return a+(b-a)*t; }
     private static double smooth(double t) { return t*t*(3-2*t); }
