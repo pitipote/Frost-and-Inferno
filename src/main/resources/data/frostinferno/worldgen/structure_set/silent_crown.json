@@ -1,0 +1,11 @@
+{
+  "structures": [
+    {
+      "structure": "frostinferno:silent_crown",
+      "weight": 1
+    }
+  ],
+  "placement": {
+    "type": "frostinferno:cavern_grid"
+  }
+}
