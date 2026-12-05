@@ -10,7 +10,7 @@ Use a fresh test world or a backup. Install Fabric Loader 0.19.5 or compatible, 
 - Central natural-rock plateau, pillars and variable inner/outer terraces.
 - Deterministic stone-only palace, civic and residential districts, bridge decks and foundations.
 - Chunk-local preflight against actual dry air, build height, surface buffer and rock support.
-- Dedicated server integration test checks real carving and at least one predicted masonry block in a fresh seed-42 world before the alpha artifact is published.
+- Dedicated server integration test samples three natural candidate caverns in a fresh seed-42 world. Alpha publication requires carving and at least three confirmed masonry chunks in at least two samples.
 - High-resolution preview PNGs derived from the exact planned block positions are exported separately by CI.
 
 ## Known limitations
@@ -24,4 +24,4 @@ Optional JVM flags:
 
 ## Build
 Gradle 9.7.0, JDK 25: `gradle build previewExport`.
-CI runs the Java regression executable, generates model previews, starts a local Fabric dedicated server, and probes the generated world. A successful CI smoke test is not a full playtest.
+CI runs the Java regression executable, generates model previews, starts a local Fabric dedicated server, and probes three generated cavern regions. A successful CI smoke test is not a full playtest.
