@@ -42,22 +42,35 @@ public abstract class MegacaveCarverMixin {
         int high=Math.min(max-8,cave.y()+(int)Math.ceil(cave.ry()*1.16));
         var pos=new BlockPos.MutableBlockPos();
         var air=Blocks.CAVE_AIR.defaultBlockState();
+        int carved=0;
         for(int dx=0;dx<16;dx++) for(int dz=0;dz<16;dz++) {
             int x=x0+dx,z=z0+dz;
             int surface=chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,dx,dz);
             for(int y=low;y<=Math.min(high,surface-24);y++) {
                 pos.set(x,y,z);
                 BlockState state=chunk.getBlockState(pos);
-                if(!naturalRock(state)||!state.getFluidState().isEmpty()) continue;
-                if(MegacaveField.shouldCarve(cave,x,y,z,surface,min,max))
-                    chunk.setBlockState(pos,air,0);
+                if(!frostinferno$carvable(state)||!state.getFluidState().isEmpty()) continue;
+                if(MegacaveField.shouldCarve(cave,x,y,z,surface,min,max)) {
+                    chunk.setBlockState(pos,air,0);carved++;
+                }
             }
         }
-        CityPlacement.place(chunk,cave);
+        boolean placed=CityPlacement.place(chunk,cave);
+        if(Boolean.getBoolean("frostinferno.worldgenDebug")&&(carved>0||placed))
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_WORLDGEN chunk {},{} carved={} city={}",x0,z0,carved,placed);
     }
-    private static boolean naturalRock(BlockState s) {
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean frostinferno$carvable(BlockState s) {
         return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
             ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)
-            ||s.is(Blocks.CALCITE);
+            ||s.is(Blocks.CALCITE)||s.is(Blocks.GRAVEL)||s.is(Blocks.DIRT)
+            ||s.is(Blocks.COAL_ORE)||s.is(Blocks.DEEPSLATE_COAL_ORE)
+            ||s.is(Blocks.COPPER_ORE)||s.is(Blocks.DEEPSLATE_COPPER_ORE)
+            ||s.is(Blocks.IRON_ORE)||s.is(Blocks.DEEPSLATE_IRON_ORE)
+            ||s.is(Blocks.GOLD_ORE)||s.is(Blocks.DEEPSLATE_GOLD_ORE)
+            ||s.is(Blocks.REDSTONE_ORE)||s.is(Blocks.DEEPSLATE_REDSTONE_ORE)
+            ||s.is(Blocks.LAPIS_ORE)||s.is(Blocks.DEEPSLATE_LAPIS_ORE)
+            ||s.is(Blocks.DIAMOND_ORE)||s.is(Blocks.DEEPSLATE_DIAMOND_ORE)
+            ||s.is(Blocks.EMERALD_ORE)||s.is(Blocks.DEEPSLATE_EMERALD_ORE);
     }
 }
