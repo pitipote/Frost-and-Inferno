@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import static org.frostinferno.worldgen.MinecraftTerrainSnapshot.ChunkKey;
@@ -141,6 +142,10 @@ public final class CitySurveyCoordinator {
             var mask=masks(p);if(mask.isEmpty())continue;
             var chunks=loaded(level,p);if(chunks.isEmpty())continue;
             try {
+                if(ledger(level).status(p.cave.x(),p.cave.z())!=CityBuildLedger.Status.UNCLAIMED) {
+                    LOG.info("FROST_SURVEY_ALREADY_CLAIMED cave {},{}",p.cave.x(),p.cave.z());
+                    finish(level,p);continue;
+                }
                 long time=System.nanoTime();
                 var b=bounds(p,chunks);
                 var snapshot=MinecraftTerrainSnapshot.capture(b,chunks,protection(p,mask));
@@ -164,7 +169,7 @@ public final class CitySurveyCoordinator {
                     }
                     finish(level,p);
                 } else p.future=CompletableFuture.supplyAsync(()->plan(snapshot,b,cave));
-            }catch(RuntimeException e){LOG.error("Could not capture measured cave",e);finish(level,p);}
+            }catch(RuntimeException|java.io.IOException e){LOG.error("Could not capture measured cave",e);finish(level,p);}
             return;
         }
     }
@@ -195,7 +200,10 @@ public final class CitySurveyCoordinator {
         if(reason!=null)LOG.warn("FROST_SURVEY_STALE at={} expected={} reason={}",p,rock?"rock":"air",reason);
         return reason==null;
     }
-    private enum CommitResult { SUCCESS, STALE, WRITE_FAILED }
+    private static CityBuildLedger ledger(ServerLevel level) {
+        return new CityBuildLedger(level.getServer().getWorldPath(LevelResource.ROOT));
+    }
+    private enum CommitResult { SUCCESS, STALE, WRITE_FAILED, ALREADY_CLAIMED }
     private record Write(BlockPos pos,BlockState oldState,BlockState newState) {}
     private static CommitResult commit(ServerLevel level,Pending p,CityBlueprint.SurveyedCity city,
                                   Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt) {
@@ -211,6 +219,14 @@ public final class CitySurveyCoordinator {
             var q=e.getKey();if(!matches(chunks,protectedAt,q,false))return CommitResult.STALE;
             var pos=new BlockPos(q.x(),q.y(),q.z());
             writes.add(new Write(pos,level.getBlockState(pos),CityPlacement.material(e.getValue())));
+        }
+        if(writes.isEmpty())return CommitResult.WRITE_FAILED;
+        var ledger=ledger(level);
+        try {
+            if(!ledger.claim(p.cave.x(),p.cave.z()))return CommitResult.ALREADY_CLAIMED;
+        }catch(java.io.IOException e) {
+            LOG.error("Cannot persist city claim; no world blocks written",e);
+            return CommitResult.WRITE_FAILED;
         }
         int applied=0;
         try {
@@ -228,7 +244,13 @@ public final class CitySurveyCoordinator {
                 var w=writes.get(i);
                 if(level.getBlockState(w.pos).equals(w.newState))level.setBlock(w.pos,w.oldState,2|16);
             }
-            LOG.error("Measured city transaction failed",failure);
+            LOG.error("Measured city transaction failed; durable claim retained for manual inspection",failure);
+            return CommitResult.WRITE_FAILED;
+        }
+        try {
+            ledger.complete(p.cave.x(),p.cave.z(),true);
+        }catch(java.io.IOException e) {
+            LOG.error("City placed but ledger completion failed; claim retained",e);
             return CommitResult.WRITE_FAILED;
         }
         Set<ChunkKey> sampled=new HashSet<>();
