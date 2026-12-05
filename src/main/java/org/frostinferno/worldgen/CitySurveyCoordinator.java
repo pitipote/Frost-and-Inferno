@@ -272,6 +272,7 @@ public final class CitySurveyCoordinator {
         var core=strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
         return core.map(city->RoyalPrecinct.enrich(city,snapshot,cave.seed(),3))
             .map(city->UrbanInfill.enrich(city,snapshot,cave.seed(),8))
+            .map(city->CityBlueprint.addStreetLinks(city,snapshot,cave.seed(),4))
             .map(city->Boolean.getBoolean("frostinferno.cliffCities")
                 ?CliffInfill.enrich(city,snapshot,cave.seed(),6):city);
     }
