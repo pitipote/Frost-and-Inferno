@@ -244,6 +244,12 @@ public final class SurveyChecks {
         CaveSurvey.Terrain piercedShell=(x,y,z)->x==4&&y==2&&z==3?BLOCKED:irregularEntrance.at(x,y,z);
         require(CliffChambers.fit(piercedShell,new StoneArchitecture.Pos(0,0,0),1,0,3,2,5).isEmpty(),
             "Unsafe deeper shell still blocks cliff residence");
+        var recessed=CliffChambers.fit(cliffFace,new StoneArchitecture.Pos(0,0,0),1,0,6,1,5).orElseThrow();
+        require(recessed.excavations().contains(new StoneArchitecture.Pos(4,2,0)),"Recessed room excavates a genuine entry tunnel");
+        require(recessed.retainedShell().contains(new StoneArchitecture.Pos(4,2,2)),"Tunnel retains neighboring stone");
+        CaveSurvey.Terrain tunnelFluid=(x,y,z)->x==4&&y==2&&z==2?BLOCKED:cliffFace.at(x,y,z);
+        require(CliffChambers.fit(tunnelFluid,new StoneArchitecture.Pos(0,0,0),1,0,6,1,5).isEmpty(),
+            "Unsafe neighboring tunnel volume refuses room");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
