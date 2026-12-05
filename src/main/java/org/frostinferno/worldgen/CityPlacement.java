@@ -46,7 +46,7 @@ public final class CityPlacement {
     }
     private static boolean reject(ChunkAccess c,String reason,StoneArchitecture.Pos p) {
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
-            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_CITY_REJECT chunk {} reason={} at={}",c.getPos(),reason,p);
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_CITY_REJECT chunk {} reason={} at={} actual={}",c.getPos(),reason,p,valid(c,p)?c.getBlockState(position(p)):"outside bounds");
         return false;
     }
     public static boolean place(ChunkAccess c,MegacaveField.Cavern cave,java.util.function.Predicate<BlockPos> protectedAt) {
