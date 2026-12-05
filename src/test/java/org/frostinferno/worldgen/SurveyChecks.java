@@ -173,6 +173,11 @@ public final class SurveyChecks {
                 }
             }
         }catch(java.io.IOException e){throw new AssertionError("City ledger persistence",e);}
+        require(ConstructionGuard.near(0,239,-50,45,0,239,100,10,100),"Underground player excludes construction");
+        require(ConstructionGuard.near(0,239,-50,45,0,239,-32,45,100),"Inclusive horizontal margin");
+        require(!ConstructionGuard.near(0,239,-50,45,0,239,-33,45,100),"Distant player does not exclude construction");
+        require(!ConstructionGuard.near(0,239,-50,45,0,239,100,66,100),"Player above vertical exclusion region");
+        require(ConstructionGuard.near(0,239,-50,45,0,239,Double.NaN,100,100),"Invalid player position fails closed");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
