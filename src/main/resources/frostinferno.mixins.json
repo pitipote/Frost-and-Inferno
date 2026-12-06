@@ -4,7 +4,9 @@
   "compatibilityLevel": "JAVA_25",
   "mixins": [
     "MegacaveCarverMixin",
-    "ServerLevelSurveyMixin"
+    "ServerLevelSurveyMixin",
+    "NativeDecorationMixin",
+    "WorldGenRegionDecorationMixin"
   ],
   "injectors": {
     "defaultRequire": 1
