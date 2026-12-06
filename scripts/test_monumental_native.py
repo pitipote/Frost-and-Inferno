@@ -13,6 +13,9 @@ import test_seeded_city as harness
 FULL=os.environ.get("FROST_FULL_AUDIT","false").lower()=="true"
 V4=os.environ.get("FROST_LIVING_GEOLOGY_ZIP")
 NAME="monumental-v4" if V4 else "monumental-deep-full" if FULL else "monumental-deep"
+SEED=int(os.environ.get("FROST_TEST_SEED","42"))
+if SEED!=42: NAME+=f"-seed-{SEED}"
+if SEED!=42 and not os.environ.get("FROST_CAVE_CENTER"):raise ValueError("Select fixture from actual seed-dependent candidate scan")
 CENTER=tuple(map(int,os.environ.get("FROST_CAVE_CENTER","-3023,1089").split(",")))  # MonumentalCavern.candidate(42, ..., -1024, 2048)
 WORLD=harness.RUN/NAME
 OUT=harness.RESULTS/NAME
@@ -82,7 +85,7 @@ def main():
     fixture()
     if harness.PLANS.exists():shutil.rmtree(harness.PLANS)
     OUT.mkdir(parents=True,exist_ok=True)
-    srv=harness.Server(NAME,EXTRA)
+    srv=harness.Server(NAME,EXTRA,seed=SEED)
     center=(CENTER[0]//16,CENTER[1]//16)
     try:
         started=time.monotonic()
@@ -132,10 +135,12 @@ def main():
                 batch=keys[i:i+(8 if FULL else 1)]
                 srv.load(batch);srv.unload(batch)
                 if FULL and i%80==0:print(f"MONUMENTAL_FULL_PROGRESS {i+len(batch)}/{len(keys)}",flush=True)
-        visit(sorted(geo))
+        # All independent geology samples, in groups of at most eight.
+        for i in range(0,len(geo),8):
+            batch=sorted(geo)[i:i+8];srv.load(batch);srv.unload(batch)
         visit(keys[:len(keys)//2])
         srv.stop();srv.close()
-        srv=harness.Server(NAME,EXTRA)
+        srv=harness.Server(NAME,EXTRA,seed=SEED)
         visit(list(reversed(keys[len(keys)//2:])))
         srv.stop()
         if path.read_bytes()!=plan_bytes:raise AssertionError("Deep plan changed after restart")
@@ -150,6 +155,6 @@ def main():
     checked=expected if FULL else {k:expected[k] for k in samples}
     counts=harness.audit(WORLD,checked)
     if counts["mismatch"]:raise AssertionError("Deep native sample differs from generated plan")
-    print(f"MONUMENTAL_NATIVE_{'FULL' if FULL else 'SAMPLE'}_PASS districts={n} masonry={masonry} checked_chunks={len(checked)} checked={counts['checked']}",flush=True)
+    print(f"MONUMENTAL_NATIVE_{'FULL' if FULL else 'SAMPLE'}_PASS seed={SEED} districts={n} masonry={masonry} checked_chunks={len(checked)} checked={counts['checked']}",flush=True)
 
 if __name__=="__main__":main()
