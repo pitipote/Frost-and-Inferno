@@ -21,10 +21,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.0'
+      - name: Probe native chunk finalization API
+        run: gradle minecraftApiProbe --stacktrace
       - name: Compile and validate deterministic fragment encoding
         run: gradle testClasses fragmentEncodingChecks --stacktrace
       - name: Validate urban quarters
         run: gradle urbanQuarterChecks --stacktrace
+      - name: Validate excavated cliff galleries
+        if: always()
+        run: gradle cliffArcadeChecks --stacktrace
       - name: Validate palace geometry and internal routes
         if: always()
         run: gradle monumentalPreview --stacktrace
