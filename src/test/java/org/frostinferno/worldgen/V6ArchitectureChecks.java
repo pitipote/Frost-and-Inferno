@@ -15,6 +15,8 @@ public final class V6ArchitectureChecks {
                 var result=MonumentalCavern.candidate(42,gx*2048,gz*2048,-1024,2048);
                 if(result.isEmpty())continue;
                 var p=result.get();caves++;
+                if(p.rx()<400||p.rx()>600||p.ry()<170||p.ry()>250||p.rz()<325||p.rz()>500)
+                    throw new AssertionError("Final cavern radius range");
                 if(MonumentalCavern.hasKingdom(p))kingdoms++;
                 if(!result.equals(MonumentalCavern.candidate(42,p.x(),p.z(),-1024,2048)))
                     throw new AssertionError("Cavern selection differs by chunk");
@@ -30,6 +32,17 @@ public final class V6ArchitectureChecks {
                 var c=a.column(x,z);
                 if(!c.equals(b.column(x,z)))throw new AssertionError("Non-deterministic geological column");
                 if(c.open()&&(c.floor()<-1015||c.roof()>300))throw new AssertionError("Cavern outside safe vertical envelope");
+            }
+            // Compare both exact voxel paths on adjacent columns across chunk seams.
+            for(int[] offset:new int[][]{{0,0},{16,0},{fixture.rx()-16,0},{0,fixture.rz()-16}}){
+                int x0=fixture.x()+offset[0],z0=fixture.z()+offset[1];
+                int low=fixture.y()-fixture.ry()-64,high=fixture.y()+fixture.ry()+64;
+                var fast=new CaveEnvelope(x0,z0,low,high,a);
+                var slow=new CaveEnvelope(x0,z0,low,high,a::inside);
+                for(int y=low;y<=high;y++)for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
+                    if(fast.zone(x,y,z)!=slow.zone(x,y,z)||fast.outerSkin(x,y,z)!=slow.outerSkin(x,y,z))
+                        throw new AssertionError("Column carving differs from voxel reference");
+                }
             }
             System.setProperty("frostinferno.kingdomRarity","1");
             if(!MonumentalCavern.hasKingdom(fixture))throw new AssertionError("Explicit all-kingdom test mode");
