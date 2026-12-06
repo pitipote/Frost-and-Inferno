@@ -12,6 +12,10 @@ public final class MegacaveField {
     /** Opt-in deep datapack profile; preserve legacy seed geometry unless explicitly enabled. */
     public static boolean abyssal() { return Boolean.getBoolean("frostinferno.abyssalCaverns"); }
     private static int cellSize() { return abyssal()?2048:CELL_SIZE; }
+    public static boolean isAbyssal(Cavern c) { return c.ry()>=170; }
+    /** Independent deterministic rarity: approximately one kingdom per three abyssal caverns. */
+    public static boolean hasKingdom(Cavern c) { return !isAbyssal(c)||Math.floorMod(mix(c.seed()^0x524F59414C4CL),3)==0; }
+    public static int royalFloor(Cavern c) { return isAbyssal(c)?(int)Math.floor(c.y()-0.32*c.ry())+1:c.y()-14; }
     public record Cavern(int x,int y,int z,int rx,int ry,int rz,long seed) {}
     private MegacaveField() {}
     private static long mix(long x) {
@@ -41,15 +45,15 @@ public final class MegacaveField {
         var list=new java.util.ArrayList<Terrace>();
         var random=new SplittableRandom(c.seed^0x73C6A7L);
         double angle=random.nextDouble(0,Math.PI*2);
-        for(int ring=0;ring<2;ring++) {
+        for(int ring=0;ring<(isAbyssal(c)?4:2);ring++) {
             int count=ring==0?4:6;
             for(int i=0;i<count;i++) {
                 double a=angle+i*Math.PI*2/count+ring*0.28+random.nextDouble(-0.12,0.12);
-                int distance=ring==0?random.nextInt(48,57):random.nextInt(84,101);
+                int distance=isAbyssal(c)?(ring==0?random.nextInt(90,105):ring==1?random.nextInt(132,163):ring==2?random.nextInt(205,246):random.nextInt(270,301)):(ring==0?random.nextInt(48,57):random.nextInt(84,101));
                 int x=c.x+(int)Math.round(Math.cos(a)*distance);
                 int z=c.z+(int)Math.round(Math.sin(a)*distance);
-                int radius=ring==0?random.nextInt(12,17):random.nextInt(15,21);
-                int y=c.y+(ring==0?random.nextInt(-19,-8):random.nextInt(-26,-13));
+                int radius=isAbyssal(c)?random.nextInt(20,37):(ring==0?random.nextInt(12,17):random.nextInt(15,21));
+                int y=isAbyssal(c)?royalFloor(c)-ring*14+random.nextInt(-12,10):c.y+(ring==0?random.nextInt(-19,-8):random.nextInt(-26,-13));
                 list.add(new Terrace(x,y,z,radius));
             }
         }
@@ -77,7 +81,7 @@ public final class MegacaveField {
         if((long)y<minBuildY+8L || (long)y>maxBuildY-8L || (long)y>surfaceY-24L) return false;
         double dx=(double)x-c.x,dz=(double)z-c.z,dy=(double)y-c.y;
         if(Math.abs(dx)>c.rx*1.16||Math.abs(dz)>c.rz*1.16||Math.abs(dy)>c.ry*1.16) return false;
-        if(c.ry>=170) return abyssalShape(c,x,y,z,dx,dy,dz);
+        if(isAbyssal(c)) return abyssalShape(c,x,y,z,dx,dy,dz);
         double n=noise(c.seed,x/35.0,y/27.0,z/35.0);
         double fine=noise(c.seed^17,x/11.0,y/13.0,z/11.0);
         double shape=dx*dx/(c.rx*(double)c.rx)+dz*dz/(c.rz*(double)c.rz)+dy*dy/(c.ry*(double)c.ry);
@@ -138,6 +142,23 @@ public final class MegacaveField {
             double r=12+((p>>>24)&15)+Math.abs(v)*38+5*n;
             if(Math.hypot(dx-px,dz-pz)<r)return false;
         }
+        // Natural hanging and rising spires, each rooted into the outer envelope.
+        // Reserve the central skyline so the palace can dominate the chamber.
+        if(radial>105) {
+            long sx=(long)Math.floor((dx+48)/96),sz=(long)Math.floor((dz+48)/96);
+            long hash=mix(c.seed^mix(sx*131)^mix(sz*173)^0x5350495245L);
+            double ox=sx*96+((hash>>>8)&31)-15,oz=sz*96+((hash>>>16)&31)-15;
+            double d=Math.hypot(dx-ox,dz-oz);
+            double tip=0.08+((hash>>>24)&31)/100.0;
+            double width=12+((hash>>>32)&15);
+            if((hash&3)!=0&&v>tip&&d<width*Math.pow((v-tip)/(1-tip),0.72)+2*n)return false;
+            double floorTip=-0.20-((hash>>>40)&31)/100.0;
+            if((hash&7)==0&&v<floorTip&&d<width*Math.pow((floorTip-v)/(1+floorTip),0.8)+2*n)return false;
+        }
+        // Vary the floor between flat basins, jagged ridges and terraced depressions.
+        double floorStyle=noise(c.seed^0x464C4F4F52L,x/220.0,0,z/220.0);
+        double floor=-0.83+0.12*floorStyle+0.09*n+(floorStyle>0.15?0.10*fine:0.02*fine);
+        if(v<floor)return false;
         if(shape>0.48&&v< -0.22&&v> -0.74&&n>0.30)return false;
         return true;
     }
