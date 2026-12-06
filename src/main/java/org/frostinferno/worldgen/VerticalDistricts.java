@@ -21,7 +21,7 @@ public final class VerticalDistricts {
         var anchors=new HashSet<>(base.geometry().anchors());
         var ds=new ArrayList<>(base.districts());var rs=new ArrayList<>(base.routes());
         var palace=ds.getFirst().site();var root=new Pos(palace.x(),palace.y(),palace.z());
-        var reached=Walkability.reachable(blocks,terrain,root);
+        var reached=Walkability.reachableCity(base,terrain);
         var walking=new HashSet<Pos>();for(var p:reached)for(int y=1;y<=3;y++)walking.add(new Pos(p.x(),p.y()+y,p.z()));
         List<Candidate> candidates=new ArrayList<>();
         for(var p:reached){
