@@ -42,15 +42,16 @@ public final class SeededKingdom {
      * margin account for variation between base height and real surface. */
     public static final class SurfaceCaps {
         private final Surface surface;
-        private final Map<ChunkKey,Integer> caps=new HashMap<>();
-        public SurfaceCaps(Surface surface){this.surface=Objects.requireNonNull(surface);}
+        private final Map<ChunkKey,Integer> caps;
+        public SurfaceCaps(Surface surface){this(surface,new java.util.concurrent.ConcurrentHashMap<>());}
+        public SurfaceCaps(Surface surface,Map<ChunkKey,Integer> cache){this.surface=Objects.requireNonNull(surface);this.caps=Objects.requireNonNull(cache);}
         public int cap(int x,int z) {
             var key=new ChunkKey(Math.floorDiv(x,16),Math.floorDiv(z,16));
             return caps.computeIfAbsent(key,k->{
                 int top=Integer.MAX_VALUE;
-                for(int dz:new int[]{0,4,8,12,15})for(int dx:new int[]{0,4,8,12,15})
+                for(int dz:new int[]{0,8,15})for(int dx:new int[]{0,8,15})
                     top=Math.min(top,surface.height(k.x()*16+dx,k.z()*16+dz));
-                return top-36;
+                return top-40;
             });
         }
         public boolean inside(MegacaveField.Cavern cave,int x,int y,int z,int minY,int maxY) {
@@ -59,7 +60,7 @@ public final class SeededKingdom {
     }
     /** Forecast the same dry envelope used during carving. The surface height
      * is sampled from the active generator, not from chunks or player edits.
-     * Each 16x16 tile uses the minimum of 25 samples plus a safety margin.
+     * Each 16x16 tile uses nine cached samples plus a sixteen-block safety margin.
      */
     public static TerrainSnapshot forecast(MegacaveField.Cavern cave,int minY,int maxY,Surface surface) {
         return forecast(cave,minY,maxY,surface,(x,y,z)->false);
