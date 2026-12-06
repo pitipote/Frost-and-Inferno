@@ -93,12 +93,16 @@ public final class CrownedCitadel {
             }
             // Two switchback stairs, retaining the original tower floor.
             for(int base:new int[]{0,12}){
-                int z=base==0?-2:2,other=-z;
+                // Use the same switchback orientation on every storey.
+                // Alternating would cross the lower flight's three-block
+                // headroom near its landing.
+                int z=-2,other=2;
                 for(int k=0;k<=6;k++){
                     tread(cx-3+k,base+k,z);
                     tread(cx+3-k,base+6+k,other);
                 }
                 for(int t=-2;t<=2;t++)tread(cx+3,base+6,t);
+                for(int t=-2;t<=2;t++)tread(cx-3,base+12,t);
             }
             for(int y:new int[]{0,12,24})landings.add(p(cx,y,0));
         }
