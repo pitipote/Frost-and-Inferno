@@ -110,9 +110,10 @@ final class AncientRelics {
             return installed.size();
         }
         // Great Chains: hollow circular stone rings follow the tangent of
-        // a gravity-sagging span between two independently founded pylons.
-        record Pylon(Pos crown,int ground,Map<Pos,Stone> masonry,Set<Pos> roots){}
-        record Pair(Pylon a,Pylon b,double distance,double rank){}
+        // a gravity-sagging span between two natural rock faces.
+        record RockAnchor(Pos face,int dx,int dz,String kind){}
+        record Socket(Map<Pos,Stone> masonry,Set<Pos> roots){}
+        record Pair(RockAnchor a,RockAnchor b,double distance,double rank){}
         record Vec(double x,double y,double z){
             Vec plus(Vec v){return new Vec(x+v.x,y+v.y,z+v.z);}
             Vec times(double f){return new Vec(x*f,y*f,z*f);}
@@ -127,47 +128,30 @@ final class AncientRelics {
             for(int dy=1;dy<=4;dy++)if(prior.contains(at(q,0,-dy,0)))return false;
             return true;
         }
-        // Broad octagonal plinth, chamfered and fluted shaft, capitals
-        // and a monumental crowned socket. Every column meets rock.
-        Pylon pylon(int x,int z,int top,int ground){
-            int h=top-ground;
-            if(h<30||h>135)return null;
-            var center=new Pos(x,top,z);
-            var masonry=new HashMap<Pos,Stone>();
-            var roots=new HashSet<Pos>();
-            for(int dx=-7;dx<=7;dx++)for(int dz=-7;dz<=7;dz++){
-                int radius=Math.max(Math.abs(dx),Math.abs(dz));
-                int diagonal=Math.abs(dx)+Math.abs(dz);
-                if(radius>7||diagonal>11)continue;
-                int topY=radius<=4&&diagonal<=7?top+5:
-                    radius<=6&&diagonal<=9?top+1:ground+4;
-                // Build each column from its own actual rock surface.
-                int bottom=Integer.MIN_VALUE;
-                for(int y=topY;y>=ground-38;y--){
-                    var q=new Pos(x+dx,y,z+dz);
-                    if(rock(q)==CaveSurvey.Material.ROCK){
-                        if(cuts.contains(q)||blocks.containsKey(q))return null;
-                        bottom=y+1;roots.add(q);break;
-                    }
-                    if(!safe(q))return null;
+        // A natural anchor is the first air cell next to a real rock
+        // face. Require a solid core several blocks deep; never build a
+        // freestanding tower, artificial stalagmite, or vertical column.
+        RockAnchor naturalAnchor(Pos face,int dx,int dz){
+            if(!safe(face))return null;
+            int solid=0;
+            for(int w=-2;w<=2;w++)for(int h=-2;h<=2;h++){
+                boolean backed=true;
+                for(int d=1;d<=4;d++){
+                    Pos q=at(face,-dx*d-dz*w,h,-dz*d+dx*w);
+                    if(rock(q)!=CaveSurvey.Material.ROCK||blocks.containsKey(q)||
+                        cuts.contains(q)){backed=false;break;}
                 }
-                if(bottom==Integer.MIN_VALUE)return null;
-                for(int y=bottom;y<=topY;y++){
-                    int age=y-ground,capital=top-y;
-                    int width=age<=4?7:age<=8?6:capital<=5?6:capital<=10?5:4;
-                    if(radius>width||diagonal>width+3)continue;
-                    // Upper capital and its projecting cornice are
-                    // supported by the shaft; no floating perimeter.
-                    Stone stone=age<=2||capital==0||capital==4||capital==9?POLISHED_DEEPSLATE:
-                        capital<2?CHISELED_POLISHED_BLACKSTONE:
-                        age<8?POLISHED_BLACKSTONE_BRICKS:
-                        (Math.abs(dx)==4||Math.abs(dz)==4)&&Math.floorMod(dx+dz,2)==0?POLISHED_BASALT:
-                        Math.floorMod(age,12)==0?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS;
-                    masonry.put(new Pos(x+dx,y,z+dz),stone);
-                }
+                if(backed)solid++;
             }
-            if(!masonry.containsKey(center)||roots.size()<25)return null;
-            return new Pylon(center,ground,masonry,roots);
+            if(solid<12)return null;
+            // Classification is based on actual rock continuity, not
+            // an invented structure label or the raw cave heightmap.
+            int bx=face.x()-dx*5,bz=face.z()-dz*5;
+            boolean below=rock(new Pos(bx,face.y()-18,bz))==CaveSurvey.Material.ROCK;
+            boolean above=rock(new Pos(bx,face.y()+18,bz))==CaveSurvey.Material.ROCK;
+            String kind=above&&!below?"HANGING_ROCK":below&&!above?"RISING_ROCK":
+                above&&below?"ROCK_COLUMN_OR_CLIFF":"ROCK_OUTCROP";
+            return new RockAnchor(face,dx,dz,kind);
         }
         // True toroidal links: equal radius in both plane axes, with
         // alternating orthogonal planes sharing the local span tangent.
@@ -192,18 +176,34 @@ final class AncientRelics {
             double offset=sag*(Math.cosh(k*(t-.5))-Math.cosh(k*.5))/(Math.cosh(k*.5)-1);
             return a.times(1-t).plus(b.times(t)).plus(new Vec(0,offset,0));
         }
-        // Project a carved stone collar toward the opposite support.
-        // This leaves the circular end ring outside the tower silhouette.
-        Map<Pos,Stone> socket(Pylon p,Vec direction,Vec side){
-            var m=new HashMap<>(p.masonry);
-            Vec crown=Vec.of(p.crown);
-            for(double d=0;d<=7.5;d+=.5)for(int w=-2;w<=2;w++)for(int h=-2;h<=2;h++){
+        // Conforming short stone socket. Every cross-section ray
+        // terminates inside existing rock; the irregular formation
+        // remains intact and visible. No foundation towers.
+        Socket socket(RockAnchor a,Vec direction,Vec side){
+            var m=new HashMap<Pos,Stone>();var roots=new HashSet<Pos>();
+            Vec face=Vec.of(a.face);
+            for(int w=-2;w<=2;w++)for(int h=-2;h<=2;h++){
                 if(Math.abs(w)+Math.abs(h)>3)continue;
-                Vec q=crown.plus(direction.times(d)).plus(side.times(w)).plus(new Vec(0,h,0));
-                var pos=new Pos((int)Math.round(q.x),(int)Math.round(q.y),(int)Math.round(q.z));
-                m.putIfAbsent(pos,d>=6?CHISELED_POLISHED_BLACKSTONE:POLISHED_BLACKSTONE_BRICKS);
+                Vec base=face.plus(side.times(w)).plus(new Vec(0,h,0));
+                var ray=new HashMap<Pos,Stone>();Pos root=null;
+                for(int d=5;d>=-8;d--){
+                    Vec v=base.plus(direction.times(d));
+                    Pos q=new Pos((int)Math.round(v.x),(int)Math.round(v.y),(int)Math.round(v.z));
+                    if(rock(q)==CaveSurvey.Material.ROCK){
+                        if(blocks.containsKey(q)||cuts.contains(q))return null;
+                        // Reject a detached paper-thin flake.
+                        Pos back=at(q,-a.dx,0,-a.dz);
+                        if(rock(back)!=CaveSurvey.Material.ROCK)return null;
+                        root=q;break;
+                    }
+                    if(!safe(q))return null;
+                    ray.put(q,d>=3?CHISELED_POLISHED_BLACKSTONE:POLISHED_BLACKSTONE_BRICKS);
+                }
+                if(root==null||ray.isEmpty())return null;
+                roots.add(root);m.putAll(ray);
             }
-            return m;
+            if(roots.size()<6||m.isEmpty()||!connected(m.keySet())||!adjacent(m.keySet(),roots))return null;
+            return new Socket(m,roots);
         }
         static final int[][] FACES={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
         boolean adjacent(Set<Pos> a,Set<Pos> b){
@@ -222,15 +222,17 @@ final class AncientRelics {
             }
             return seen.size()==shape.size();
         }
-        boolean span(Pylon a,Pylon b,double distance,int phase){
-            Vec aa=Vec.of(a.crown),bb=Vec.of(b.crown);
+        boolean span(RockAnchor a,RockAnchor b,double distance,int phase){
+            Vec aa=Vec.of(a.face),bb=Vec.of(b.face);
             Vec horizontal=new Vec(bb.x-aa.x,0,bb.z-aa.z).unit();
-            // The first/last links enter the socket on the facing
-            // capital, not the middle of the stone shaft.
-            aa=aa.plus(horizontal.times(9));bb=bb.minus(horizontal.times(9));
+            // The first and last rings attach to short sockets set
+            // directly against naturally generated rock.
+            aa=aa.plus(horizontal.times(8));bb=bb.minus(horizontal.times(8));
             double sag=Math.min(30,Math.max(12,distance*.24));
             Vec side=new Vec(-horizontal.z,0,horizontal.x);
-            var supportA=socket(a,horizontal,side);var supportB=socket(b,horizontal.times(-1),side);
+            var sa=socket(a,horizontal,side);var sb=socket(b,horizontal.times(-1),side);
+            if(sa==null||sb==null)return false;
+            var supportA=sa.masonry;var supportB=sb.masonry;
             if(!Collections.disjoint(supportA.keySet(),supportB.keySet()))return false;
             var points=new ArrayList<Vec>();
             points.add(curve(aa,bb,0,sag));
@@ -268,65 +270,95 @@ final class AncientRelics {
             var proposal=new HashMap<>(supportA);proposal.putAll(supportB);
             chain.forEach(proposal::putIfAbsent);
             for(var q:proposal.keySet())if(!safe(q))return false;
-            if(!Collections.disjoint(a.roots,proposal.keySet())||!Collections.disjoint(b.roots,proposal.keySet()))return false;
+            if(!Collections.disjoint(sa.roots,proposal.keySet())||!Collections.disjoint(sb.roots,proposal.keySet()))return false;
             blocks.putAll(proposal);
             var expected=new HashSet<>(prior);expected.removeAll(occupiedFloors);
             if(!Walkability.reachable(blocks,(x,y,z)->rock(new Pos(x,y,z)),root()).containsAll(expected)){
                 proposal.keySet().forEach(blocks::remove);return false;
             }
-            anchors.addAll(a.roots);anchors.addAll(b.roots);
-            System.out.println("GREAT_CHAIN_PASS a="+a.crown+" b="+b.crown+" pillarHeights="+(a.crown.y()-a.ground)+","+(b.crown.y()-b.ground)+
-                " links="+count+" length="+Math.round(length)+" sag="+Math.round(sag)+" chainBlocks="+chain.size()+" masonry="+proposal.size());
+            anchors.addAll(sa.roots);anchors.addAll(sb.roots);
+            System.out.println("NATURAL_CHAIN_PASS a="+a.face+" b="+b.face+" rockTypes="+a.kind+","+b.kind+
+                " rockRoots="+sa.roots.size()+","+sb.roots.size()+" links="+count+" length="+Math.round(length)+
+                " sag="+Math.round(sag)+" chainBlocks="+chain.size()+" socketBlocks="+(supportA.size()+supportB.size()));
             return true;
         }
         int chains(){
-            var p=t.profile();var random=new SplittableRandom(p.seed()^0x434841494e53L);
-            record Site(int x,int z,int score){}
-            var sites=new ArrayList<Site>();
-            for(int x=-210;x<=210;x+=12)for(int z=-204;z<=204;z+=12){
-                double d=Math.hypot(x,z);
-                if(d<80||d>235)continue;
-                sites.add(new Site(p.x()+x,p.z()+z,(int)Math.abs(d-138)+random.nextInt(0,20)));
-            }
-            sites.sort(Comparator.comparingInt(Site::score).thenComparingInt(Site::x).thenComparingInt(Site::z));
-            var pylons=new ArrayList<Pylon>();
-            for(var site:sites){
-                if(pylons.size()>=90)break;
-                for(var air:t.airIntervals(site.x,site.z).reversed()){
-                    int floor=air.floor();
-                    for(int elevation:new int[]{root().y()+52,root().y()+70,root().y()+35,floor+65,floor+42}){
-                        if(elevation-floor<30||elevation-floor>135||elevation+10>air.roof())continue;
-                        if(!safe(new Pos(site.x,elevation,site.z)))continue;
-                        var candidate=pylon(site.x,site.z,elevation,floor);
-                        if(candidate!=null){pylons.add(candidate);break;}
+            var p=t.profile();
+            // Trace cross-sections through the real cavern. Consecutive
+            // air runs between two natural faces give ideal opposed
+            // anchors; other facing outcrops can be paired diagonally.
+            var faces=new ArrayList<RockAnchor>();var pairs=new ArrayList<Pair>();
+            var known=new HashSet<String>();
+            int reach=Math.min(250,Math.min(p.rx(),p.rz())-20);
+            int base=root().y();
+            for(int y=base+108;y>=base-84;y-=12)for(int cross=-reach;cross<=reach;cross+=10)
+                for(int axis=0;axis<2;axis++){
+                    int run=Integer.MIN_VALUE;
+                    for(int along=-reach;along<=reach;along++){
+                        int x=p.x()+(axis==0?along:cross),z=p.z()+(axis==0?cross:along);
+                        boolean air=rock(new Pos(x,y,z))==CaveSurvey.Material.AIR;
+                        if(air){if(run==Integer.MIN_VALUE)run=along;continue;}
+                        if(run==Integer.MIN_VALUE)continue;
+                        int lo=run,hi=along-1;run=Integer.MIN_VALUE;
+                        int length=hi-lo;
+                        if(length<48||lo==-reach)continue;
+                        Pos left=new Pos(p.x()+(axis==0?lo:cross),y,p.z()+(axis==0?cross:lo));
+                        Pos right=new Pos(p.x()+(axis==0?hi:cross),y,p.z()+(axis==0?cross:hi));
+                        RockAnchor a=naturalAnchor(left,axis==0?1:0,axis==0?0:1);
+                        RockAnchor b=naturalAnchor(right,axis==0?-1:0,axis==0?0:-1);
+                        for(var f:new RockAnchor[]{a,b})if(f!=null){
+                            String key=f.face+":"+f.dx+":"+f.dz;
+                            if(known.add(key))faces.add(f);
+                        }
+                        if(a!=null&&b!=null&&length<=190)offer(pairs,a,b,p,base);
                     }
-                    if(!pylons.isEmpty()&&pylons.getLast().crown.x()==site.x&&pylons.getLast().crown.z()==site.z)break;
                 }
-            }
-            var pairs=new ArrayList<Pair>();
-            for(int i=0;i<pylons.size();i++)for(int j=i+1;j<pylons.size();j++){
-                var a=pylons.get(i);var b=pylons.get(j);
-                double distance=Math.hypot(a.crown.x()-b.crown.x(),a.crown.z()-b.crown.z());
-                if(distance<55||distance>150||Math.abs(a.crown.y()-b.crown.y())>24)continue;
-                double mx=(a.crown.x()+b.crown.x())*.5,mz=(a.crown.z()+b.crown.z())*.5;
-                // Favor the city-facing spans and visible negative space.
-                double rank=Math.abs(distance-96)+Math.hypot(mx-p.x(),mz-p.z())*.17+
-                    Math.abs(a.crown.y()-b.crown.y())*.8;
-                pairs.add(new Pair(a,b,distance,rank));
-            }
+            // Deterministic diagonal pairing, bounded for large caverns.
+            faces.sort(Comparator.comparingDouble((RockAnchor f)->Math.abs(f.face.y()-base-40)*.7+
+                Math.hypot(f.face.x()-p.x(),f.face.z()-p.z())*.2).thenComparing(f->f.face,ORDER));
+            var selected=faces.subList(0,Math.min(700,faces.size()));
+            for(int i=0;i<selected.size();i++)for(int j=i+1;j<selected.size();j++)
+                offer(pairs,selected.get(i),selected.get(j),p,base);
             pairs.sort(Comparator.comparingDouble(Pair::rank));
             int installed=0,attempt=0;var used=new ArrayList<Pos>();
+            var tried=new HashSet<String>();
             for(var pair:pairs){
-                if(installed>=4||attempt>=700)break;
-                if(used.stream().anyMatch(q->Math.hypot(q.x()-pair.a.crown.x(),q.z()-pair.a.crown.z())<27||
-                    Math.hypot(q.x()-pair.b.crown.x(),q.z()-pair.b.crown.z())<27))continue;
+                if(installed>=4||attempt>=2200)break;
+                if(used.stream().anyMatch(q->Math.hypot(q.x()-pair.a.face.x(),q.z()-pair.a.face.z())<25||
+                    Math.hypot(q.x()-pair.b.face.x(),q.z()-pair.b.face.z())<25))continue;
+                if(!tried.add(pair.a.face+":"+pair.b.face))continue;
+                // Cheap central clearance screen before voxelizing rings.
+                Vec a=Vec.of(pair.a.face),b=Vec.of(pair.b.face);
+                Vec dir=new Vec(b.x-a.x,0,b.z-a.z).unit();
+                a=a.plus(dir.times(8));b=b.minus(dir.times(8));
+                double sag=Math.min(30,Math.max(12,pair.distance*.24));
+                boolean open=true;
+                for(int i=1;i<12;i++){
+                    Vec v=curve(a,b,i/12.0,sag);
+                    if(!safe(new Pos((int)Math.round(v.x),(int)Math.round(v.y),(int)Math.round(v.z)))){
+                        open=false;break;
+                    }
+                }
+                if(!open)continue;
                 attempt++;
                 if(span(pair.a,pair.b,pair.distance,installed)){
-                    installed++;used.add(pair.a.crown);used.add(pair.b.crown);
+                    installed++;used.add(pair.a.face);used.add(pair.b.face);
                 }
             }
-            System.out.println("GREAT_CHAIN_SUMMARY pylons="+pylons.size()+" pairs="+pairs.size()+" attempts="+attempt+" spans="+installed);
+            System.out.println("NATURAL_CHAIN_SUMMARY faces="+faces.size()+" pairs="+pairs.size()+" attempts="+attempt+" spans="+installed+" artificialPylons=0");
             return installed;
+        }
+        void offer(List<Pair> pairs,RockAnchor a,RockAnchor b,MonumentalCavern.Profile p,int base){
+            double x=b.face.x()-a.face.x(),z=b.face.z()-a.face.z(),distance=Math.hypot(x,z);
+            if(distance<55||distance>190||Math.abs(a.face.y()-b.face.y())>34)return;
+            if((x*a.dx+z*a.dz)/distance<.80||(-x*b.dx-z*b.dz)/distance<.80)return;
+            double mx=(a.face.x()+b.face.x())*.5,mz=(a.face.z()+b.face.z())*.5;
+            double y=(a.face.y()+b.face.y())*.5;
+            double rank=Math.abs(distance-100)*.7+Math.hypot(mx-p.x(),mz-p.z())*.16+
+                Math.abs(y-base-42)*.7+Math.abs(a.face.y()-b.face.y())*.5;
+            if(a.kind.equals("HANGING_ROCK")||a.kind.equals("RISING_ROCK"))rank-=9;
+            if(b.kind.equals("HANGING_ROCK")||b.kind.equals("RISING_ROCK"))rank-=9;
+            pairs.add(new Pair(a,b,distance,rank));
         }
         CityBlueprint.SurveyedCity result(){
             return new CityBlueprint.SurveyedCity(old.districts(),old.routes(),
