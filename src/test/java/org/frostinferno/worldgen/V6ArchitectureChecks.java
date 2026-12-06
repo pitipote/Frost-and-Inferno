@@ -88,6 +88,8 @@ public final class V6ArchitectureChecks {
     private static void seedChecks()throws Exception{
         var output=new ArrayList<String>();
         var centers=new HashSet<String>();
+        var families=new HashSet<Integer>();
+        int minWidth=Integer.MAX_VALUE,maxWidth=0,minHeight=Integer.MAX_VALUE,maxHeight=0;
         for(long seed:new long[]{42L,0L,-123456789L,987654321L,Long.MIN_VALUE,Long.MAX_VALUE}){
             int caves=0,kingdoms=0;
             MonumentalCavern.Profile nearest=null;double best=Double.POSITIVE_INFINITY;
@@ -95,6 +97,8 @@ public final class V6ArchitectureChecks {
                 var candidate=MonumentalCavern.candidate(seed,gx*2048,gz*2048,-1024,2048);
                 if(candidate.isEmpty())continue;
                 var p=candidate.get();caves++;
+                families.add(p.shapeFamily());minWidth=Math.min(minWidth,p.rx()*2);maxWidth=Math.max(maxWidth,p.rx()*2);
+                minHeight=Math.min(minHeight,p.ry()*2);maxHeight=Math.max(maxHeight,p.ry()*2);
                 for(int[] offset:new int[][]{{0,0},{16,16},{-16,-16}}){
                     if(!candidate.equals(MonumentalCavern.candidate(seed,p.x()+offset[0],p.z()+offset[1],-1024,2048)))
                         throw new AssertionError("Candidate is not independent of chunk visitation");
@@ -110,6 +114,9 @@ public final class V6ArchitectureChecks {
             output.add(seed+"\t"+center);
             System.out.println("MONUMENTAL_SEED_PASS seed="+seed+" caves="+caves+" kingdoms="+kingdoms+" nearest="+center);
         }
+        if(families.size()!=4||maxWidth-minWidth<500||maxHeight-minHeight<200)
+            throw new AssertionError("Insufficient cavern size and shape diversity");
+        System.out.println("MONUMENTAL_DIVERSITY_PASS families="+families.size()+" width="+minWidth+".."+maxWidth+" height="+minHeight+".."+maxHeight);
         var path=Path.of("build/seeded-results/multiseed-fixtures.tsv");
         Files.createDirectories(path.getParent());Files.write(path,output);
     }
