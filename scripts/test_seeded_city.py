@@ -27,6 +27,7 @@ CAVES=((512,569),(1616,471))
 AIR={"minecraft:air","minecraft:cave_air","minecraft:void_air"}
 ROCK={"minecraft:"+x for x in (
     "stone","deepslate","granite","diorite","andesite","tuff","calcite",
+    "basalt","smooth_basalt","blackstone","obsidian","dripstone_block",
     "raw_iron_block","raw_copper_block","coal_ore","iron_ore","copper_ore",
     "gold_ore","redstone_ore","lapis_ore","diamond_ore","emerald_ore",
     "deepslate_coal_ore","deepslate_iron_ore","deepslate_copper_ore",
@@ -75,7 +76,7 @@ class Server:
         self.batch+=1
         for x,z in chunks:self.send(f"forceload add {x*16} {z*16}")
         done=set()
-        deadline=time.monotonic()+120
+        deadline=time.monotonic()+int(os.environ.get("FROST_CHUNK_TIMEOUT","120"))
         next_probe=0
         while time.monotonic()<deadline:
             line=self.line()
