@@ -218,6 +218,56 @@ public final class CliffArcade {
             }
             return accepted;
         }
+        /** Dress the exposed rock itself, tracing the face independently
+         * at every pilaster and arch shoulder. These connected frames
+         * terminate into natural rock rather than flattening the mountain. */
+        int cliffRelief(){
+            int count=0;
+            for(int story=0;story<levels;story++)for(int off=4;off<=half-3;off+=6)
+                for(int sign:new int[]{-1,1}){
+                    int u=sign*off,base=story*6,face=-1;
+                    for(int v=front;v>=Math.max(1,front-14);v--)
+                        if(cut.contains(p(u,base+2,v))&&at(p(u,base+2,v-1))==CaveSurvey.Material.AIR){face=v;break;}
+                    if(face<3)continue;
+                    var dressed=new HashMap<Pos,Stone>();var projected=new HashMap<Pos,Stone>();
+                    boolean valid=true;
+                    int piers=0;
+                    for(int w=-2;w<=2&&valid;w++)for(int y=1;y<=5;y++){
+                        if(Math.abs(w)!=2&&y!=5&&y!=1)continue;
+                        // Follow the existing rock face at this height.
+                        int v0=-1;
+                        for(int v=Math.max(2,face-5);v<=Math.min(front,face+5);v++){
+                            var q=p(u+w,base+y,v);
+                            if(at(q)==CaveSurvey.Material.ROCK&&at(p(u+w,base+y,v-1))==CaveSurvey.Material.AIR){v0=v;break;}
+                        }
+                        if(v0<0){if(Math.abs(w)==2&&y>=2&&y<=4)valid=false;continue;}
+                        var q=p(u+w,base+y,v0);var lip=p(u+w,base+y,v0-1);
+                        if(occupied.test(q)||cut.contains(q)||clear.contains(q)||anchors.contains(q)){valid=false;break;}
+                        Stone m=y==1||y==5?CHISELED_TUFF:POLISHED_DEEPSLATE;
+                        if(!masonry.containsKey(q))dressed.put(q,m);
+                        else if(!masonry.get(q).fullCube()){valid=false;break;}
+                        if(Math.abs(w)==2&&y>=2&&y<=4)piers++;
+                        // Project coherent capitals and sills, not random
+                        // protrusions. Existing balcony floors take priority.
+                        if((y==1||y==5)&&!occupied.test(lip)&&!cut.contains(lip)&&
+                            !clear.contains(lip)&&!anchors.contains(lip)&&!masonry.containsKey(lip)&&
+                            at(lip)==CaveSurvey.Material.AIR)
+                            projected.put(lip,y==5?DEEPSLATE_BRICK_SLAB:STONE_BRICKS);
+                    }
+                    if(!valid||piers!=6||dressed.size()+projected.size()<4)continue;
+                    // Every projected block must have its dressed full-block
+                    // back support; no alteration of the window opening.
+                    boolean supported=true;
+                    for(var q:projected.keySet()){
+                        var back=new Pos(q.x()+dx,q.y(),q.z()+dz);
+                        var m=dressed.getOrDefault(back,masonry.get(back));
+                        if(m==null||!m.fullCube()){supported=false;break;}
+                    }
+                    if(!supported)continue;
+                    masonry.putAll(dressed);replace.addAll(dressed.keySet());masonry.putAll(projected);count++;
+                }
+            return count;
+        }
         Optional<Complex> build(){
             int back=front+depth-1;
             // Reject invalid room interiors with cheap exact subset samples before
@@ -343,6 +393,8 @@ public final class CliffArcade {
             exposedPortal();
             int balconies=cliffBalconies();
             if(balconies>0&&Boolean.getBoolean("frostinferno.worldgenDebug"))System.out.println("FROST_CLIFF_BALCONIES count="+balconies);
+            int relief=cliffRelief();
+            if(relief>0&&Boolean.getBoolean("frostinferno.worldgenDebug"))System.out.println("FROST_CLIFF_RELIEF bays="+relief);
             shell.removeAll(cut);shell.removeAll(masonry.keySet());
             anchors.removeAll(masonry.keySet());anchors.removeAll(cut);
             clear.removeAll(cut);clear.removeAll(masonry.keySet());
