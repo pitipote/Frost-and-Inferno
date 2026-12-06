@@ -600,6 +600,18 @@ public final class MonumentalKingdom {
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
             city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),12,true);
             city=RoyalInteriors.enrich(city,terrain);
+            // Preserve the accepted V15 plan as a baseline. Each new
+            // wave explores exits from the preceding wave, so cliff
+            // neighborhoods can grow across and around a rock massif.
+            int baseline=city.districts().size();
+            city=HangingQuarters.enrich(city,terrain,10,false,true);
+            city=HangingQuarters.enrich(city,terrain,4,true,true);
+            city=HangingQuarters.enrich(city,terrain,10,false,true);
+            long addedRock=city.rockWorks().retainedShell().stream()
+                .filter(q->terrain.at(q.x(),q.y(),q.z())==CaveSurvey.Material.AIR).count();
+            System.out.println("V16_EXPANSION baseline="+baseline+" total="+city.districts().size()+
+                " added="+(city.districts().size()-baseline)+" nativeRockAdded="+addedRock);
+
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
             return SeededKingdom.partition(p.cavern(),city);
         }
