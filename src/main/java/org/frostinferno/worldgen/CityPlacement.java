@@ -53,6 +53,15 @@ public final class CityPlacement {
             case CAULDRON -> Blocks.CAULDRON.defaultBlockState();
             case SOUL_LANTERN -> Blocks.SOUL_LANTERN.defaultBlockState();
             case LANTERN -> Blocks.LANTERN.defaultBlockState();
+            case POLISHED_BLACKSTONE_BRICKS -> Blocks.POLISHED_BLACKSTONE_BRICKS.defaultBlockState();
+            case CHISELED_POLISHED_BLACKSTONE -> Blocks.CHISELED_POLISHED_BLACKSTONE.defaultBlockState();
+            case POLISHED_ANDESITE -> Blocks.POLISHED_ANDESITE.defaultBlockState();
+            case CHISELED_TUFF_BRICKS -> Blocks.CHISELED_TUFF_BRICKS.defaultBlockState();
+            case SMOOTH_STONE -> Blocks.SMOOTH_STONE.defaultBlockState();
+            case DEEPSLATE_TILE_SLAB -> Blocks.DEEPSLATE_TILE_SLAB.defaultBlockState();
+            case POLISHED_BLACKSTONE_BRICK_WALL -> Blocks.POLISHED_BLACKSTONE_BRICK_WALL.defaultBlockState();
+            case STONE_BRICK_SLAB -> Blocks.STONE_BRICK_SLAB.defaultBlockState();
+            case IRON_BARS -> Blocks.IRON_BARS.defaultBlockState();
         };
     }
     private static boolean valid(ChunkAccess c,StoneArchitecture.Pos p) {
