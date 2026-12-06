@@ -13,6 +13,15 @@ public final class MonumentalKingdomPreview {
     public static void main(String[] args)throws Exception{
         Path out=Path.of("build/seeded-results/monumental-city");
         Files.createDirectories(out);
+        var nominal=new MonumentalCavern.Profile(0,-470,0,370,151,340,42);
+        if(!MonumentalCavern.fitDepth(nominal,-1024,1023,(x,z)->-160).orElseThrow().equals(nominal))
+            throw new AssertionError("Adequate terrain changed cavern depth");
+        var lowered=MonumentalCavern.fitDepth(nominal,-1024,1023,(x,z)->-620).orElseThrow();
+        if(lowered.y()!=-775||lowered.x()!=nominal.x()||lowered.rx()!=nominal.rx())
+            throw new AssertionError("Cavern did not adapt its depth");
+        if(MonumentalCavern.fitDepth(nominal,-1024,1023,(x,z)->-950).isPresent())
+            throw new AssertionError("Cavern accepted insufficient rock");
+        System.out.println("MONUMENTAL_DEPTH_PASS nominal="+nominal.y()+" lowered="+lowered.y());
         boolean success=true;
         for(int i=0;i<2;i++){
             int min=-1024,max=1023;
