@@ -219,6 +219,29 @@ public final class V6ArchitectureChecks {
             }
             System.out.println("ANCIENT_INTERIOR_PASS "+program+" furniture="+furniture);
         }
+        // A real vaulted room: verify both orientation families, physical
+        // supports and clear central procession, not just decoration counts.
+        for(int[] direction:new int[][]{{0,1},{1,0}}){
+            var room=new HashMap<Pos,StoneArchitecture.Stone>();
+            for(int x=-12;x<=12;x++)for(int z=-12;z<=12;z++){
+                room.put(new Pos(x,0,z),StoneArchitecture.Stone.DEEPSLATE_TILES);
+                room.put(new Pos(x,12,z),StoneArchitecture.Stone.DEEPSLATE_TILES);
+            }
+            int bays=VaultedHall.furnish(room,new Pos(0,0,0),direction[0],direction[1],8,10,12,true);
+            if(bays!=5)throw new AssertionError("Incomplete vaulted hall: "+bays);
+            long lamps=room.values().stream().filter(m->m==StoneArchitecture.Stone.LANTERN).count();
+            if(lamps!=2)throw new AssertionError("Unpaired architectural lights");
+            for(var e:room.entrySet())if(e.getValue()==StoneArchitecture.Stone.LANTERN){
+                var q=e.getKey();var support=room.get(new Pos(q.x(),q.y()-1,q.z()));
+                if(support==null||!support.fullCube())throw new AssertionError("Unsupported architectural light");
+            }
+            for(int v=-11;v<=11;v++)for(int y=1;y<=4;y++)
+                if(room.containsKey(new Pos(v*direction[0],y,v*direction[1])))throw new AssertionError("Vault blocks aisle");
+            var cutaway=new HashMap<>(room);
+            cutaway.keySet().removeIf(q->q.y()==12||q.z()>6);
+            PreviewExport.render(cutaway,out.resolve("vaulted-hall-"+direction[0]+".png"),"Actual carved rib vaults and recessed lights - cutaway");
+            System.out.println("VAULTED_HALL_PASS bays="+bays+" lamps="+lamps);
+        }
         var keep=V6UpperKeep.geometry(0,-500,0);
         if(keep.size()!=26602)throw new AssertionError("Wrong original V6 keep");
         PreviewExport.render(keep,out.resolve("v6-upper-keep.png"),"Original V6 tall colonnaded keep");
