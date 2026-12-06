@@ -176,15 +176,30 @@ public final class MonumentalPalace {
             tower(side*(mainX-3),mainZ-2,towerR,Math.max(16,hall-6),false);
             arcade(side<0?-w+6:mainX+2,side<0?-mainX-2:w-6,d*76/100,Math.max(8,hall/3));
         }
-        // Three ascending royal tiers, with distinct silhouettes and a dark crown.
+        // The tall authentic V6 columns replace the repetitive small-story
+        // boxes near the crown. Large royal complexes use two colonnaded tiers.
+        int tiers=authentic?(h>=184?2:1):0;
+        int sourceBase=upper-tiers*V6UpperKeep.HEIGHT;
+        if(authentic)mid=Math.min(mid,sourceBase);
         hall(0,0,coreX,coreZ,hall,mid,false);
-        hall(0,0,Math.max(9,coreX-5),Math.max(9,coreZ-4),mid,upper,false);
         if(authentic){
+            if(mid<sourceBase)hall(0,0,Math.max(32,coreX-3),Math.max(31,coreZ-3),mid,sourceBase,false);
+            for(int tier=0;tier<tiers;tier++){
+                int base=sourceBase+tier*V6UpperKeep.HEIGHT;
+                floor(0,0,32,31,base,DEEPSLATE_TILES);
+                V6UpperKeep.geometry(s.x(),s.y()+base,s.z()).forEach((p,m)->set(p.x()-s.x(),p.y()-s.y(),p.z()-s.z(),m));
+                // Inset interior gallery floor, well behind the original
+                // tall facade. Stairs are installed after the source blocks.
+                floor(0,0,24,20,base+16,DEEPSLATE_TILES);
+            }
+            floor(0,0,29,25,upper,DEEPSLATE_TILES);
+
             // Preserve the real V6 roof and lantern tower rather than using
             // the former generic tapered block spire. The upper royal tier
             // provides a full stone support plate below the source eaves.
             V6RoyalCrown.geometry(s.x(),s.y()+upper,s.z()).forEach((p,m)->set(p.x()-s.x(),p.y()-s.y(),p.z()-s.z(),m));
         }else{
+            hall(0,0,Math.max(9,coreX-5),Math.max(9,coreZ-4),mid,upper,false);
             int crownRadius=Math.max(5,Math.min(coreX-7,coreZ-5));
             // Crown sits above the top terrace; construct a tapered hollow roof.
             int crownTop=Math.min(h-1,upper+Math.max(8,h/7));
