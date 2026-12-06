@@ -8,6 +8,7 @@ public final class SurveyChecks {
         if(!ok) throw new AssertionError(message);
     }
     public static void main(String[] args) {
+        abyssalChecks();
         var b=new CaveSurvey.Bounds(0,0,0,176,112,176);
         CaveSurvey.Terrain open=(x,y,z)->y<12||y>=85?ROCK:AIR;
         var survey=CaveSurvey.scan(open,b);
@@ -347,5 +348,43 @@ public final class SurveyChecks {
         require(cities>0,"At least one complete model city must be possible");
         System.out.println("Generated "+cities+" model cities from 12 geological samples");
         System.out.println("Survey, megacave, architecture and city checks passed");
+    }
+    private static void abyssalChecks() {
+        String previous=System.getProperty("frostinferno.abyssalCaverns");
+        try {
+            System.setProperty("frostinferno.abyssalCaverns","true");
+            int caves=0,kingdoms=0;
+            for(int x=-16;x<16;x++)for(int z=-16;z<16;z++) {
+                var candidate=MegacaveField.candidate(42,x,z);
+                if(candidate.isEmpty())continue;
+                var c=candidate.get();caves++;
+                require(c.rx()>=400&&c.rx()<=600&&c.rz()>=325&&c.rz()<=500
+                    &&c.ry()>=170&&c.ry()<=250,"Abyssal dimensions");
+                require(c.y()>=-480&&c.y()<=-430,"Deep world elevation");
+                require(candidate.equals(MegacaveField.candidateAt(42,c.x(),c.z())),"Deep cell lookup");
+                require(candidate.equals(MegacaveField.candidate(42,x,z)),"Deep seed determinism");
+                if(MegacaveField.hasKingdom(c))kingdoms++;
+            }
+            require(caves>60&&caves<190,"Rare giant caverns");
+            require(kingdoms>0&&kingdoms<caves,"Some giant caves remain natural");
+            var c=new MegacaveField.Cavern(0,-450,0,500,200,420,99L);
+            int floor=MegacaveField.royalFloor(c);
+            CaveEnvelope.Field field=(x,y,z)->MegacaveField.shouldCarve(c,x,y,z,100,-1024,319);
+            require(!field.inside(0,floor-1,0),"Deep royal rock support");
+            require(field.inside(0,floor+1,0),"Open royal plateau");
+            for(int y=floor+1;y<=floor+150;y++)require(field.inside(0,y,0),"Royal skyline clearance");
+            require(!field.inside(900,-450,0),"Finite giant cavern envelope");
+            var left=new CaveEnvelope(0,0,-682,-218,field);
+            var right=new CaveEnvelope(16,0,-682,-218,field);
+            require(left.zone(15,-450,7)==CaveEnvelope.Zone.INTERIOR
+                &&right.zone(16,-450,7)==CaveEnvelope.Zone.INTERIOR,"Tall dry envelope seam");
+            var bits=new java.util.BitSet();bits.set(1300*256);
+            var deepMask=new SurveyJournal.Entry(0,0,-1024,1408,bits);
+            require(deepMask.protection().get(1300*256),"Deep chunk provenance");
+            System.out.println("Abyssal profile: "+caves+" rare caves, "+kingdoms+" kingdom sites; tall envelope and deep mask checks passed");
+        } finally {
+            if(previous==null)System.clearProperty("frostinferno.abyssalCaverns");
+            else System.setProperty("frostinferno.abyssalCaverns",previous);
+        }
     }
 }
