@@ -407,6 +407,34 @@ public final class MonumentalPalace {
             }else if(Boolean.getBoolean("frostinferno.worldgenDebug"))
                 System.out.println("FROST_ROYAL_VAULTS bays="+bays);
         }
+        // Keep the architecture and processional streets, not a solid
+        // rectangular platform beneath the entire mountain summit.
+        // Preserve the courtyard axes, statue courts and a narrow apron
+        // around every occupied building column.
+        if(authentic){
+            var original=new HashMap<>(blocks);
+            boolean[][] occupied=new boolean[2*w+1][2*d+1];
+            for(var q:blocks.keySet())if(q.y()>s.y())
+                occupied[q.x()-s.x()+w][q.z()-s.z()+d]=true;
+            int[][] integral=new int[2*w+2][2*d+2];
+            for(int x=0;x<=2*w;x++)for(int z=0;z<=2*d;z++)
+                integral[x+1][z+1]=(occupied[x][z]?1:0)+integral[x][z+1]+integral[x+1][z]-integral[x][z];
+            for(int x=-w;x<=w;x++)for(int z=-d;z<=d;z++){
+                if(Math.abs(x)<=5||Math.abs(z)<=5)continue;
+                // Royal forecourt and paired guardian approaches.
+                if(z>=d-14&&Math.abs(x)<=w*45/100)continue;
+                int apron=3;
+                int a=Math.max(0,x+w-apron),b=Math.min(2*w+1,x+w+apron+1);
+                int c=Math.max(0,z+d-apron),e=Math.min(2*d+1,z+d+apron+1);
+                if(integral[b][e]-integral[a][e]-integral[b][c]+integral[a][c]==0)
+                    erase(x,0,z);
+            }
+            var empty=(CaveSurvey.Terrain)(x,y,z)->CaveSurvey.Material.AIR;
+            var reached=Walkability.reachable(blocks,empty,p(0,0,d-3));
+            if(!reached.containsAll(landings)||!reached.containsAll(List.of(p(-w+4,0,0),p(w-4,0,0)))){
+                blocks.clear();blocks.putAll(original);
+            }
+        }
         return new Design(blocks,p(0,0,d-3),landings);
     }
     public static Design generate(Spec spec){return new MonumentalPalace(spec).build();}
