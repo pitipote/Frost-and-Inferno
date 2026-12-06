@@ -344,6 +344,33 @@ public final class MonumentalCavern {
                         roof-=Math.min(drop,Math.max(0,roof-floor-42));
                     }
                 }
+                // The two flanks must read as separate mountain silhouettes
+                // across a deep void. Cut winding slots BETWEEN the crowns,
+                // leaving the existing inhabited rock surfaces intact.
+                if(ax>96){
+                    double bend=9*Math.sin((dz+17)/38)+5*fractured;
+                    double slot=dx<0?122+bend:130-bend;
+                    double trench=1-smooth((Math.abs(ax-slot)-8)/15);
+                    double end=1-smooth((Math.abs(dz-15)-100)/65);
+                    floor-=trench*end*(64+12*broad+7*fine);
+                    // Serrated cliff edges outside the occupied summit.
+                    // Narrow bands of erosion are continuous down the rock
+                    // face, rather than evenly spaced circular pillars.
+                    double edgeDist=Math.abs(ax-(dx<0?212:228)+8*fine);
+                    double erosion=(1-smooth((edgeDist-5)/18))*
+                        (0.5+0.5*Math.sin(dz/19+2*fractured));
+                    floor-=erosion*(34+12*fine);
+                    // Stalactite curtains consist of overlapping irregular
+                    // tapered blades, not identical cones.
+                    for(int i=0;i<5;i++){
+                        double cx=(dx<0?-1:1)*(119+i*33+8*Math.sin(i*2.7));
+                        double cz=-115+i*57+(dx<0?17:-13);
+                        double u=dx-cx+6*fine,v=dz-cz+9*fractured;
+                        double d=Math.hypot(u/(18+3*(i%3)),v/(30+7*(i%2)));
+                        double drop=(92+17*(i%3))*Math.pow(Math.max(0,1-d),.75);
+                        roof-=Math.min(drop,Math.max(0,roof-floor-48));
+                    }
+                }
             }
             var main=bounded(floor,roof,cap);
             if(!side.open())return main;
