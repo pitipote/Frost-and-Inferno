@@ -37,35 +37,44 @@ public final class MonumentalPalace {
     private void floor(int x,int z,int rx,int rz,int y,Stone material){
         box(x-rx,y,z-rz,x+rx,y,z+rz,material);
     }
-    private boolean arch(int axis,int y,int story){
-        int local=Math.floorMod(axis+4,9)-4;
-        int level=Math.floorMod(y,8);
-        return (level>=2&&level<=5&&Math.abs(local)<=2)
-            ||(level==6&&Math.abs(local)<=1);
-    }
     private void hall(int cx,int cz,int rx,int rz,int base,int top,boolean doors){
+        boolean grand=s.height()>=136&&rx>=18&&rz>=18;
+        int bayWidth=grand?12:9,story=grand?16:8;
         for(int y=base;y<=top;y++){
-            if(y==base||y==top||(y-base)%8==0){
+            int dy=y-base,level=dy%story;
+            if(y==base||y==top||level==0){
                 floor(cx,cz,rx,rz,y,DEEPSLATE_TILES);continue;
             }
-            int dy=y-base;
+            // Recess alternate interior floors behind a double-height
+            // open arcade. The central eight-block stair cadence is unchanged.
+            if(grand&&level==8)floor(cx,cz,rx-4,rz-4,y,DEEPSLATE_TILES);
             for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++){
                 if(Math.abs(x)!=rx&&Math.abs(z)!=rz)continue;
                 boolean corner=Math.abs(x)==rx&&Math.abs(z)==rz;
                 int axis=Math.abs(x)==rx?z:x;
+                int local=Math.abs(Math.floorMod(axis+bayWidth/2,bayWidth)-bayWidth/2);
                 boolean portal=doors&&Math.abs(axis)<=(dy<5?3:dy<7?2:1)&&dy<=7;
                 if(portal&&!corner)continue;
-                if(!corner&&arch(axis,dy,8))continue;
-                set(cx+x,y,cz+z,corner||Math.floorMod(axis,9)==0?POLISHED_DEEPSLATE:
-                    dy%8==1||dy%8==7?STONE_BRICKS:DEEPSLATE_BRICKS);
+                int aperture=grand?(level<=10?4:level<=12?3:level<=13?2:level<=14?1:0):
+                    (level>=2&&level<=5?2:level==6?1:-1);
+                boolean opening=grand?level>=1&&level<=14&&local<=aperture:aperture>=0&&local<=aperture;
+                if(!corner&&opening)continue;
+                set(cx+x,y,cz+z,corner||local>=bayWidth/2-1?POLISHED_DEEPSLATE:
+                    level==1||level==story-1?STONE_BRICKS:DEEPSLATE_BRICKS);
             }
-            // Recessed windows between external piers and stepped cornices.
-            for(int x=-rx;x<=rx;x++)if(Math.floorMod(x,9)==0&&(!doors||Math.abs(x)>4))
-                for(int sign:new int[]{-1,1})set(cx+x,y,cz+sign*(rz+1),dy%8==1?STONE_BRICKS:POLISHED_DEEPSLATE);
-            for(int z=-rz;z<=rz;z++)if(Math.floorMod(z,9)==0&&(!doors||Math.abs(z)>4))
-                for(int sign:new int[]{-1,1})set(cx+sign*(rx+1),y,cz+z,dy%8==1?STONE_BRICKS:POLISHED_DEEPSLATE);
+            // Recessed archways between pairs of projecting structural piers.
+            for(int x=-rx;x<=rx;x++){
+                int local=Math.abs(Math.floorMod(x+bayWidth/2,bayWidth)-bayWidth/2);
+                if(local<bayWidth/2-1||doors&&Math.abs(x)<=4)continue;
+                for(int sign:new int[]{-1,1})set(cx+x,y,cz+sign*(rz+1),level==1||level==story-1?STONE_BRICKS:POLISHED_DEEPSLATE);
+            }
+            for(int z=-rz;z<=rz;z++){
+                int local=Math.abs(Math.floorMod(z+bayWidth/2,bayWidth)-bayWidth/2);
+                if(local<bayWidth/2-1||doors&&Math.abs(z)<=4)continue;
+                for(int sign:new int[]{-1,1})set(cx+sign*(rx+1),y,cz+z,level==1||level==story-1?STONE_BRICKS:POLISHED_DEEPSLATE);
+            }
         }
-        for(int y=base+8;y<=top;y+=8){
+        for(int y=base+story;y<=top;y+=story){
             for(int x=-rx-1;x<=rx+1;x++)for(int sign:new int[]{-1,1})set(cx+x,y,cz+sign*(rz+1),POLISHED_DEEPSLATE);
             for(int z=-rz-1;z<=rz+1;z++)for(int sign:new int[]{-1,1})set(cx+sign*(rx+1),y,cz+z,POLISHED_DEEPSLATE);
         }
@@ -210,7 +219,8 @@ public final class MonumentalPalace {
             int towerR=Math.max(5,Math.min(w/10,d/5));
             int towerH=Math.min(upper-8,mid+(side==1?(int)Math.floorMod(s.seed(),3)*2:4));
             tower(side*(mainX-3),-mainZ+3,towerR,towerH,true);
-            tower(side*(mainX-3),mainZ-2,towerR,Math.max(16,hall-6),false);
+            int frontTop=authentic?Math.min(upper-12,hall+16+(side>0?8:0)):Math.max(16,hall-6);
+            tower(side*(mainX-3),mainZ-2,towerR,frontTop,false);
             arcade(side<0?-w+6:mainX+2,side<0?-mainX-2:w-6,d*76/100,Math.max(8,hall/3));
         }
         // The tall authentic V6 columns replace the repetitive small-story
