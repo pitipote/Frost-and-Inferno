@@ -93,10 +93,17 @@ public final class NativeDecorationGuard {
         if(exact!=null)return exact.equals(state);
         if(protection.air.contains(q))return state.isAir();
         if(protection.rock.contains(q))return CityPlacement.naturalRock(state)&&state.getFluidState().isEmpty();
-        // Vanilla springs and fluid-bearing features must not refill the dry
-        // megacave. Do not prohibit fluids outside its deterministic envelope.
-        if(!state.getFluidState().isEmpty()&&(ctx.deepField!=null?ctx.deepField.inside(p.getX(),p.getY(),p.getZ()):
-                MegacaveField.shouldCarve(c,p.getX(),p.getY(),p.getZ(),320,ctx.minY,ctx.maxY)))return false;
+        // Vanilla springs and falling sediment must not refill the dry
+        // cavern or undermine its inner/outer hydraulic skin. Preserve
+        // features in vanilla structure volumes and outside the envelope.
+        boolean unstable=!state.getFluidState().isEmpty()||state.is(Blocks.GRAVEL)||state.is(Blocks.SAND)||state.is(Blocks.RED_SAND);
+        if(unstable){
+            for(int[] d:new int[][]{{0,0,0},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}){
+                int x=p.getX()+d[0],y=p.getY()+d[1],z=p.getZ()+d[2];
+                if(ctx.deepField!=null?ctx.deepField.inside(x,y,z):
+                        MegacaveField.shouldCarve(c,x,y,z,320,ctx.minY,ctx.maxY))return false;
+            }
+        }
         return true;
     }
     public static void finish(WorldGenLevel level,ChunkAccess chunk) {
