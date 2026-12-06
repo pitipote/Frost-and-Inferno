@@ -599,6 +599,7 @@ public final class MonumentalKingdom {
             city=HangingQuarters.enrich(city,terrain,3,true);
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
             city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),12,true);
+            city=RoyalSkyline.enrich(city,terrain);
             city=RoyalInteriors.enrich(city,terrain);
             // Preserve the accepted V15 plan as a baseline. Each new
             // wave explores exits from the preceding wave, so cliff
@@ -765,6 +766,7 @@ public final class MonumentalKingdom {
         // Do not refill the core with isolated terrace houses.
         city=VerticalDistricts.enrich(city,terrain,p.seed(),3);
         stage("terraces",start);start=System.nanoTime();
+        city=RoyalSkyline.enrich(city,terrain);
         city=AgedStoneDetail.enrich(city,terrain,p.seed());
         stage("stone-detail",start);start=System.nanoTime();
         var plan=SeededKingdom.partition(p.cavern(),city);
