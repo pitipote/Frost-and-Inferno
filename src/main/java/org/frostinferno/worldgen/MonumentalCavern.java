@@ -231,7 +231,8 @@ public final class MonumentalCavern {
                     if(Math.abs(x1)>100||Math.abs(z1)>100)continue;
                     double u=x1*m.ca()+z1*m.sa(),v=-x1*m.sa()+z1*m.ca();
                     double jagged=1+0.11*broad+0.09*fine;
-                    double d=Math.hypot(u/(m.length()*jagged),v/(m.width()*jagged));
+                    double faceNoise=noise(p.seed()^0x53505552L,dx/11,dz/11);
+                    double d=Math.hypot((u+4*faceNoise)/(m.length()*jagged),(v+5*fine)/(m.width()*jagged));
                     double root=0.36*(1-smooth((d-0.65)/0.70));
                     double summit=0.64*(1-smooth((d-0.55)/0.33));
                     double top=Math.min(roof-28,p.y()+m.elevation()+4*broad+3*fine);
@@ -261,10 +262,12 @@ public final class MonumentalCavern {
                 long h=hash(p.seed()^0x5354414c414354L^hash(sx*131)^hash(sz*173));
                 double px=sx*116+((h>>>8)&31)-15,pz=sz*116+((h>>>16)&31)-15;
                 double d=Math.hypot(dx-px,dz-pz);
-                double width=17+((h>>>24)&15)+3*fine;
+                double width=(p.ry()>=170?29:17)+((h>>>24)&(p.ry()>=170?31:15))+4*fine;
                 if((h&3)!=0&&d<width){
-                    double taper=Math.pow(1-d/width,1.35);
-                    double drop=38+((h>>>32)&63);
+                    // Broad rooted hanging mountains with tapering tips and
+                    // seed-dependent roughness, not uniform little cones.
+                    double taper=Math.pow(Math.max(0,1-d/width),0.85+((h>>>48)&7)*0.10);
+                    double drop=p.ry()>=170?Math.min(p.ry()*0.72,75+((h>>>32)&95)):38+((h>>>32)&63);
                     roof-=Math.min(drop,Math.max(0,roof-floor-26))*taper;
                 }
                 if((h&7)==0&&d<width*0.65){
