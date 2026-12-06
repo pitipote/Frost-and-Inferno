@@ -99,8 +99,15 @@ public final class NativeKingdomPiece extends StructurePiece {
         starts.addAll(target.getAllStarts().values());
         for(var start:starts)if(start.isValid()&&!(start.getStructure() instanceof NativeKingdomStructure))
             for(var p:start.getPieces())protectedBoxes.add(p.getBoundingBox());
-        SeededCityPlacement.placeFragment(target,fragment,p->extraProtection.test(p)||protectedBoxes.stream().anyMatch(b->
-            p.getX()>=b.minX()-3&&p.getX()<=b.maxX()+3&&p.getY()>=b.minY()-3&&p.getY()<=b.maxY()+3
-                &&p.getZ()>=b.minZ()-3&&p.getZ()<=b.maxZ()+3),chunk.x()*16,chunk.z()*16);
+        SeededCityPlacement.placeFragment(target,fragment,p->{
+            if(extraProtection.test(p))return true;
+            for(var b:protectedBoxes)if(p.getX()>=b.minX()-3&&p.getX()<=b.maxX()+3&&p.getY()>=b.minY()-3&&p.getY()<=b.maxY()+3
+                    &&p.getZ()>=b.minZ()-3&&p.getZ()<=b.maxZ()+3) {
+                if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+                    org.slf4j.LoggerFactory.getLogger("frostinferno").warn("FROST_NATIVE_COLLISION pos={} vanillaBox={}",p,b);
+                return true;
+            }
+            return false;
+        },chunk.x()*16,chunk.z()*16);
     }
 }
