@@ -51,7 +51,42 @@ public final class V6ArchitectureChecks {
             if(old==null)System.clearProperty("frostinferno.kingdomRarity");else System.setProperty("frostinferno.kingdomRarity",old);
         }
     }
+    private static void routeChecks(){
+        var rng=new SplittableRandom(9813);
+        for(int t=0;t<400;t++){
+            int[] input=new int[rng.nextInt(1,191)];
+            for(int i=0;i<input.length;i++)input[i]=rng.nextInt(-800,-300);
+            var fast=MonumentalKingdom.terrainGrades(input);
+            for(int i=0;i<input.length;i++){
+                int exact=Integer.MIN_VALUE;
+                for(int j=0;j<input.length;j++)exact=Math.max(exact,input[j]-Math.abs(i-j)/3);
+                if(fast[i]!=exact)throw new AssertionError("Road grade optimization changed geometry");
+            }
+        }
+        int count=0;
+        for(var p:List.of(new MonumentalCavern.Profile(0,-470,0,400,170,325,42),
+                new MonumentalCavern.Profile(-1024,-470,2048,560,240,470,77))){
+            var field=new MonumentalCavern.Field(p,-1024,1023,(x,z)->300,(x,y,z)->false);
+            if(field.galleries().size()!=3)throw new AssertionError("Missing peripheral branches");
+            for(var g:field.galleries()){
+                int oldY=Integer.MIN_VALUE;
+                for(int i=(int)Math.ceil(g.reach()*0.74);i<=g.reach()*1.07;i++){
+                    double across=g.center(i);
+                    int x=p.x()+(int)Math.round(i*g.ca()-across*g.sa());
+                    int z=p.z()+(int)Math.round(i*g.sa()+across*g.ca());
+                    int y=(int)Math.floor(p.y()-p.ry()*0.43+(i-0.68*g.reach())*0.24)+5;
+                    if(oldY!=Integer.MIN_VALUE&&Math.abs(oldY-y)>1)
+                        throw new AssertionError("Gallery gradient discontinuity");
+                    for(int h=0;h<3;h++)if(field.at(x,y+h,z)!=CaveSurvey.Material.AIR)
+                        throw new AssertionError("Blocked peripheral gallery at "+x+","+y+","+z);
+                    oldY=y;count++;
+                }
+            }
+        }
+        System.out.println("MONUMENTAL_ROUTES_PASS exactGradients=400 galleryCenterSamples="+count);
+    }
     public static void main(String[] args)throws Exception{
+        routeChecks();
         geologyChecks();
         var hashes=Map.ofEntries(
             Map.entry(0,"a7b94fd2eb7d59f45e251520d5dee7a267fc60d51681ca36963450839f5c8f8e"),
