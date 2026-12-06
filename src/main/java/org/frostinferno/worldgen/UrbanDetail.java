@@ -26,7 +26,8 @@ final class UrbanDetail {
         final Set<Pos> cuts,clear,replaced,required,oldWalk;
         final Set<Region> rooms=new HashSet<>(),roomFinish=new HashSet<>(),streets=new HashSet<>(),streetFinish=new HashSet<>();
         final Map<Region,Integer> roomUse=new HashMap<>();
-        final Set<Pos> lampBases=new HashSet<>();
+        final Set<Pos> lampBases=new HashSet<>(),acceptedAffected=new HashSet<>();
+        final Set<Pos> acceptedDetails=new HashSet<>();
         int wallBays,rails,lamps,benches;
         Finish(CityBlueprint.SurveyedCity old,CaveSurvey.Terrain t,Set<Pos> required){
             this.old=old;field=t;this.required=required;
@@ -135,7 +136,13 @@ final class UrbanDetail {
             // parapets across a staircase, doorway or neighboring road.
             var side=p(q,dx,0,dz);
             for(int dy=-3;dy<=3;dy++)if(solid(p(side,0,dy,0))||oldWalk.contains(p(side,0,dy,0)))return;
-            if(!oldWalk.contains(p(q,-dx,0,-dz)))return;
+            if(!oldWalk.contains(p(q,-dx,0,-dz))||!oldWalk.contains(p(q,-2*dx,0,-2*dz)))return;
+            // Keep the bridge's outer fascia continuous beneath the
+            // walking deck. The trim is physically attached to that deck.
+            if(Math.floorMod(dx==0?q.x():q.z(),7)==0){
+                var underside=p(q,0,-1,0);
+                if(free(underside))put(upper,underside,CHISELED_POLISHED_BLACKSTONE);
+            }
             int axis=dx==0?q.x():q.z();
             // If another road lies immediately above, leave the lower
             // crossing clear. Parapets must rest on the actual deck.
@@ -157,7 +164,7 @@ final class UrbanDetail {
             if(!reached.containsAll(required))return false;
             // All prior floor cells remain connected except those directly
             // occupied by trim/furniture or their immediate headroom.
-            for(var q:oldWalk)if(!reached.contains(q)&&!affected.contains(q))return false;
+            for(var q:oldWalk)if(!reached.contains(q)&&!affected.contains(q)&&!acceptedAffected.contains(q))return false;
             return true;
         }
         int install(Map<Pos,Stone> proposal){
@@ -169,7 +176,10 @@ final class UrbanDetail {
                 if(clear.remove(q))removedClear.add(q);
                 for(int y=1;y<=3;y++)affected.add(p(q,0,-y,0));
             }
-            if(connected(affected)){replaced.addAll(removedCuts);return proposal.size();}
+            if(connected(affected)){
+                replaced.addAll(removedCuts);acceptedAffected.addAll(affected);acceptedDetails.addAll(proposal.keySet());
+                return proposal.size();
+            }
             proposal.keySet().forEach(blocks::remove);cuts.addAll(removedCuts);clear.addAll(removedClear);
             return 0;
         }
@@ -190,19 +200,28 @@ final class UrbanDetail {
             // spatial groups when a global ornament batch is too ambitious.
             if(low==0&&!fixtures.isEmpty()){
                 var groups=new TreeMap<String,Map<Pos,Stone>>();
+                // Split only horizontally, keeping lamp bases and
+                // stacked furnishings together. Bounded regional checks.
                 fixtures.forEach((q,m)->{
-                    var r=region(q);groups.computeIfAbsent(r.x+":"+r.y+":"+r.z,k->new LinkedHashMap<>()).put(q,m);
+                    String key=Math.floorDiv(q.x(),48)+":"+Math.floorDiv(q.z(),48);
+                    groups.computeIfAbsent(key,k->new LinkedHashMap<>()).put(q,m);
                 });
                 for(var group:groups.values())low+=install(group);
             }
-            if(!connected(Set.of())&&high+low==0)throw new IllegalStateException("Detail paint altered connectivity");
+            if(!connected(Set.of()))throw new IllegalStateException("Detail pass altered connectivity");
+            int installedLights=0,installedRails=0;
+            for(var q:acceptedDetails){
+                var m=blocks.get(q);
+                if(m==LANTERN||m==SOUL_LANTERN)installedLights++;
+                if(m==POLISHED_BLACKSTONE_BRICK_WALL)installedRails++;
+            }
             var result=new CityBlueprint.SurveyedCity(old.districts(),old.routes(),new CityBlueprint.Piece(blocks,clear,old.geometry().anchors()),
                 new CityBlueprint.RockWorks(cuts,replaced,old.rockWorks().retainedShell()));
             if(!Walkability.audit(result,field).complete())throw new IllegalStateException("City detailing disconnected district");
             System.out.println("URBAN_DETAIL_PASS floorRegions="+rooms.size()+" detailedFloorRegions="+roomFinish.size()+
                 " streetRegions="+streets.size()+" detailedStreetRegions="+streetFinish.size()+" wallColumns="+wallBays+
                 " painted="+paint.size()+" upperInstalled="+high+" lowerInstalled="+low+
-                " proposedParapets="+rails+" proposedLights="+lamps+" proposedBenches="+benches);
+                " installedRails="+installedRails+" installedLights="+installedLights+" proposedBenches="+benches);
             return result;
         }
     }
