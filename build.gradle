@@ -59,3 +59,11 @@ tasks.register('minecraftApiProbe') {
         }
     }
 }
+
+
+tasks.register('monumentalPreview', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.MonumentalPreview'
+    jvmArgs '-Djava.awt.headless=true', '-Xmx2g'
+}
