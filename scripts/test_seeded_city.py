@@ -144,7 +144,7 @@ def state_at(sections,x,y,z):
     return str(palette[(packed>>((index%per_long)*bits))&((1<<bits)-1)]["Name"])
 
 def audit(world,expected):
-    errors=[]; counts=collections.Counter()
+    errors=[]; counts=collections.Counter(); by_material=collections.Counter(); by_chunk=collections.Counter()
     for (cx,cz),positions in sorted(expected.items()):
         chunk=read_chunk(world,cx,cz)
         sections={int(s["Y"]):s for s in chunk["sections"]}
@@ -156,8 +156,12 @@ def audit(world,expected):
             elif not wanted.startswith("#"):counts["masonry"]+=1
             if not ok:
                 counts["mismatch"]+=1
+                by_material[(wanted,actual)]+=1
+                by_chunk[(cx,cz)]+=1
                 if len(errors)<20:errors.append((x,y,z,wanted,actual))
     print("SEEDED AUDIT",world,dict(counts),"examples",errors,flush=True)
+    print("SEEDED MISMATCH TYPES",by_material.most_common(30),flush=True)
+    print("SEEDED MISMATCH CHUNKS",by_chunk.most_common(20),flush=True)
     return counts
 
 def audit_native(world,out):
