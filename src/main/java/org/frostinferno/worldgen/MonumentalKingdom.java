@@ -45,6 +45,7 @@ public final class MonumentalKingdom {
         final List<CityPlanner.District> districts=new ArrayList<>();
         final List<CityPlanner.Route> routes=new ArrayList<>();
         final List<Hub> hubs=new ArrayList<>();
+        boolean referenceStyle;
         Builder(MonumentalCavern.Field terrain){this.terrain=terrain;}
         boolean canMerge(CityBlueprint.Piece p){
             // Always iterate the new, small proposal rather than the
@@ -61,6 +62,11 @@ public final class MonumentalKingdom {
         boolean air(Pos p){return terrain.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;}
         Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
             var s=d.site();
+            if(referenceStyle&&d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=13){
+                var quarter=ReferenceLowerQuarter.generate(s,terrain.profile().seed());
+                var fit=fitGeometry(s,quarter.blocks(),List.of());
+                if(fit.isPresent()&&canMerge(fit.get()))return fit;
+            }
             // The paired open towers are reserved for important civic
             // landmarks and a minority of large residential ensembles.
             if(s.radius()>=24&&s.clearance()>=44&&
@@ -474,13 +480,17 @@ public final class MonumentalKingdom {
      * house generator as survival, but never replace the central study. */
     static SeededKingdom.Plan referenceLowerCity(SeededKingdom.Plan core,MonumentalCavern.Field terrain){
         try(var audit=Walkability.session()){
-            var base=core.city();var b=new Builder(terrain);
+            var base=core.city();var b=new Builder(terrain);b.referenceStyle=true;
             b.merge(base.geometry());b.districts.addAll(base.districts());b.routes.addAll(base.routes());
             var root=base.districts().getFirst().site();
             var reached=Walkability.reachableCity(base,terrain);
             // Real reachable edge exits, not imaginary connection points.
             for(int[] edge:new int[][]{{-84,-30},{86,-30},{0,0},{-62,-74},{66,-71},{-62,5},{66,6}}){
                 var q=new Pos(root.x()+edge[0],root.y(),root.z()+edge[1]);
+                if(reached.contains(q))b.hubs.add(new Hub(q,0,3));
+            }
+            for(int[] edge:new int[][]{{-62,-10,-74},{-62,-10,5},{66,-20,-71},{66,-20,6}}){
+                var q=new Pos(root.x()+edge[0],root.y()+edge[1],root.z()+edge[2]);
                 if(reached.contains(q))b.hubs.add(new Hub(q,0,3));
             }
             if(b.hubs.isEmpty())b.hubs.add(new Hub(new Pos(root.x(),root.y(),root.z()),0,3));
@@ -501,13 +511,28 @@ public final class MonumentalKingdom {
                 }
             }
             options.sort(Comparator.comparingDouble(Option::rank));
-            int houses=0,attempt=0;
+            int houses=0,attempt=0,quarters=0;
+            // Seek larger multi-house districts first, then grow smaller
+            // houses from their streets. Rank the gaps around accepted hubs.
             for(var q:options){
-                if(houses>=30||attempt++>=170)break;
+                if(quarters>=5||attempt++>=90)break;
+                if(b.addDistrict(q.x(),q.z(),18,26,CityPlanner.Kind.RESIDENCES)||
+                   b.addDistrict(q.x(),q.z(),14,24,CityPlanner.Kind.RESIDENCES)){
+                    quarters++;houses++;
+                }
+            }
+            var clusterOptions=new ArrayList<>(options);
+            clusterOptions.sort(Comparator.comparingDouble(q->q.rank()*.4+b.hubs.stream()
+                .filter(h->h.id()>0).mapToDouble(h->Math.hypot(q.x()-h.pos().x(),q.z()-h.pos().z()))
+                .min().orElse(100)));
+            attempt=0;
+            for(var q:clusterOptions){
+                if(houses>=30||attempt++>=220)break;
                 int radius=houses%4==0?13:houses%3==0?10:8;
                 var kind=houses%6==5?CityPlanner.Kind.HALL:CityPlanner.Kind.RESIDENCES;
                 if(b.addDistrict(q.x(),q.z(),radius,kind==CityPlanner.Kind.HALL?27:23,kind))houses++;
             }
+            System.out.println("REFERENCE_QUARTERS accepted="+quarters+" lowerDistricts="+houses);
             b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
             b.clear.removeAll(base.rockWorks().excavations());
             b.anchors.removeAll(base.rockWorks().replacements());
