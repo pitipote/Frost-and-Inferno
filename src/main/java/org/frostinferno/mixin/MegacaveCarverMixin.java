@@ -109,18 +109,18 @@ public abstract class MegacaveCarverMixin {
             for(int y=low;y<=Math.min(high,surface-24);y++) {
                 pos.set(x,y,z);
                 if(protectedAt.test(pos))continue;
-                BlockState state=chunk.getBlockState(pos);
                 if(dry) {
                     var zone=envelope.zone(x,y,z);
                     boolean outer=(nativeCities||monumental.isPresent())&&zone==CaveEnvelope.Zone.OUTSIDE&&envelope.outerSkin(x,y,z);
                     if(zone==CaveEnvelope.Zone.OUTSIDE&&!outer)continue;
+                    BlockState state=chunk.getBlockState(pos);
                     // Only natural, non-waterlogged water/lava in newly generated chunks.
                     // Preserve protected structures and the deterministic solid cavern skin.
                     boolean fluid=state.is(Blocks.WATER)||state.is(Blocks.LAVA);
                     boolean skin=outer||zone==CaveEnvelope.Zone.SKIN||y>=surface-24
                         ||structureSkin[(y-min)*256+dz*16+dx];
                     if(skin) {
-                        if(state.isAir()||fluid||(nativeCities&&(state.is(Blocks.GRAVEL)||state.is(Blocks.SAND)||state.is(Blocks.RED_SAND)))) {
+                        if(state.isAir()||fluid||((nativeCities||monumental.isPresent())&&(state.is(Blocks.GRAVEL)||state.is(Blocks.SAND)||state.is(Blocks.RED_SAND)))) {
                             chunk.setBlockState(pos,(y<0?Blocks.DEEPSLATE:Blocks.STONE).defaultBlockState(),0);
                             sealed++;
                         }
@@ -130,6 +130,7 @@ public abstract class MegacaveCarverMixin {
                         if(fluid)drained++;
                     }
                 } else {
+                    BlockState state=chunk.getBlockState(pos);
                     if(!frostinferno$carvable(state)||!state.getFluidState().isEmpty())continue;
                     if(MegacaveField.shouldCarve(cave,x,y,z,surface,min,max)) {
                         chunk.setBlockState(pos,air,0);carved++;
