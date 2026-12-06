@@ -22,5 +22,19 @@ public final class CliffArcadeChecks {
         Path out=Path.of("build/seeded-results/cliff-arcade");Files.createDirectories(out);
         PreviewExport.render(g.blocks(),out.resolve("arcade.png"),"Two-storey cliff gallery - actual masonry lining");
         System.out.println("CLIFF_ARCADE_PASS masonry="+g.blocks().size()+" excavations="+r.excavations().size()+" shell="+r.retainedShell().size()+" landings="+result.landings().size());
+        for(int levels=3;levels<=4;levels++){
+            var tall=CliffArcade.fit(terrain,new Pos(0,0,0),1,0,10,14,28,levels)
+                .orElseThrow(()->new AssertionError("Multi-level gallery failed"));
+            var tg=tall.geometry();var tr=tall.rock();
+            var carved=(CaveSurvey.Terrain)(x,y,z)->tr.excavations().contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+            var floors=Walkability.reachable(tg.blocks(),carved,tall.root());
+            if(!floors.containsAll(tall.landings()))throw new AssertionError("Multi-level stair disconnected");
+            if(tall.landings().size()!=levels*2)throw new AssertionError("Missing floor audit");
+            for(var p:tr.excavations())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Invalid cut");
+            for(var p:tr.retainedShell())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Invalid shell");
+            PreviewExport.render(tg.blocks(),out.resolve("arcade-"+levels+"-levels.png"),levels+"-storey excavated gallery");
+            System.out.println("CLIFF_STACK_PASS levels="+levels+" masonry="+tg.blocks().size()+" cuts="+tr.excavations().size()+" landings="+tall.landings().size());
+        }
+
     }
 }
