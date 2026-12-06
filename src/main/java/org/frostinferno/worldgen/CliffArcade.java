@@ -230,6 +230,19 @@ public final class CliffArcade {
                     masonry.clear();masonry.putAll(original);
                 }
             }
+            // Carved transverse ribs are part of the room architecture.
+            if(half>=9){
+                var original=new HashMap<>(masonry);
+                for(int story=0;story<levels;story++)
+                    VaultedHall.furnish(masonry,p(0,story*6,back-7),dx,dz,half-2,5,6,story==0);
+                CaveSurvey.Terrain finished=(x,y,z)->{
+                    int v=(x-origin.x())*dx+(z-origin.z())*dz;
+                    int u=-(x-origin.x())*dz+(z-origin.z())*dx;
+                    int h=y-origin.y();
+                    return v>=front&&v<=back&&Math.abs(u)<=half&&h>=0&&h<=height||cut.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+                };
+                if(!Walkability.reachable(masonry,finished,origin).containsAll(landings)){masonry.clear();masonry.putAll(original);}
+            }
             // Exact interior classification after stair/headroom edits.
             for(int v=front;v<=back;v++)for(int u=-half;u<=half;u++)for(int y=0;y<=height;y++){
                 var q=p(u,y,v);
