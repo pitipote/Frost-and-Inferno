@@ -52,51 +52,87 @@ public final class FusedCapital {
                 landings.add(p(x,y,cz-4));
             }
         }
+        // Taper each occupied body into distinct projecting pavilions.
+        // Setbacks expose real roof terraces and break the continuous
+        // rectangular envelope, without interrupting the lower shared floor.
+        int outerAt(Wing q,int y){
+            int shrink=(y/32)*(q.dome?5:3);
+            return Math.max(stairX+7,q.outer-shrink);
+        }
+        int endInset(Wing q,int y){
+            return Math.min((y/32)*4,Math.max(0,(q.z1-q.z0)/2-9));
+        }
         void wing(Wing q){
-            int x0=q.side>0?q.inner:-q.outer,x1=q.side>0?q.outer:-q.inner;
-            int center=(x0+x1)/2,cz=(q.z0+q.z1)/2;
+            int cz=(q.z0+q.z1)/2;
             for(int y=0;y<=q.top;y++){
                 int level=y%16;
+                int outer=outerAt(q,y),inset=endInset(q,y);
+                int x0=q.side>0?q.inner:-outer,x1=q.side>0?outer:-q.inner;
+                int z0=q.z0+inset,z1=q.z1-inset,center=(x0+x1)/2;
                 if(y%8==0){
-                    // Half-storeys recede behind the tall exterior bays.
-                    int inset=level==8&&y!=q.top?2:0;
-                    floor(x0+inset,x1-inset,q.z0+inset,q.z1-inset,y,DEEPSLATE_TILES);
+                    // A change of envelope leaves the previous section's
+                    // roof as a real occupied terrace, not floating bands.
+                    int lastOuter=outerAt(q,Math.max(0,y-1)),lastInset=endInset(q,Math.max(0,y-1));
+                    int a=q.side>0?q.inner:-lastOuter,c=q.side>0?lastOuter:-q.inner;
+                    int recess=level==8&&y!=q.top?2:0;
+                    floor(a+recess,c-recess,q.z0+lastInset+recess,q.z1-lastInset-recess,y,DEEPSLATE_TILES);
                 }
                 if(y==0||y==q.top||level==0)continue;
-                for(int x=x0;x<=x1;x++)for(int z=q.z0;z<=q.z1;z++){
-                    boolean ex=x==x0||x==x1,ez=z==q.z0||z==q.z1;
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                    boolean ex=x==x0||x==x1,ez=z==z0||z==z1;
                     if(!ex&&!ez)continue;
                     int axis=ex?z-cz:x-center;
-                    int bay=Math.abs(Math.floorMod(axis+5,10)-5);
-                    int aperture=level<=10?3:level<=12?2:level<=14?1:0;
+                    int bay=Math.abs(Math.floorMod(axis+6,12)-6);
+                    int aperture=level<=10?4:level<=12?3:level<=14?1:0;
                     if(!(ex&&ez)&&bay<=aperture&&level<=14)continue;
-                    set(x,y,z,bay>=4?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
-                    // Projected pilasters and carved capitals, not colour stripes.
-                    if(bay>=4&&level!=8){
-                        int xx=x+(x==x0?-1:x==x1?1:0),zz=z+(z==q.z0?-1:z==q.z1?1:0);
-                        if(Math.abs(xx)<=w&&Math.abs(zz)<=d)set(xx,y,zz,level==1||level>=13?CHISELED_TUFF:POLISHED_DEEPSLATE);
+                    set(x,y,z,bay>=5?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    // Real deep piers and moulded shoulders in a unified
+                    // dark palette. Don't lighten every structural band.
+                    if(bay>=5){
+                        int dx=x==x0?-1:x==x1?1:0,dz=z==z0?-1:z==z1?1:0;
+                        for(int depth=1;depth<=(level<=2||level>=13?2:1);depth++){
+                            int xx=x+dx*depth,zz=z+dz*depth;
+                            if(Math.abs(xx)<=w&&Math.abs(zz)<=d)
+                                set(xx,y,zz,level==1?CHISELED_TUFF:POLISHED_DEEPSLATE);
+                        }
                     }
                 }
             }
             for(int y=16;y<=q.top;y+=16){
-                for(int x=x0-1;x<=x1+1;x++)for(int z:new int[]{q.z0-1,q.z1+1})
+                int outer=outerAt(q,y-1),inset=endInset(q,y-1);
+                int x0=q.side>0?q.inner:-outer,x1=q.side>0?outer:-q.inner;
+                int z0=q.z0+inset,z1=q.z1-inset;
+                for(int x=x0-2;x<=x1+2;x++)for(int z:new int[]{z0-2,z0-1,z1+1,z1+2})
                     if(Math.abs(x)<=w&&Math.abs(z)<=d)set(x,y,z,POLISHED_DEEPSLATE);
-                for(int z=q.z0;z<=q.z1;z++)for(int x:new int[]{x0-1,x1+1})
+                for(int z=z0;z<=z1;z++)for(int x:new int[]{x0-2,x0-1,x1+1,x1+2})
                     if(Math.abs(x)<=w)set(x,y,z,POLISHED_DEEPSLATE);
             }
-            // Round colonnaded pavilion rising out of the inhabited wing.
-            int r=Math.min(Math.min((x1-x0)/2-2,(q.z1-q.z0)/2-2),Math.max(7,w/7));
+            int outer=outerAt(q,q.top-1),inset=endInset(q,q.top-1);
+            int x0=q.side>0?q.inner:-outer,x1=q.side>0?outer:-q.inner;
+            int center=(x0+x1)/2,z0=q.z0+inset,z1=q.z1-inset;
+            // Pavilions are now substantial upper storeys, not small
+            // decorative cupolas sitting on a large empty roof.
+            int r=Math.min(Math.min((x1-x0)/2-1,(z1-z0)/2-1),Math.max(7,w/5));
             if(q.dome&&r>=5){
-                int drum=Math.min(16,h-q.top-r-5);
+                int drum=Math.min(24,h-q.top-r-5);
                 if(drum>=7){
                     for(int y=1;y<=drum;y++)for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
                         int dd=x*x+z*z;
                         if(dd>r*r||dd<(r-2)*(r-2)&&y!=drum)continue;
                         double bay=Math.abs(Math.IEEEremainder(Math.atan2(z,x),Math.PI/4))/(Math.PI/8);
-                        if(y<drum-2&&bay<.65)continue;
+                        if(y<drum-2&&bay<.69)continue;
                         set(center+x,q.top+y,cz+z,bay>.72?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                     }
                     dome(center,cz,q.top+drum,r,Math.min(r+3,h-q.top-drum-2));
+                }
+            }else{
+                // Elongated hipped stone hall roof, with stepped eaves.
+                int height=Math.min(14,h-q.top-2);
+                for(int y=1;y<=height;y++){
+                    int xs=Math.min((x1-x0)/2,y),zs=Math.min((z1-z0)/2,y/2);
+                    for(int x=x0+xs;x<=x1-xs;x++)for(int z=z0+zs;z<=z1-zs;z++)
+                        if(x==x0+xs||x==x1-xs||z==z0+zs||z==z1-zs||y==height)
+                            set(x,q.top+y,z,DEEPSLATE_TILES);
                 }
             }
         }
@@ -140,10 +176,10 @@ public final class FusedCapital {
         }
         Design build(){
             int[] edges={-d+5,-d/3,d/3,d-5};
-            int common=Math.max(24,(h*40/100)/8*8);
+            int common=Math.max(24,(h*26/100)/8*8);
             for(int side:new int[]{-1,1})for(int i=0;i<3;i++){
                 int outer=Math.max(stairX+10,w-4-rng.nextInt(0,Math.max(2,w/7)));
-                int top=Math.min((h-24)/8*8,common+8*rng.nextInt(0,3)+(i==2?8:0));
+                int top=Math.min((h-28)/8*8,common+8*rng.nextInt(1,4)+(i==2?h/32*8:i==0?h/48*8:0));
                 var q=new Wing(side,inner,outer,edges[i],edges[i+1],top,i!=1||side<0);
                 wings.add(q);wing(q);
             }
@@ -172,7 +208,7 @@ public final class FusedCapital {
             for(int side:new int[]{-1,1}){
                 for(int i=0;i<2;i++){
                     var a=wings.get((side<0?0:3)+i);var c=wings.get((side<0?0:3)+i+1);
-                    for(int y=0;y<=Math.min(a.top,c.top);y+=8)
+                    for(int y=0;y<=Math.min(common,Math.min(a.top,c.top));y+=8)
                         passage(side*stairX-2,side*stairX+2,edges[i+1]-3,edges[i+1]+3,y);
                 }
             }
