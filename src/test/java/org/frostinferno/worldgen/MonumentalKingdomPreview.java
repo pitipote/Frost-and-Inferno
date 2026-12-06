@@ -41,6 +41,36 @@ public final class MonumentalKingdomPreview {
                 default->new MonumentalCavern.Profile(1024,-470,-2048,300,135,270,112);
             };
             var terrain=new MonumentalCavern.Field(p,min,max,(x,z)->-160,(x,y,z)->false);
+            int layered=0,connected=0;
+            if(p.ry()>=170){
+                // Probe actual undercuts, including each internal boundary.
+                for(var m:terrain.promontories()){
+                    int mx=p.x()+(int)Math.round(m.x()),mz=p.z()+(int)Math.round(m.z());
+                    for(int dx=-80;dx<=80;dx+=4)for(int dz=-80;dz<=80;dz+=4){
+                        int x=mx+dx,z=mz+dz;
+                        var spans=terrain.intervals(x,z);
+                        if(spans.size()!=2)continue;
+                        var lower=spans.getFirst();var upper=spans.getLast();
+                        int mid=(lower.floor()+lower.roof())/2;
+                        if(terrain.at(x,mid,z)!=CaveSurvey.Material.AIR)continue;
+                        layered++;
+                        var envelope=new CaveEnvelope(Math.floorDiv(x,16)*16,Math.floorDiv(z,16)*16,
+                            p.y()-p.ry()-64,p.y()+p.ry()+64,terrain);
+                        for(int y=lower.floor()-1;y<=upper.roof()+1;y++){
+                            boolean exact=terrain.at(x,y,z)==CaveSurvey.Material.AIR;
+                            if((envelope.zone(x,y,z)==CaveEnvelope.Zone.INTERIOR)!=exact)
+                                throw new AssertionError("Layered cave carver disagrees with terrain forecast");
+                        }
+                        // A low opening meeting the upper chamber at a
+                        // neighboring column gives a lateral connection.
+                        for(int[] dxy:new int[][]{{4,0},{-4,0},{0,4},{0,-4}})
+                            if(terrain.intervals(x+dxy[0],z+dxy[1]).size()==1&&
+                                terrain.at(x+dxy[0],mid,z+dxy[1])==CaveSurvey.Material.AIR)connected++;
+                    }
+                }
+                if(layered==0)throw new AssertionError("No genuine layered rock overhang");
+                System.out.println("ABYSSAL_OVERHANG_PASS layeredColumns="+layered+" lateralConnectionSamples="+connected);
+            }
             long start=System.nanoTime();
             var result=MonumentalKingdom.plan(terrain);
             System.out.println("MONUMENTAL_PLANNER_TIME ms="+(System.nanoTime()-start)/1000000);
