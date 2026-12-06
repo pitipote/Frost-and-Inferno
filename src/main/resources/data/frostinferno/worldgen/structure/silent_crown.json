@@ -1,6 +1,6 @@
 {
   "type": "frostinferno:silent_crown",
-  "biomes": "#minecraft:is_overworld",
+  "biomes": "#frostinferno:kingdom_biomes",
   "step": "underground_structures",
   "terrain_adaptation": "none",
   "spawn_overrides": {}
