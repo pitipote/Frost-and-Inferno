@@ -184,9 +184,13 @@ public final class ReferenceAcropolis {
             // bodies. Its upper section recedes into a different footprint
             // rather than extending the same rectangular walls indefinitely.
             hall(-14,14,-63,-39,0,6,0);
-            hall(-10,10,-60,-42,60,3,1);
-            pavilion(-15,-54,10,0,7,false);
-            pavilion(15,-55,9,0,6,true);
+            // The central sanctuary grows in several distinct setbacks.
+            // Keep the original connected stair core and silhouette below.
+            int royalLevels=4+(int)Math.floorMod(seed,2);
+            hall(-10,10,-60,-42,60,royalLevels,0);
+            hall(-7,7,-57,-45,60+royalLevels*10,1,1);
+            pavilion(-15,-54,10,0,8,false);
+            pavilion(15,-55,9,0,6+(int)Math.floorMod(seed>>>3,2),true);
             // Join the sanctuary's upper floors into the western pavilion.
             for(int y:new int[]{40,50,60,70})
                 path(-17,2,-56,-52,y);
@@ -219,11 +223,11 @@ public final class ReferenceAcropolis {
             // layered urban composition and Gondorian attached halls.
             // Each has a different roofline, width and use; no detached
             // houses at this scale. The central domes remain the highest.
-            hall(-81,-43,-43,-12,-10,4,1);
+            hall(-81,-43,-43,-12,-10,4+(int)Math.floorMod(seed>>>5,2),1);
             pavilion(-65,-36,10,-10,4,false);
             hall(-78,-43,1,29,-10,3,0);
             pavilion(-62,20,9,-10,3,true);
-            hall(43,83,-40,-10,-20,5,0);
+            hall(43,83,-40,-10,-20,5+(int)Math.floorMod(seed>>>7,2),0);
             pavilion(70,-24,11,-20,4,true);
             hall(43,77,2,33,-20,4,1);
             pavilion(66,25,9,-20,4,false);
@@ -421,7 +425,8 @@ public final class ReferenceAcropolis {
             " retainedShell="+retained.size()+" dressedRock="+replaced.size()+" excavations="+cuts.size());
         clear.removeAll(cuts);
         var root=design.root();
-        var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),86,100,1,false);
+        int height=design.blocks().keySet().stream().mapToInt(Pos::y).max().orElse(root.y())-root.y()+1;
+        var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),86,height,1,false);
         var city=new CityBlueprint.SurveyedCity(List.of(new CityPlanner.District(site,CityPlanner.Kind.PALACE)),List.of(),
             new CityBlueprint.Piece(blocks,clear,anchors),new CityBlueprint.RockWorks(cuts,replaced,retained));
         System.out.println("REFERENCE_ACROPOLIS masonry="+blocks.size()+" reachable="+reached.size()+" auditedLandings="+design.landings().stream().filter(reached::contains).count()+"/"+design.landings().size()+" excavatedRock="+cuts.size()+" dressedRock="+replaced.size());
