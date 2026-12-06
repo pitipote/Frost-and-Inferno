@@ -97,17 +97,10 @@ public final class NativeDecorationGuard {
             if(ctx==null||ctx.level!=level)return;
             var key=new SeededKingdom.ChunkKey(Math.floorDiv(chunk.getPos().getMinBlockX(),16),
                 Math.floorDiv(chunk.getPos().getMinBlockZ(),16));
-            // Vanilla features may write into the immediate neighbor chunks,
-            // including bulk ore writes that do not call WorldGenRegion.setBlock.
-            // Revalidate native pieces within this same writable worldgen region.
-            // No saved/full chunks or distant chunks are requested.
-            for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++) {
-                var neighbor=new SeededKingdom.ChunkKey(key.x()+dx,key.z()+dz);
-                if(Math.abs(neighbor.x()-Math.floorDiv(ctx.cave.x(),16))>7||
-                   Math.abs(neighbor.z()-Math.floorDiv(ctx.cave.z(),16))>7)continue;
-                var protection=ctx.forChunk(neighbor);
-                for(var p:protection.pieces)p.stabilize(level,ctx.structures,q->false);
-            }
+            // Only the owning chunk may commit a fragment. Neighbor features
+            // are constrained by permits(), never repaired via foreign writes.
+            var protection=ctx.forChunk(key);
+            for(var p:protection.pieces)p.stabilize(level,ctx.structures,q->false);
         }finally{ACTIVE.remove();}
     }
 }
