@@ -66,6 +66,13 @@ public final class SeededCityPlacement {
         }catch(IOException e){throw new UncheckedIOException(e);}
     }
     private static BlockPos pos(Pos p){return new BlockPos(p.x(),p.y(),p.z());}
+    private static String unsafeReason(ChunkAccess c,Pos p,Predicate<BlockPos> protectedAt) {
+        if(protectedAt.test(pos(p)))return "protected or outside native clip";
+        int x0=c.getPos().getMinBlockX(),z0=c.getPos().getMinBlockZ();
+        if(p.x()<x0||p.x()>=x0+16||p.z()<z0||p.z()>=z0+16)return "foreign chunk";
+        if(p.y()<c.getMinY()+8||p.y()>=c.getMinY()+c.getHeight()-8)return "build height";
+        return "surface height="+c.getHeight(Heightmap.Types.OCEAN_FLOOR_WG,p.x()-x0,p.z()-z0);
+    }
     private static boolean safe(ChunkAccess c,Pos p,Predicate<BlockPos> protectedAt) {
         int x0=c.getPos().getMinBlockX(),z0=c.getPos().getMinBlockZ();
         return p.x()>=x0&&p.x()<x0+16&&p.z()>=z0&&p.z()<z0+16
@@ -102,7 +109,7 @@ public final class SeededCityPlacement {
         // structure where vanilla caves removed it. Never overwrite mineral veins.
         var supports=new HashSet<>(geometry.anchors());supports.addAll(rock.retainedShell());
         for(var p:supports) {
-            if(!safe(chunk,p,protectedAt))return reject(chunk,p,"protected support or outside bounds");
+            if(!safe(chunk,p,protectedAt))return reject(chunk,p,"support "+unsafeReason(chunk,p,protectedAt));
             var s=chunk.getBlockState(pos(p));
             if(CityPlacement.naturalRock(s)&&s.getFluidState().isEmpty())continue;
             if(!excavatableOrVoid(s))return reject(chunk,p,"non-natural support");
@@ -110,15 +117,16 @@ public final class SeededCityPlacement {
         }
         var voids=new HashSet<>(geometry.clearance());voids.addAll(rock.excavations());
         for(var p:voids) {
-            if(!safe(chunk,p,protectedAt))return reject(chunk,p,"protected opening or outside bounds");
+            if(!safe(chunk,p,protectedAt))return reject(chunk,p,"opening "+unsafeReason(chunk,p,protectedAt));
             var s=chunk.getBlockState(pos(p));
             if(!excavatableOrVoid(s))return reject(chunk,p,"non-excavatable opening "+s);
             if(!s.isAir()||rock.excavations().contains(p))writes.put(p,Blocks.CAVE_AIR.defaultBlockState());
         }
         for(var e:geometry.blocks().entrySet()) {
             var p=e.getKey();
-            if(!safe(chunk,p,protectedAt))return reject(chunk,p,"protected masonry or outside bounds");
+            if(!safe(chunk,p,protectedAt))return reject(chunk,p,"masonry "+unsafeReason(chunk,p,protectedAt));
             var s=chunk.getBlockState(pos(p));
+            if(s.equals(CityPlacement.material(e.getValue())))continue;
             if(!excavatableOrVoid(s))return reject(chunk,p,"non-excavatable masonry "+s);
             writes.put(p,CityPlacement.material(e.getValue()));
         }
