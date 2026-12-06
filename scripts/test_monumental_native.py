@@ -7,6 +7,7 @@ import random
 import collections
 import pathlib
 import shutil
+import time
 import test_seeded_city as harness
 
 FULL=os.environ.get("FROST_FULL_AUDIT","false").lower()=="true"
@@ -18,6 +19,8 @@ OUT=harness.RESULTS/NAME
 PACK=WORLD/"datapacks"/"frost-deep-fixture"
 EXTRA=("initial-enabled-packs=vanilla,file/living-geology.zip\nlevel-type=minecraft:amplified\n" if V4 else
        "initial-enabled-packs=vanilla,file/frost-deep-fixture\nlevel-type=minecraft:normal\n")
+# Diagnostic only: this must not be interpreted as a gameplay optimization.
+if V4: EXTRA+="max-tick-time=300000\n"
 
 def write(name,value):
     p=PACK/name
@@ -82,7 +85,9 @@ def main():
     srv=harness.Server(NAME,EXTRA)
     center=(CENTER[0]//16,CENTER[1]//16)
     try:
+        started=time.monotonic()
         srv.load([center])
+        print(f"MONUMENTAL_FIRST_CHUNK_SECONDS {time.monotonic()-started:.3f}",flush=True)
         path=harness.PLANS/f"cave-{CENTER[0]}_{CENTER[1]}.tsv"
         def ready(line):
             if "FROST_MONUMENTAL_PLAN" in line and "districts=0" in line:
