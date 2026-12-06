@@ -276,6 +276,13 @@ public final class MonumentalKingdom {
         }
     }
     public static Optional<SeededKingdom.Plan> plan(MonumentalCavern.Field terrain){
+        try(var audit=Walkability.session()){return planInternal(terrain);}
+    }
+    private static void stage(String name,long start){
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))System.out.println("FROST_PLAN_STAGE "+name+" ms="+((System.nanoTime()-start)/1000000));
+    }
+    private static Optional<SeededKingdom.Plan> planInternal(MonumentalCavern.Field terrain){
+        long start=System.nanoTime();
         var p=terrain.profile();var b=new Builder(terrain);
         // Determine the royal platform altitude using the actual local rock
         // crown and try several footprints, without assuming every site fits.
@@ -355,13 +362,20 @@ public final class MonumentalKingdom {
             if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],11,23,CityPlanner.Kind.RESIDENCES);
         }
+        stage("districts",start);start=System.nanoTime();
         b.addLoops(28);
         b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
         if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
+        stage("initial-audit",start);start=System.nanoTime();
         city=VerticalDistricts.enrich(city,terrain,p.seed(),12);
+        stage("terraces",start);start=System.nanoTime();
         city=StreetFrontage.enrich(city,terrain,p.seed(),120);
+        stage("frontage",start);start=System.nanoTime();
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),10);
-        return Optional.of(SeededKingdom.partition(p.cavern(),city));
+        stage("cliffs",start);start=System.nanoTime();
+        var plan=SeededKingdom.partition(p.cavern(),city);
+        stage("partition",start);
+        return Optional.of(plan);
     }
 }
