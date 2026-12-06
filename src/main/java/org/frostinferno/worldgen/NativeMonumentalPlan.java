@@ -43,7 +43,10 @@ public final class NativeMonumentalPlan {
                 context.randomState(),context.seed(),profile.cavern(),h,radius);
             var field=new MonumentalCavern.Field(profile,h.getMinY(),h.getMinY()+h.getHeight()-1,caps::cap,reservation);
             var result=MonumentalKingdom.plan(field).filter(p->p.city().districts().size()>=8&&p.city().geometry().blocks().size()>=100000);
-            if(result.isPresent()&&Boolean.getBoolean("frostinferno.exportSeededPlan"))SeededCityPlacement.export(result.get());
+            if(result.isPresent()&&Boolean.getBoolean("frostinferno.exportSeededPlan")){
+                SeededCityPlacement.export(result.get());
+                exportCavernProbes(field,result.get());
+            }
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_MONUMENTAL_PLAN cave {},{} districts={} masonry={}",profile.x(),profile.z(),
                 result.map(p->p.city().districts().size()).orElse(0),result.map(p->p.city().geometry().blocks().size()).orElse(0));
             future.complete(result.map(p->new Result(p,KingdomSectors.split(p))));
@@ -53,5 +56,44 @@ public final class NativeMonumentalPlan {
             synchronized(CACHE){CACHE.remove(key,future);}
         }
         return future.join();
+    }
+    /** Deterministic independent air samples distributed around the chamber.
+     * Exclude every planned fragment and vanilla reservation: this tests the
+     * surrounding geology, rather than architecture that restores its own air. */
+    private static void exportCavernProbes(MonumentalCavern.Field field,SeededKingdom.Plan plan)
+            throws java.io.IOException {
+        var p=field.profile();
+        var rows=new ArrayList<String>();
+        rows.add("#profile\t"+p.x()+"\t"+p.y()+"\t"+p.z()+"\t"+p.rx()+"\t"+p.ry()+"\t"+p.rz());
+        for(int ray=0;ray<12;ray++){
+            double angle=ray*Math.PI/6;
+            for(int ring=0;ring<3;ring++){
+                double fraction=new double[]{0.45,0.65,0.83}[ring];
+                for(int offset:new int[]{0,-16,16,-32,32}){
+                    int x=p.x()+(int)Math.round(Math.cos(angle)*p.rx()*fraction-Math.sin(angle)*offset);
+                    int z=p.z()+(int)Math.round(Math.sin(angle)*p.rz()*fraction+Math.cos(angle)*offset);
+                    if(plan.fragments().containsKey(new SeededKingdom.ChunkKey(Math.floorDiv(x,16),Math.floorDiv(z,16))))continue;
+                    var col=field.column(x,z);
+                    int span=col.roof()-col.floor();
+                    if(span<36)continue;
+                    var probes=new ArrayList<String>();
+                    for(int i=1;i<=3;i++){
+                        int y=col.floor()+span*i/4;
+                        if(field.at(x,y,z)!=CaveSurvey.Material.AIR)break;
+                        probes.add(ray+"\t"+ring+"\t"+x+"\t"+y+"\t"+z);
+                    }
+                    if(probes.size()!=3)continue;
+                    rows.addAll(probes);break;
+                }
+            }
+        }
+        var dir=java.nio.file.Path.of("frost-seeded-plans");
+        java.nio.file.Files.createDirectories(dir);
+        var target=dir.resolve("geology-"+p.x()+"_"+p.z()+".tsv");
+        var tmp=java.nio.file.Files.createTempFile(dir,"geology-",".tmp");
+        try{
+            java.nio.file.Files.write(tmp,rows);
+            java.nio.file.Files.move(tmp,target,java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        }finally{java.nio.file.Files.deleteIfExists(tmp);}
     }
 }
