@@ -182,7 +182,22 @@ def audit_native(world,out):
             if str(child["id"])!="frostinferno:kingdom_fragment":
                 raise AssertionError("Unexpected native piece type")
             owners.add((int(child["ChunkX"]),int(child["ChunkZ"])))
-            if int(child["Version"])!=1:raise AssertionError("Invalid native piece version")
+            if int(child["Version"])!=2:raise AssertionError("Invalid native piece version")
+            # Validate the compact piece encoding against the exported plan;
+            # verify chunk-local positions and material IDs, not just counts.
+            cx,cz=int(child["ChunkX"]),int(child["ChunkZ"])
+            base=int(child["BB"][1])
+            materials=("deepslate_bricks","deepslate_tiles","polished_deepslate","stone_bricks","chiseled_stone_bricks","cobbled_deepslate")
+            seen={}
+            for raw in child["Masonry"]:
+                v=int(raw)
+                m=v>>20
+                if m<0 or m>=len(materials):raise AssertionError("Invalid packed material")
+                pos=(cx*16+(v&15),base+((v&0xfffff)>>8),cz*16+((v>>4)&15))
+                if pos in seen:raise AssertionError("Duplicate packed masonry")
+                seen[pos]="minecraft:"+materials[m]
+            want={p:v for p,v in expected[cx,cz].items() if v in {"minecraft:"+m for m in materials}}
+            if seen!=want:raise AssertionError("Packed masonry differs from plan")
         if owners!=set(expected):raise AssertionError("Native piece ownership differs from plan")
         reference_count=0
         packed=((z//16&0xffffffff)<<32)|(x//16&0xffffffff)
