@@ -120,3 +120,11 @@ tasks.register('verticalTerraceChecks', JavaExec) {
     mainClass = 'org.frostinferno.worldgen.VerticalTerraceChecks'
     jvmArgs '-Djava.awt.headless=true', '-Xmx1g'
 }
+
+
+tasks.register('v6ArchitectureChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.V6ArchitectureChecks'
+    jvmArgs '-Djava.awt.headless=true', '-Xmx2g'
+}
