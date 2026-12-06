@@ -577,8 +577,22 @@ public final class MonumentalCavern {
                     if(spans.isEmpty())return s.interior=new Column(1,0);
                 }
                 if(spans.isEmpty())return s.interior=new Column(1,0);
-                spans.sort(Comparator.comparingInt(Column::floor));
-                s.interior=spans.removeLast();s.lowerInterior=List.copyOf(spans);
+                // Fine formations are added only after the approved
+                // volumetric field has been intersected with its rock skin.
+                // Keep all occupied crown sites exactly as in V11.
+                var detailed=new ArrayList<Column>();
+                double fade=1-OrganicCaveDensity.protection(x-p.x(),z-p.z());
+                for(var span:spans){
+                    int gap=span.roof()-span.floor();
+                    if(gap<20||fade<.05){detailed.add(span);continue;}
+                    int rise=CaveTeeth.height(p.seed(),x,z,span.floor(),false);
+                    int drop=CaveTeeth.height(p.seed(),x,z,span.roof(),true);
+                    rise=(int)Math.round(Math.min(rise,gap/5)*fade);
+                    drop=(int)Math.round(Math.min(drop,gap/4)*fade);
+                    detailed.add(new Column(span.floor()+rise,span.roof()-drop));
+                }
+                detailed.sort(Comparator.comparingInt(Column::floor));
+                s.interior=detailed.removeLast();s.lowerInterior=List.copyOf(detailed);
                 return s.interior;
             }
             var c=s.raw;
