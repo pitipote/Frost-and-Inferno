@@ -124,6 +124,6 @@ def main():
     checked=expected if FULL else {k:expected[k] for k in samples}
     counts=harness.audit(WORLD,checked)
     if counts["mismatch"]:raise AssertionError("Deep native sample differs from generated plan")
-    print(f"MONUMENTAL_NATIVE_{\'FULL\' if FULL else \'SAMPLE\'}_PASS districts={n} masonry={masonry} checked_chunks={len(checked)} checked={counts['checked']}",flush=True)
+    print(f"MONUMENTAL_NATIVE_{'FULL' if FULL else 'SAMPLE'}_PASS districts={n} masonry={masonry} checked_chunks={len(checked)} checked={counts['checked']}",flush=True)
 
 if __name__=="__main__":main()
