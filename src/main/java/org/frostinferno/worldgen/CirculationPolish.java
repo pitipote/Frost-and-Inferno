@@ -213,6 +213,63 @@ final class CirculationPolish {
                 new CityBlueprint.RockWorks(cuts,replacements,old.rockWorks().retainedShell()));
         }
     }
+    /** Report additional defect candidates after decoration. Do not treat
+     * an ornamental roof, intentional window, or balcony as a proven bug. */
+    static CityBlueprint.SurveyedCity finalAudit(CityBlueprint.SurveyedCity city,MonumentalCavern.Field terrain){
+        var e=new Edit(city,terrain,Set.of());
+        var floating=new ArrayList<Pos>();var looseFixtures=new ArrayList<Pos>();
+        var slit=new HashSet<Pos>();var inaccessible=new HashSet<Pos>();
+        int[][] faces={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+        for(var q:e.blocks.keySet()){
+            var m=e.blocks.get(q);
+            boolean supported=false;
+            for(var d:faces)if(e.solid(p(q,d[0],d[1],d[2]))){supported=true;break;}
+            if(!supported&&!e.replacements.contains(q)&&!e.anchors.contains(q))floating.add(q);
+            if(m==LANTERN||m==SOUL_LANTERN||m==ANVIL||m==CAULDRON){
+                if(!e.solid(p(q,0,-1,0))&&
+                    ((m!=LANTERN&&m!=SOUL_LANTERN)||!e.solid(p(q,0,1,0))))looseFixtures.add(q);
+            }
+            if(!m.fullCube()||e.prior.contains(q)||!e.floor(q))continue;
+            // Only flag roofed floors with at least one nearby inaccessible
+            // floor; avoid reporting every decorative exposed roof tile.
+            boolean ceiling=false;
+            for(int y=4;y<=10;y++)if(e.solid(p(q,0,y,0))){ceiling=true;break;}
+            if(ceiling)inaccessible.add(q);
+        }
+        // Thin, exposed slots between neighboring accessible decks.
+        for(var q:e.prior)for(var d:new int[][]{{1,0},{0,1}})for(int w=1;w<=2;w++){
+            if(!e.prior.contains(p(q,d[0]*(w+1),0,d[1]*(w+1))))continue;
+            for(int i=1;i<=w;i++){
+                var a=p(q,d[0]*i,0,d[1]*i);
+                if(e.drop(a)&&e.air(p(a,0,1,0))&&e.air(p(a,0,2,0)))slit.add(a);
+            }
+        }
+        // Only remove truly detached, non-walkable decorative blocks.
+        // Never remove full structural cubes, rock replacements, or
+        // unsupported-looking geometry that is attached to a building.
+        int removed=0;
+        var loose=new TreeSet<Pos>(ORDER);loose.addAll(floating);loose.addAll(looseFixtures);
+        for(var q:loose){
+            var m=e.blocks.get(q);
+            if(m==null||m.fullCube()||e.replacements.contains(q)||e.anchors.contains(q))continue;
+            if(m!=LANTERN&&m!=SOUL_LANTERN&&m!=ANVIL&&m!=CAULDRON)continue;
+            if(e.blocks.containsKey(p(q,0,1,0)))continue;
+            e.blocks.remove(q);removed++;
+        }
+        var result=e.snapshot();
+        if(!Walkability.reachableCity(result,terrain).containsAll(e.prior)||
+            !Walkability.audit(result,terrain).complete())return city;
+        var unresolvedTips=e.tips();
+        System.out.println("CITY_QUALITY_AUDIT openTips="+unresolvedTips.size()+
+            " exposedSlotCells="+slit.size()+" detachedBlocks="+floating.size()+
+            " looseFixtures="+looseFixtures.size()+" removedFixtures="+removed+
+            " inaccessibleRoofedFloorCells="+inaccessible.size());
+        for(var tip:unresolvedTips.stream().limit(20).toList())System.out.println("CITY_QUALITY_TIP "+tip);
+        System.out.println("CITY_QUALITY_SLOT_EXAMPLES "+slit.stream().sorted(ORDER).limit(12).toList());
+        System.out.println("CITY_QUALITY_DETACHED_EXAMPLES "+floating.stream().sorted(ORDER).limit(12).toList());
+        System.out.println("CITY_QUALITY_INACCESSIBLE_EXAMPLES "+inaccessible.stream().sorted(ORDER).limit(12).toList());
+        return result;
+    }
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity old,MonumentalCavern.Field terrain,boolean reference){
         var protect=new HashSet<Pos>();
         if(reference){
@@ -232,7 +289,10 @@ final class CirculationPolish {
             }
         }
         var afterEntrance=e.snapshot();
-        if(!Walkability.reachableCity(afterEntrance,terrain).containsAll(e.prior))afterEntrance=old;
+        if(!Walkability.reachableCity(afterEntrance,terrain).containsAll(e.prior)){
+            System.out.println("CIRCULATION_ENTRANCE_ROLLBACK");
+            afterEntrance=old;linked=0;unresolved++;
+        }
         e=new Edit(afterEntrance,terrain,protect);
         var tips=e.tips();var changed=new HashSet<Pos>();
         // Bound the finishing budget, log every unprocessed candidate.
