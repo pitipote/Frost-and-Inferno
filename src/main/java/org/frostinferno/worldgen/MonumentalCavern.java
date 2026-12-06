@@ -22,6 +22,7 @@ public final class MonumentalCavern {
             if(rx<280||rx>600||rz<260||rz>500||ry<115||ry>250)
                 throw new IllegalArgumentException("Invalid monumental cavern profile");
         }
+        public int shapeFamily(){return (int)Math.floorMod(hash(seed^0x53484150454cL),4);}
         public MegacaveField.Cavern cavern(){return new MegacaveField.Cavern(x,y,z,rx,ry,rz,seed);}
     }
     private static long hash(long a){
@@ -40,7 +41,13 @@ public final class MonumentalCavern {
         long xx=(long)gx*GRID+GRID/2+rng.nextInt(-200,201),zz=(long)gz*GRID+GRID/2+rng.nextInt(-200,201);
         if(xx<Integer.MIN_VALUE+1024L||xx>Integer.MAX_VALUE-1024L||zz<Integer.MIN_VALUE+1024L||zz>Integer.MAX_VALUE-1024L)return Optional.empty();
         int y=minY+Math.min(height/3,560)+rng.nextInt(-30,31);
-        return Optional.of(new Profile((int)xx,y,(int)zz,rng.nextInt(400,601),rng.nextInt(170,251),rng.nextInt(325,501),s));
+        // Keep the rare grid and seed-dependent center unchanged, but give
+        // caverns a broad correlated size distribution with distinct aspect ratios.
+        int rx=rng.nextInt(400,601),ry=rng.nextInt(170,251),rz=rng.nextInt(325,501);
+        int tier=(int)Math.floorMod(hash(s^0x53495a4546414dL),10);
+        if(tier<3){rx=Math.max(280,rx*68/100);ry=Math.max(115,ry*67/100);rz=Math.max(260,rz*71/100);}
+        else if(tier<6){rx=Math.max(330,rx*83/100);ry=Math.max(140,ry*84/100);rz=Math.max(280,rz*85/100);}
+        return Optional.of(new Profile((int)xx,y,(int)zz,rx,ry,rz,s));
     }
     /** Lower the same rare cavern under the active terrain. The horizontal
      * grid, radii and seed never change. The central massif requires a
@@ -145,13 +152,26 @@ public final class MonumentalCavern {
             if(Math.abs(dx)>p.rx()*1.14||Math.abs(dz)>p.rz()*1.14)return new Column(1,0);
             double broad=noise(p.seed(),dx/92,dz/92),fine=noise(p.seed()^38,dx/23,dz/23);
             double nx=dx/p.rx(),nz=dz/p.rz();
-            double lobe=0.15*Math.sin(Math.atan2(nz,nx)*3+rotation)+0.13*broad+0.045*fine;
+            double angle=Math.atan2(nz,nx);
+            double family=switch(p.shapeFamily()){
+                case 0->0.15*Math.sin(angle*3+rotation);
+                case 1->0.18*Math.cos(angle*2+rotation)+0.08*Math.sin(angle*5-rotation);
+                case 2->0.19*Math.sin(angle*4+rotation)+0.07*Math.cos(angle*7+rotation);
+                default->0.14*Math.sin(angle*3+rotation)+0.12*Math.cos(angle*2-rotation);
+            };
+            // Warped lobes produce asymmetrical chambers and constrictions,
+            // bounded by the existing sector/grid ownership envelope.
+            double lobe=Math.max(-0.31,Math.min(0.28,family+0.13*broad+0.045*fine));
             double radius=nx*nx+nz*nz;
             var side=gallery(dx,dz,cap);
             if(radius>=1+lobe)return side;
             double section=Math.sqrt(Math.max(0,1-radius/(1+lobe)));
             double floor=p.y()-p.ry()*section+10*broad+5*fine;
             double roof=p.y()+p.ry()*section+17*broad+6*fine;
+            double outerShape=smooth((Math.hypot(dx,dz)-130)/110);
+            double fractured=noise(p.seed()^0x524f434b46414345L,dx/49,dz/49);
+            floor+=outerShape*(10*fractured+5*noise(p.seed()^0x464c4f4f52L,dx/13,dz/13));
+            roof+=outerShape*(18*fractured+8*noise(p.seed()^0x524f4f46L,dx/19,dz/19));
             // Broad basins and deeper valleys vary by seed, outside the palace precinct.
             if(p.ry()>=170){
                 double outer=smooth((Math.hypot(dx,dz)-160)/120);
