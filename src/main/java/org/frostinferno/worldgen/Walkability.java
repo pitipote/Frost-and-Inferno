@@ -45,13 +45,34 @@ public final class Walkability {
     public static boolean connects(Map<Pos,StoneArchitecture.Stone> blocks,CaveSurvey.Terrain terrain,Pos from,Pos to) {
         return reachable(blocks,terrain,from).contains(to);
     }
+    /** Scoped one-entry memo of the last audited immutable city. A new
+     * geometry or terrain always invalidates it. Never cached across plans. */
+    static final class Session implements AutoCloseable {
+        private CityBlueprint.SurveyedCity city;
+        private CaveSurvey.Terrain terrain;
+        private Set<Pos> visited;
+        private final Session previous;
+        private Session(){previous=ACTIVE.get();ACTIVE.set(this);}
+        @Override public void close(){city=null;terrain=null;visited=null;if(previous==null)ACTIVE.remove();else ACTIVE.set(previous);}
+    }
+    private static final ThreadLocal<Session> ACTIVE=new ThreadLocal<>();
+    static Session session(){return new Session();}
+    static Set<Pos> reachableCity(CityBlueprint.SurveyedCity city,CaveSurvey.Terrain terrain){
+        var cache=ACTIVE.get();
+        if(cache!=null&&cache.city==city&&cache.terrain==terrain)return cache.visited;
+        if(city.districts().isEmpty())return Set.of();
+        var royal=city.districts().getFirst().site();
+        var cuts=city.rockWorks().excavations();
+        CaveSurvey.Terrain finished=cuts.isEmpty()?terrain:
+            (x,y,z)->cuts.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+        var visited=Collections.unmodifiableSet(reachable(city.geometry().blocks(),finished,new Pos(royal.x(),royal.y(),royal.z())));
+        if(cache!=null){cache.city=city;cache.terrain=terrain;cache.visited=visited;}
+        return visited;
+    }
     public static Report audit(CityBlueprint.SurveyedCity city,CaveSurvey.Terrain terrain) {
         var districts=city.districts();
         if(districts.isEmpty())return new Report(0,0,0,List.of());
-        var royal=districts.getFirst().site();
-        var cuts=city.rockWorks().excavations();
-        CaveSurvey.Terrain finished=(x,y,z)->cuts.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
-        var visited=reachable(city.geometry().blocks(),finished,new Pos(royal.x(),royal.y(),royal.z()));
+        var visited=reachableCity(city,terrain);
         List<Integer> missing=new ArrayList<>();
         for(var d:districts) {
             var s=d.site();
