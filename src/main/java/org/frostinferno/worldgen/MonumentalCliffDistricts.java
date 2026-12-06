@@ -31,10 +31,14 @@ public final class MonumentalCliffDistricts {
         var palace=districts.getFirst().site();
         var root=new Pos(palace.x(),palace.y(),palace.z());
         var reached=Walkability.reachableCity(base,terrain);
+        // Spatial stratification: keep the best approach to each distinct
+        // face/elevation cell, rather than spending the entire budget on
+        // hundreds of adjacent treads around one inaccessible cliff.
+        record FaceCell(int x,int y,int z,int dx,int dz){}
+        Map<FaceCell,Candidate> cells=new HashMap<>();
         List<Candidate> options=new ArrayList<>();
         for(var p:reached){
-            if(Math.floorMod(p.x()+p.z(),4)!=0||
-                Math.hypot(p.x()-palace.x(),p.z()-palace.z())<palace.radius()+8)continue;
+            if(Math.floorMod(p.x()+p.z(),4)!=0)continue;
             for(var d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
                 for(int v=2;v<=26;v++){
                     var m=terrain.at(p.x()+d[0]*v,p.y()+2,p.z()+d[1]*v);
@@ -47,11 +51,17 @@ public final class MonumentalCliffDistricts {
                         height=h;
                     }
                     if(height<8)continue;
-                    options.add(new Candidate(p,d[0],d[1],v,height,hash(seed^p.x()*73428767L^p.y()*131071L^p.z()*912931L^d[0]*31L^d[1]*73L)));
+                    var candidate=new Candidate(p,d[0],d[1],v,height,hash(seed^p.x()*73428767L^p.y()*131071L^p.z()*912931L^d[0]*31L^d[1]*73L));
+                    var key=new FaceCell(Math.floorDiv(p.x()+d[0]*v,12),Math.floorDiv(p.y(),8),
+                        Math.floorDiv(p.z()+d[1]*v,12),d[0],d[1]);
+                    cells.merge(key,candidate,(a,b)->b.height()>a.height()||
+                        b.height()==a.height()&&(b.front()<a.front()||
+                        b.front()==a.front()&&b.rank()<a.rank())?b:a);
                     break;
                 }
             }
         }
+        options.addAll(cells.values());
         options.sort(Comparator.comparingInt(Candidate::height).reversed().thenComparingLong(Candidate::rank)
             .thenComparingInt(c->c.street.x()).thenComparingInt(c->c.street.y()).thenComparingInt(c->c.street.z())
             .thenComparingInt(Candidate::dx).thenComparingInt(Candidate::dz));
