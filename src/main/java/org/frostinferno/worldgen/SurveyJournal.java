@@ -9,7 +9,7 @@ import java.util.zip.*;
  * saved: plans and snapshots must always be recomputed from live terrain.
  * Invalid or version-mismatched data fails closed. */
 public final class SurveyJournal {
-    private static final int MAGIC=0x46534A31, MAX_CHUNKS=225, MAX_HEIGHT=1024;
+    private static final int MAGIC=0x46534A31, MAX_CHUNKS=225, MAX_HEIGHT=4096;
     public record Entry(int x,int z,int minY,int height,BitSet protection) {
         public Entry {
             Objects.requireNonNull(protection);
