@@ -45,6 +45,14 @@ public abstract class MegacaveCarverMixin {
         var cave=candidate.get();
         if(x0>cave.x()+cave.rx()*1.16 || x0+15<cave.x()-cave.rx()*1.16 ||
            z0>cave.z()+cave.rz()*1.16 || z0+15<cave.z()-cave.rz()*1.16) return;
+        var caps=NativeKingdomStructure.enabled()||SeededCityPlacement.enabled()?
+            WorldgenSurfaceCache.caps((NoiseBasedChunkGenerator)(Object)this,random,chunk):null;
+        if(monumental.isPresent()){
+            monumental=MonumentalCavern.fitDepth(monumental.get(),chunk.getMinY(),
+                chunk.getMinY()+chunk.getHeight()-1,caps::cap);
+            if(monumental.isEmpty())return;
+            cave=monumental.get().cavern();
+        }
         // References also include distant/surface structures. Only protect starts intersecting
         // this chunk's underground carving interval; unrelated surface villages are harmless.
         int min=chunk.getMinY(), max=min+chunk.getHeight()-1;
@@ -57,12 +65,12 @@ public abstract class MegacaveCarverMixin {
         boolean seeded=SeededCityPlacement.enabled();
         boolean nativeCities=NativeKingdomStructure.enabled();
         boolean dry=nativeCities||seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
-        var caps=nativeCities||seeded?WorldgenSurfaceCache.caps((NoiseBasedChunkGenerator)(Object)this,random,chunk):null;
+        final var fittedCave=cave;
         var deepField=monumental.isPresent()?new MonumentalCavern.Field(monumental.get(),min,max,caps::cap,(x,y,z)->false):null;
         var envelope=dry?new CaveEnvelope(x0,z0,low,high,
             (x,y,z)->deepField!=null?deepField.inside(x,y,z):
-                caps==null?MegacaveField.shouldCarve(cave,x,y,z,320,min,max):
-                caps.inside(cave,x,y,z,min,max)):null;
+                caps==null?MegacaveField.shouldCarve(fittedCave,x,y,z,320,min,max):
+                caps.inside(fittedCave,x,y,z,min,max)):null;
         boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
         boolean[] structureSkin=dry?new boolean[protectedBlocks.length]:null;
         int protectedCount=0;
