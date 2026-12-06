@@ -381,6 +381,26 @@ public final class SurveyChecks {
             var bits=new java.util.BitSet();bits.set(1300*256);
             var deepMask=new SurveyJournal.Entry(0,0,-1024,1408,bits);
             require(deepMask.protection().get(1300*256),"Deep chunk provenance");
+            for(int radius:new int[]{40,48}) {
+                int clearance=radius==40?76:96;
+                var site=new CityPlanner.Site(0,0,-500,0,radius,clearance,1,false);
+                var district=new CityPlanner.District(site,CityPlanner.Kind.PALACE);
+                var palace=StoneArchitecture.generate(district,99L);
+                require(palace.blocks().size()>15000,"Monumental palace masonry volume");
+                require(palace.equals(StoneArchitecture.generate(district,99L)),"Deterministic monumental palace");
+                int height=0;
+                for(var pos:palace.blocks().keySet()) {
+                    require((long)pos.x()*pos.x()+(long)pos.z()*pos.z()<=radius*radius
+                        &&pos.y()>=site.y()&&pos.y()<site.y()+clearance-1,"Monumental palace envelope");
+                    height=Math.max(height,pos.y()-site.y());
+                }
+                require(height>=65,"Monumental royal skyline");
+                System.out.println("Monumental palace: radius="+radius+" height="+height+" blocks="+palace.blocks().size());
+            }
+            require(CitySurveyCoordinator.surveyRadius(c)==9,"Expanded deep survey radius");
+            var extended=new CaveSurvey.Bounds(-144,floor-32,-144,159,floor+136,159);
+            long cells=(long)(extended.maxX()-extended.minX()+1)*(extended.maxY()-extended.minY()+1)*(extended.maxZ()-extended.minZ()+1);
+            require(cells<=16_000_000L,"Expanded survey bounded memory");
             System.out.println("Abyssal profile: "+caves+" rare caves, "+kingdoms+" kingdom sites; tall envelope and deep mask checks passed");
         } finally {
             if(previous==null)System.clearProperty("frostinferno.abyssalCaverns");
