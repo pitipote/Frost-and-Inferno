@@ -368,6 +368,37 @@ public final class CliffArcade {
                 };
                 if(!Walkability.reachable(masonry,finished,origin).containsAll(landings)){masonry.clear();masonry.putAll(original);}
             }
+            // Deep excavations contain a sequence of connected rooms,
+            // not an uninterrupted rectangular hall on every floor.
+            // A transverse carved screen leaves a broad central arch
+            // and two subsidiary aisles through the stone.
+            if(half>=11&&depth>=24){
+                for(int story=0;story<levels;story++){
+                    int base=story*6;
+                    int v=front+depth/2;
+                    var additions=new HashMap<Pos,Stone>();
+                    for(int u=-half+1;u<half;u++){
+                        int distance=Math.min(Math.abs(u),Math.min(Math.abs(u-half/2),Math.abs(u+half/2)));
+                        for(int y=1;y<=5;y++){
+                            int aperture=y<=3?2:y==4?1:0;
+                            if(distance<=aperture)continue;
+                            var q=p(u,base+y,v);
+                            if(masonry.containsKey(q))continue;
+                            additions.put(q,y==1?CHISELED_TUFF:y==5?STONE_BRICKS:POLISHED_DEEPSLATE);
+                        }
+                    }
+                    var combined=new HashMap<>(masonry);combined.putAll(additions);
+                    CaveSurvey.Terrain finished=(x,y,z)->{
+                        int vv=(x-origin.x())*dx+(z-origin.z())*dz;
+                        int uu=-(x-origin.x())*dz+(z-origin.z())*dx;
+                        int h=y-origin.y();
+                        return vv>=front&&vv<=back&&Math.abs(uu)<=half&&h>=0&&h<=height||
+                            cut.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+                    };
+                    if(Walkability.reachable(combined,finished,origin).containsAll(landings))
+                        masonry.putAll(additions);
+                }
+            }
             // Exact interior classification after stair/headroom edits.
             for(int v=front;v<=back;v++)for(int u=-half;u<=half;u++)for(int y=0;y<=height;y++){
                 var q=p(u,y,v);
