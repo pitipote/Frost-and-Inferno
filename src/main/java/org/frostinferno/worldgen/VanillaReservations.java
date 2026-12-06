@@ -35,7 +35,7 @@ public final class VanillaReservations {
     public static SeededKingdom.Reservation predict(RegistryAccess registries,ChunkGeneratorStructureState state,
             StructureTemplateManager templates,NoiseBasedChunkGenerator generator,RandomState random,long seed,
             MegacaveField.Cavern cave,LevelHeightAccessor height,int radius) {
-        if(radius<1||radius>36)throw new IllegalArgumentException("Invalid reservation radius");
+        if(radius<1||radius>46)throw new IllegalArgumentException("Invalid reservation radius");
         int cx=Math.floorDiv(cave.x(),16),cz=Math.floorDiv(cave.z(),16);
         int side=radius*2+1,extent=side*16;
         int x0=(cx-radius)*16,z0=(cz-radius)*16;
@@ -45,6 +45,7 @@ public final class VanillaReservations {
         int starts=0,pieces=0;
         for(var holder:state.possibleStructureSets()) {
             var set=holder.value();
+            if(set.structures().stream().allMatch(e->e.structure().value() instanceof NativeKingdomStructure))continue;
             for(int x=cx-radius-8;x<=cx+radius+8;x++)for(int z=cz-radius-8;z<=cz+radius+8;z++) {
                 if(!set.placement().isStructureChunk(state,x,z))continue;
                 var entries=new ArrayList<>(set.structures());
