@@ -56,6 +56,18 @@ public final class CliffArcadeChecks {
         if(!Walkability.reachable(cg.blocks(),carvedTerrain,carvedFace.root()).containsAll(carvedFace.landings()))
             throw new AssertionError("Irregular cliff circulation disconnected");
         PreviewExport.render(cg.blocks(),out.resolve("irregular-cliff-relief.png"),"Architecture following an uneven rock face");
+        // The default isometric view faces the back of this eastward
+        // excavation. Rotate for the visible face and expose the interior
+        // in a separate diagnostic cutaway, without changing block geometry.
+        var frontView=new HashMap<Pos,StoneArchitecture.Stone>();
+        var sectionView=new HashMap<Pos,StoneArchitecture.Stone>();
+        for(var e:cg.blocks().entrySet()){
+            var q=e.getKey();var rotated=new Pos(-q.x(),q.y(),-q.z());
+            frontView.put(rotated,e.getValue());
+            if(q.y()<18&&q.z()>=0)sectionView.put(rotated,e.getValue());
+        }
+        PreviewExport.render(frontView,out.resolve("irregular-cliff-front.png"),"Exterior-facing view of actual carved facade");
+        PreviewExport.render(sectionView,out.resolve("irregular-cliff-cutaway.png"),"Cutaway of actual three-level cliff interior");
         System.out.println("CLIFF_RELIEF_PASS distinctFaceDepths="+depths.size());
         for(int levels=3;levels<=4;levels++){
             var tall=CliffArcade.fit(terrain,new Pos(0,0,0),1,0,10,14,28,levels)
