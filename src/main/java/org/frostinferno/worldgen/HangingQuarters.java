@@ -10,11 +10,19 @@ import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
  * previous public walking surfaces remain accessible. Lab only. */
 final class HangingQuarters {
     private HangingQuarters(){}
-    private record Site(Pos start,int dx,int dz,int distance,int half,int depth,int levels,long rank){}
+    private record Site(Pos start,int dx,int dz,int distance,int half,int depth,int levels,int rise,long rank){
+        int grade(int v){
+            // Preserve the original street junction; the approach rises
+            // gradually to the selected cliff's actual room elevation.
+            double t=Math.max(0,Math.min(1,(v-2)/(double)Math.max(1,distance-5)));
+            return (int)Math.round(rise*t);
+        }
+        int altitude(){return start.y()+rise;}
+    }
     private static final Comparator<Pos> ORDER=Comparator.comparingInt(Pos::x)
         .thenComparingInt(Pos::z).thenComparingInt(Pos::y);
     private static Pos pos(Site s,int u,int y,int v){
-        return new Pos(s.start.x()+s.dx*v-s.dz*u,s.start.y()+y,s.start.z()+s.dz*v+s.dx*u);
+        return new Pos(s.start.x()+s.dx*v-s.dz*u,s.start.y()+s.grade(v)+y,s.start.z()+s.dz*v+s.dx*u);
     }
     private static CaveSurvey.Material at(CaveSurvey.Terrain t,Pos p){return t.at(p.x(),p.y(),p.z());}
     private static boolean rock(CaveSurvey.Terrain t,Pos p){return at(t,p)==CaveSurvey.Material.ROCK;}
@@ -189,7 +197,7 @@ final class HangingQuarters {
                 new CityBlueprint.RockWorks(allCuts,allReplace,old.rockWorks().retainedShell()));
             if(!Walkability.reachableCity(result,t).containsAll(landings)||!Walkability.audit(result,t).complete())return Optional.empty();
             System.out.println("HANGING_QUARTER_PASS center="+center+" levels="+levels+" visible="+visible+"/"+n+
-                " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f);
+                " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise);
             return Optional.of(result);
         }
     }
@@ -210,32 +218,70 @@ final class HangingQuarters {
             for(int dz:new int[]{0,-1,1}){
                 int dx=dz==0?side:0;
                 for(int distance=12;distance<=105;distance+=3){
-                    var s=new Site(q,dx,dz,distance,8,11,2,OrganicCaveDensity.hash(profile.seed()^q.x()*73428767L^q.y()*131071L^q.z()*912931L^distance));
-                    if(!air(terrain,pos(s,0,3,distance-3))||!rock(terrain,pos(s,0,4,distance+6)))continue;
-                    if(!air(terrain,pos(s,0,9,distance-3))||!rock(terrain,pos(s,0,9,distance+7)))continue;
-                    candidates.add(s);break;
+                    for(int rise:new int[]{0,-8,8,-16,16,-24,24,-32,32}){
+                        if(Math.abs(rise)*3>distance-5)continue;
+                        var s=new Site(q,dx,dz,distance,8,11,2,rise,OrganicCaveDensity.hash(profile.seed()^q.x()*73428767L^q.y()*131071L^q.z()*912931L^distance^rise*73939L));
+                        if(!air(terrain,pos(s,0,3,distance-3))||!rock(terrain,pos(s,0,4,distance+6)))continue;
+                        if(!air(terrain,pos(s,0,9,distance-3))||!rock(terrain,pos(s,0,9,distance+7)))continue;
+                        // Reject a route running through an occupied room
+                        // before expensive rock and masonry validation.
+                        boolean obstructed=false;int open=0;
+                        for(int v=3;v<distance-3;v+=3){
+                            var h=pos(s,0,2,v);
+                            if(base.geometry().blocks().containsKey(h)||base.geometry().anchors().contains(h)){
+                                obstructed=true;break;
+                            }
+                            if(air(terrain,h))open++;
+                        }
+                        if(obstructed||open<Math.max(1,(distance-6)/9))continue;
+                        candidates.add(s);
+                    }
+                    // Continue surveying other cliff depths: a shallow
+                    // rock outcrop need not hide a taller usable wall.
                 }
             }
         }
-        candidates.sort(Comparator.comparingInt((Site s)->s.distance).thenComparingLong(Site::rank));
+        candidates.sort(Comparator.comparingInt((Site s)->s.distance+Math.abs(s.rise)/3).thenComparingLong(Site::rank));
         // Round-robin height bands and sides so the attempt budget is
         // not exhausted on one particularly crowded upper terrace.
         var bands=new TreeMap<String,ArrayDeque<Site>>();
         for(var s:candidates){
-            String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.start.y(),15);
+            String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.altitude(),15);
             bands.computeIfAbsent(key,k->new ArrayDeque<>()).add(s);
         }
         candidates.clear();
         while(bands.values().stream().anyMatch(q->!q.isEmpty()))
             for(var queue:bands.values())if(!queue.isEmpty())candidates.add(queue.removeFirst());
         var accepted=new ArrayList<Pos>();int attempts=0;
+        // A bounded diverse pool prevents one rich horizontal ledge
+        // from consuming the entire budget. Retain multiple alternatives
+        // in each side/elevation band, then favor uncovered elevations.
+        var pool=new ArrayList<Site>();
+        var quotas=new HashMap<String,Integer>();
         for(var s:candidates){
-            if(accepted.size()>=limit||attempts>=420)break;
+            String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.altitude(),10);
+            if(quotas.merge(key,1,Integer::sum)<=90)pool.add(s);
+        }
+        while(!pool.isEmpty()&&accepted.size()<limit&&attempts<640){
+            int best=0;double score=Double.POSITIVE_INFINITY;
+            for(int i=0;i<pool.size();i++){
+                var a=pool.get(i);
+                double cost=a.distance+Math.abs(a.rise)*.5;
+                var c=pos(a,0,0,a.distance+3);
+                for(var q:accepted){
+                    int dy=Math.abs(q.y()-c.y());
+                    if(dy<12)cost+=95;
+                    if(Integer.signum(q.x()-profile.x())==Integer.signum(c.x()-profile.x()))cost+=24;
+                    if(Math.hypot(q.x()-c.x(),q.z()-c.z())<27&&dy<19)cost+=10000;
+                }
+                if(cost<score){score=cost;best=i;}
+            }
+            var s=pool.remove(best);
             var center=pos(s,0,0,s.distance+3);
             if(accepted.stream().anyMatch(q->Math.hypot(q.x()-center.x(),q.z()-center.z())<27&&Math.abs(q.y()-center.y())<19))continue;
             attempts++;
             for(int[] size:new int[][]{{10,13,3},{8,11,2},{6,9,2}}){
-                var v=new Site(s.start,s.dx,s.dz,s.distance,size[0],size[1],size[2],s.rank);
+                var v=new Site(s.start,s.dx,s.dz,s.distance,size[0],size[1],size[2],s.rise,s.rank);
                 var result=new Proposal(v,terrain,city).build();
                 if(result.isPresent()){city=result.get();accepted.add(center);break;}
             }
