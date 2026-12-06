@@ -52,6 +52,7 @@ public final class CityPlacement {
             case ANVIL -> Blocks.ANVIL.defaultBlockState();
             case CAULDRON -> Blocks.CAULDRON.defaultBlockState();
             case SOUL_LANTERN -> Blocks.SOUL_LANTERN.defaultBlockState();
+            case LANTERN -> Blocks.LANTERN.defaultBlockState();
         };
     }
     private static boolean valid(ChunkAccess c,StoneArchitecture.Pos p) {
