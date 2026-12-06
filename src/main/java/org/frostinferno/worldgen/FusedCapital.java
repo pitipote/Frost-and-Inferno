@@ -1,0 +1,234 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** The central city is one architectural composition, before outer districts
+ * are considered. Two asymmetric banks of contiguous inhabited volumes
+ * frame a narrow processional street. Shared floors, doors and galleries
+ * connect the banks to a rear sanctuary; no generic terrace or village. */
+public final class FusedCapital {
+    private FusedCapital(){}
+    public record Design(Map<Pos,Stone> blocks,Pos root,List<Pos> landings,int wings,int galleries){
+        public Design{blocks=Map.copyOf(blocks);landings=List.copyOf(landings);}
+    }
+    private record Wing(int side,int inner,int outer,int z0,int z1,int top,boolean dome){}
+    public static Design generate(MonumentalPalace.Spec s){return new Builder(s).build();}
+    private static final class Builder{
+        final MonumentalPalace.Spec s;
+        final int w,d,h,inner=7,stairX;
+        final SplittableRandom rng;
+        final Map<Pos,Stone> b=new HashMap<>();
+        final List<Pos> landings=new ArrayList<>();
+        final List<Wing> wings=new ArrayList<>();
+        int galleries;
+        Builder(MonumentalPalace.Spec s){
+            this.s=s;w=s.halfWidth();d=s.halfDepth();h=s.height();
+            stairX=Math.max(16,w/3);rng=new SplittableRandom(s.seed()^0x4341504954414cL);
+        }
+        Pos p(int x,int y,int z){return new Pos(s.x()+x,s.y()+y,s.z()+z);}
+        void set(int x,int y,int z,Stone m){
+            if(Math.abs(x)>w||Math.abs(z)>d||y<0||y>=h)throw new IllegalArgumentException("Capital outside envelope");
+            b.put(p(x,y,z),m);
+        }
+        void erase(int x,int y,int z){b.remove(p(x,y,z));}
+        void floor(int x0,int x1,int z0,int z1,int y,Stone m){
+            for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)set(x,y,z,m);
+        }
+        void tread(int x,int y,int z){
+            set(x,y,z,POLISHED_DEEPSLATE);
+            for(int dy=1;dy<=3;dy++)erase(x,y+dy,z);
+        }
+        // Independent, repeatable switchback flight inside each inhabited volume.
+        void stairs(int cx,int cz,int top){
+            for(int base=0;base<top;base+=8){
+                int dir=(base/8)%2==0?1:-1,z=cz+(dir>0?-6:-2);
+                for(int k=0;k<=8;k++)for(int dz=0;dz<2;dz++)
+                    tread(cx+dir*(k-4),base+k,z+dz);
+                int x=cx+dir*4,y=base+8;
+                for(int zz=cz-6;zz<=cz-1;zz++)tread(x,y,zz);
+                landings.add(p(x,y,cz-4));
+            }
+        }
+        void wing(Wing q){
+            int x0=q.side>0?q.inner:-q.outer,x1=q.side>0?q.outer:-q.inner;
+            int center=(x0+x1)/2,cz=(q.z0+q.z1)/2;
+            for(int y=0;y<=q.top;y++){
+                int level=y%16;
+                if(y%8==0){
+                    // Half-storeys recede behind the tall exterior bays.
+                    int inset=level==8&&y!=q.top?2:0;
+                    floor(x0+inset,x1-inset,q.z0+inset,q.z1-inset,y,DEEPSLATE_TILES);
+                }
+                if(y==0||y==q.top||level==0)continue;
+                for(int x=x0;x<=x1;x++)for(int z=q.z0;z<=q.z1;z++){
+                    boolean ex=x==x0||x==x1,ez=z==q.z0||z==q.z1;
+                    if(!ex&&!ez)continue;
+                    int axis=ex?z-cz:x-center;
+                    int bay=Math.abs(Math.floorMod(axis+5,10)-5);
+                    int aperture=level<=10?3:level<=12?2:level<=14?1:0;
+                    if(!(ex&&ez)&&bay<=aperture&&level<=14)continue;
+                    set(x,y,z,bay>=4?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    // Projected pilasters and carved capitals, not colour stripes.
+                    if(bay>=4&&level!=8){
+                        int xx=x+(x==x0?-1:x==x1?1:0),zz=z+(z==q.z0?-1:z==q.z1?1:0);
+                        if(Math.abs(xx)<=w&&Math.abs(zz)<=d)set(xx,y,zz,level==1||level>=13?CHISELED_TUFF:POLISHED_DEEPSLATE);
+                    }
+                }
+            }
+            for(int y=16;y<=q.top;y+=16){
+                for(int x=x0-1;x<=x1+1;x++)for(int z:new int[]{q.z0-1,q.z1+1})
+                    if(Math.abs(x)<=w&&Math.abs(z)<=d)set(x,y,z,POLISHED_DEEPSLATE);
+                for(int z=q.z0;z<=q.z1;z++)for(int x:new int[]{x0-1,x1+1})
+                    if(Math.abs(x)<=w)set(x,y,z,POLISHED_DEEPSLATE);
+            }
+            // Round colonnaded pavilion rising out of the inhabited wing.
+            int r=Math.min(Math.min((x1-x0)/2-2,(q.z1-q.z0)/2-2),Math.max(7,w/7));
+            if(q.dome&&r>=5){
+                int drum=Math.min(16,h-q.top-r-5);
+                if(drum>=7){
+                    for(int y=1;y<=drum;y++)for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
+                        int dd=x*x+z*z;
+                        if(dd>r*r||dd<(r-2)*(r-2)&&y!=drum)continue;
+                        double bay=Math.abs(Math.IEEEremainder(Math.atan2(z,x),Math.PI/4))/(Math.PI/8);
+                        if(y<drum-2&&bay<.65)continue;
+                        set(center+x,q.top+y,cz+z,bay>.72?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    }
+                    dome(center,cz,q.top+drum,r,Math.min(r+3,h-q.top-drum-2));
+                }
+            }
+        }
+        void dome(int cx,int cz,int base,int r,int height){
+            for(int y=1;y<=height;y++){
+                double t=y/(double)height;
+                int rr=(int)Math.round(r*Math.sqrt(Math.max(0,1-t*t)));
+                for(int x=-rr;x<=rr;x++)for(int z=-rr;z<=rr;z++){
+                    int dd=x*x+z*z;
+                    if(dd<=rr*rr&&(dd>=Math.max(0,rr-2)*Math.max(0,rr-2)||y==height))
+                        set(cx+x,base+y,cz+z,DEEPSLATE_TILES);
+                }
+            }
+            int cap=base+height;
+            if(cap+6<h){
+                floor(cx-2,cx+2,cz-2,cz+2,cap,STONE_BRICKS);
+                for(int y=1;y<=4;y++)for(int x:new int[]{-1,1})for(int z:new int[]{-1,1})
+                    set(cx+x,cap+y,cz+z,POLISHED_DEEPSLATE);
+                floor(cx-2,cx+2,cz-2,cz+2,cap+5,DEEPSLATE_TILES);
+                set(cx,cap+6,cz,CHISELED_STONE_BRICKS);
+            }
+        }
+        void passage(int x0,int x1,int z0,int z1,int y){
+            floor(x0,x1,z0,z1,y,DEEPSLATE_TILES);
+            for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)for(int a=1;a<=3;a++)erase(x,y+a,z);
+        }
+        void gallery(int z,int y){
+            // Ten-block-deep inhabited connector with an open ground street
+            // below and tall pointed exterior arches. Shares both wing floors.
+            int end=inner+5;
+            passage(-end,end,z-5,z+5,y);
+            for(int x=-inner+1;x<inner;x++)for(int zz=z-5;zz<=z+5;zz++){
+                if(y+8<h)set(x,y+8,zz,DEEPSLATE_TILES);
+                if(zz!=z-5&&zz!=z+5)continue;
+                int bay=Math.abs(Math.floorMod(x+4,8)-4);
+                for(int level=1;level<8;level++)
+                    if(bay>=3||level>=7||level>=5&&bay>=2)
+                        set(x,y+level,zz,bay>=3?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+            }
+            landings.add(p(0,y,z));galleries++;
+        }
+        Design build(){
+            int[] edges={-d+5,-d/3,d/3,d-5};
+            int common=Math.max(24,(h*40/100)/8*8);
+            for(int side:new int[]{-1,1})for(int i=0;i<3;i++){
+                int outer=Math.max(stairX+10,w-4-rng.nextInt(0,Math.max(2,w/7)));
+                int top=Math.min((h-24)/8*8,common+8*rng.nextInt(0,3)+(i==2?8:0));
+                var q=new Wing(side,inner,outer,edges[i],edges[i+1],top,i!=1||side<0);
+                wings.add(q);wing(q);
+            }
+            // Rear sanctuary grows directly into both residential/civic banks.
+            // Unlike the old isolated central tower, it does not occupy the
+            // middle of the primary street. The foreground wings mask it.
+            int rearZ=-d/2,rx=Math.max(13,w/5),rz=Math.max(9,d/4);
+            int coreTop=Math.min((h-16)/8*8,(h*82/100)/8*8);
+            for(int y=0;y<=coreTop;y++){
+                int shrink=Math.max(0,(y-common)/32)*2;
+                int a=Math.max(10,rx-shrink),c=Math.max(8,rz-shrink);
+                if(y%8==0)floor(-a,a,rearZ-c,rearZ+c,y,DEEPSLATE_TILES);
+                if(y%16==0||y==coreTop)continue;
+                int level=y%16;
+                for(int x=-a;x<=a;x++)for(int z=-c;z<=c;z++){
+                    if(Math.abs(x)!=a&&Math.abs(z)!=c)continue;
+                    int axis=Math.abs(x)==a?z:x;
+                    int bay=Math.abs(Math.floorMod(axis+5,10)-5);
+                    if(level<=14&&bay<=(level<=10?3:level<=12?2:1))continue;
+                    set(x,y,rearZ+z,POLISHED_DEEPSLATE);
+                }
+            }
+            dome(0,rearZ,coreTop,Math.max(8,Math.min(rx,rz)-Math.max(0,(coreTop-common)/32)*2),h-coreTop-8);
+            // Shared floors and through passages are authored before stairs.
+            // No empty separation between adjoining wings at shared storeys.
+            for(int side:new int[]{-1,1}){
+                for(int i=0;i<2;i++){
+                    var a=wings.get((side<0?0:3)+i);var c=wings.get((side<0?0:3)+i+1);
+                    for(int y=0;y<=Math.min(a.top,c.top);y+=8)
+                        passage(side*stairX-2,side*stairX+2,edges[i+1]-3,edges[i+1]+3,y);
+                }
+            }
+            // Narrow ground street and cross street follow the building mass,
+            // not a paved rectangle extending beyond it.
+            passage(-5,5,-d+3,d-3,0);
+            passage(-w+4,w-4,-2,2,0);
+            passage(-inner-3,inner+3,-d/2-2,-d/2+2,0);
+            for(int side:new int[]{-1,1}){
+                passage(Math.min(side*stairX,0)-2,Math.max(side*stairX,0)+2,-2,2,0);
+                passage(Math.min(side*stairX,0)-2,Math.max(side*stairX,0)+2,d/2-2,d/2+2,0);
+            }
+            for(int y=16;y<common;y+=16){
+                gallery(d/2,y);gallery(0,y);
+                // Rear link connects the sanctuary and both banks.
+                passage(-inner-5,inner+5,rearZ-2,rearZ+2,y);
+                landings.add(p(0,y,rearZ));
+            }
+            for(var q:wings){
+                int cx=q.side*stairX,cz=(q.z0+q.z1)/2;
+                stairs(cx,cz,q.top);
+                // At each level the staircase opens onto an inhabited floor.
+                for(int y=0;y<q.top;y+=8){
+                    passage(cx-2,cx+2,cz-1,cz+3,y);
+                    landings.add(p(cx,y,cz+2));
+                    AncientInteriors.compact(b,p(q.side*(q.inner+5),y,cz+5),4,
+                        y==0?AncientInteriors.Program.RESIDENCE:AncientInteriors.Program.ARCHIVE);
+                }
+            }
+            stairs(0,rearZ,coreTop);
+            AncientInteriors.furnish(b,p(0,0,rearZ+4),6,AncientInteriors.Program.SHRINE,true);
+            var root=p(0,0,d-3);
+            landings.add(p(-w+4,0,0));landings.add(p(w-4,0,0));landings.add(p(0,0,-d+3));
+            return new Design(b,root,landings,wings.size(),galleries);
+        }
+    }
+    public static Optional<CityBlueprint.Piece> fit(MonumentalPalace.Spec s,CaveSurvey.Terrain terrain,int maxFoundation){
+        var design=generate(s);var blocks=new HashMap<>(design.blocks());
+        var anchors=new HashSet<Pos>();
+        for(var q:design.blocks().keySet()){
+            if(terrain.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.AIR)return Optional.empty();
+            if(q.y()!=s.y())continue;
+            boolean rooted=false;
+            for(int depth=1;depth<=maxFoundation+1;depth++){
+                var below=new Pos(q.x(),q.y()-depth,q.z());
+                var m=terrain.at(below.x(),below.y(),below.z());
+                if(m==CaveSurvey.Material.ROCK){anchors.add(below);rooted=true;break;}
+                if(m!=CaveSurvey.Material.AIR||depth>maxFoundation)return Optional.empty();
+                blocks.put(below,COBBLED_DEEPSLATE);
+            }
+            if(!rooted)return Optional.empty();
+        }
+        var reached=Walkability.reachable(blocks,terrain,design.root());
+        if(!reached.containsAll(design.landings()))return Optional.empty();
+        var clear=new HashSet<Pos>();
+        for(var q:reached)for(int dy=1;dy<=2;dy++)clear.add(new Pos(q.x(),q.y()+dy,q.z()));
+        return Optional.of(new CityBlueprint.Piece(blocks,clear,anchors));
+    }
+}
