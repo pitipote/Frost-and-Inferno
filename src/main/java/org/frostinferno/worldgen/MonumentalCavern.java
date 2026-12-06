@@ -19,7 +19,7 @@ public final class MonumentalCavern {
     }
     public record Profile(int x,int y,int z,int rx,int ry,int rz,long seed){
         public Profile {
-            if(rx<280||rx>440||rz<260||rz>410||ry<115||ry>175)
+            if(rx<280||rx>600||rz<260||rz>500||ry<115||ry>250)
                 throw new IllegalArgumentException("Invalid monumental cavern profile");
         }
         public MegacaveField.Cavern cavern(){return new MegacaveField.Cavern(x,y,z,rx,ry,rz,seed);}
@@ -40,7 +40,7 @@ public final class MonumentalCavern {
         long xx=(long)gx*GRID+GRID/2+rng.nextInt(-200,201),zz=(long)gz*GRID+GRID/2+rng.nextInt(-200,201);
         if(xx<Integer.MIN_VALUE+1024L||xx>Integer.MAX_VALUE-1024L||zz<Integer.MIN_VALUE+1024L||zz>Integer.MAX_VALUE-1024L)return Optional.empty();
         int y=minY+Math.min(height/3,560)+rng.nextInt(-30,31);
-        return Optional.of(new Profile((int)xx,y,(int)zz,rng.nextInt(320,421),rng.nextInt(137,166),rng.nextInt(300,391),s));
+        return Optional.of(new Profile((int)xx,y,(int)zz,rng.nextInt(400,601),rng.nextInt(170,251),rng.nextInt(325,501),s));
     }
     /** Lower the same rare cavern under the active terrain. The horizontal
      * grid, radii and seed never change. The central massif requires a
@@ -91,6 +91,9 @@ public final class MonumentalCavern {
             List<Shelf> list=new ArrayList<>();
             for(int i=0;i<6;i++)list.add(new Shelf(rotation+i*Math.PI/3+r.nextDouble(-0.2,0.2),
                 r.nextDouble(135,180),r.nextDouble(43,65),r.nextDouble(85,125),r.nextInt(-98,-56)));
+            // Outer shelf districts have a different elevation and footprint from the royal basin.
+            if(p.ry()>=170)for(int i=0;i<7;i++)list.add(new Shelf(rotation+0.35+i*Math.PI*2/7+r.nextDouble(-0.18,0.18),
+                r.nextDouble(250,Math.max(251,Math.min(p.rx(),p.rz())*0.86)),r.nextDouble(38,72),r.nextDouble(64,110),r.nextInt(-150,-91)));
             shelves=List.copyOf(list);
         }
         public Profile profile(){return p;}
@@ -105,6 +108,13 @@ public final class MonumentalCavern {
             double section=Math.sqrt(Math.max(0,1-radius/(1+lobe)));
             double floor=p.y()-p.ry()*section+10*broad+5*fine;
             double roof=p.y()+p.ry()*section+17*broad+6*fine;
+            // Broad basins and deeper valleys vary by seed, outside the palace precinct.
+            if(p.ry()>=170){
+                double outer=smooth((Math.hypot(dx,dz)-160)/120);
+                double relief=noise(p.seed()^0x424153494eL,dx/145,dz/145);
+                floor+=outer*(23*relief+9*fine);
+                roof+=outer*12*relief;
+            }
             // A broad, connected central rock mass. Irregular outline and
             // crown, steep escarpments, not a set of identical round pedestals.
             double mass=Math.hypot(dx/(142+9*broad),dz/(108+8*broad));
