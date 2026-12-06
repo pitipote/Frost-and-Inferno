@@ -9,7 +9,7 @@ import static org.frostinferno.worldgen.StoneArchitecture.Stone;
  * rock and previous galleries. Candidate ordering is seed-deterministic. */
 public final class MonumentalCliffDistricts {
     private MonumentalCliffDistricts(){}
-    private record Candidate(Pos street,int dx,int dz,int front,long rank){}
+    private record Candidate(Pos street,int dx,int dz,int front,int height,long rank){}
     private static long hash(long n){
         n=(n^(n>>>30))*0xbf58476d1ce4e5b9L;
         n=(n^(n>>>27))*0x94d049bb133111ebL;return n^(n>>>31);
@@ -33,28 +33,36 @@ public final class MonumentalCliffDistricts {
         var reached=Walkability.reachable(blocks,terrain,root);
         List<Candidate> options=new ArrayList<>();
         for(var p:reached){
-            if(Math.floorMod(p.x(),4)!=0||Math.floorMod(p.z(),4)!=0||
+            if(Math.floorMod(p.x()+p.z(),4)!=0||
                 Math.hypot(p.x()-palace.x(),p.z()-palace.z())<palace.radius()+8)continue;
             for(var d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
-                for(int v=2;v<=14;v++){
+                for(int v=2;v<=26;v++){
                     var m=terrain.at(p.x()+d[0]*v,p.y()+2,p.z()+d[1]*v);
                     if(m==CaveSurvey.Material.BLOCKED)break;
                     if(m!=CaveSurvey.Material.ROCK)continue;
-                    options.add(new Candidate(p,d[0],d[1],v,hash(seed^p.x()*73428767L^p.y()*131071L^p.z()*912931L^d[0]*31L^d[1]*73L)));
+                    int height=0;
+                    for(int h=5;h<=28;h+=3){
+                        int depth=v+6;
+                        if(terrain.at(p.x()+d[0]*depth,p.y()+h,p.z()+d[1]*depth)!=CaveSurvey.Material.ROCK)break;
+                        height=h;
+                    }
+                    if(height<8)continue;
+                    options.add(new Candidate(p,d[0],d[1],v,height,hash(seed^p.x()*73428767L^p.y()*131071L^p.z()*912931L^d[0]*31L^d[1]*73L)));
                     break;
                 }
             }
         }
-        options.sort(Comparator.comparingLong(Candidate::rank)
+        options.sort(Comparator.comparingInt(Candidate::height).reversed().thenComparingLong(Candidate::rank)
             .thenComparingInt(c->c.street.x()).thenComparingInt(c->c.street.y()).thenComparingInt(c->c.street.z())
             .thenComparingInt(Candidate::dx).thenComparingInt(Candidate::dz));
         int added=0,attempted=0;
         outer:for(var c:options){
-            if(added>=limit||attempted++>=180)break;
-            for(int setback:new int[]{2,6,10}){
-                int front=c.front+setback;if(front>24)continue;
-                for(var size:new int[][]{{9,20},{6,13}}){
-                    var result=CliffArcade.fit(terrain,c.street,c.dx,c.dz,front,size[0],size[1]);
+            if(added>=limit||attempted++>=360)break;
+            for(int setback:new int[]{2,6,12,16}){
+                int front=c.front+setback;if(front>40)continue;
+                for(var size:new int[][]{{14,28,4},{11,24,3},{9,20,2},{6,13,2}}){
+                    if(c.height+8<size[2]*6+1)continue;
+                    var result=CliffArcade.fit(terrain,c.street,c.dx,c.dz,front,size[0],size[1],size[2]);
                     if(result.isEmpty())continue;
                     var m=result.get();var g=m.geometry();var r=m.rock();
                     if(intersects(r.excavations(),blocks.keySet())||intersects(r.excavations(),clear)||
@@ -77,7 +85,7 @@ public final class MonumentalCliffDistricts {
                         var s=d.site();return Math.hypot(s.x()-c.street.x(),s.z()-c.street.z())+Math.abs(s.y()-c.street.y());
                     })).orElseThrow();
                     int id=districts.size();var p=m.landings().getFirst();
-                    districts.add(new CityPlanner.District(new CityPlanner.Site(id,p.x(),p.y(),p.z(),size[0],14,1,true),CityPlanner.Kind.CLIFF_HOMES));
+                    districts.add(new CityPlanner.District(new CityPlanner.Site(id,p.x(),p.y(),p.z(),size[0],size[2]*6+2,1,true),CityPlanner.Kind.CLIFF_HOMES));
                     routes.add(new CityPlanner.Route(nearest.site().id(),id,Math.max(1,front)));
                     added++;continue outer;
                 }
@@ -87,7 +95,7 @@ public final class MonumentalCliffDistricts {
             new CityBlueprint.RockWorks(cuts,replaced,shell));
         if(!Walkability.audit(result,terrain).complete())return base;
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
-            System.out.println("FROST_MONUMENTAL_CLIFFS added="+added+" attempts="+Math.min(180,attempted)+" excavations="+cuts.size());
+            System.out.println("FROST_MONUMENTAL_CLIFFS added="+added+" attempts="+Math.min(360,attempted)+" excavations="+cuts.size());
         return result;
     }
 }
