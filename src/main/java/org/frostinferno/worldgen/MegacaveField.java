@@ -9,6 +9,9 @@ import java.util.SplittableRandom;
  */
 public final class MegacaveField {
     public static final int CELL_SIZE=1024;
+    /** Opt-in deep datapack profile; preserve legacy seed geometry unless explicitly enabled. */
+    public static boolean abyssal() { return Boolean.getBoolean("frostinferno.abyssalCaverns"); }
+    private static int cellSize() { return abyssal()?2048:CELL_SIZE; }
     public record Cavern(int x,int y,int z,int rx,int ry,int rz,long seed) {}
     private MegacaveField() {}
     private static long mix(long x) {
@@ -20,13 +23,14 @@ public final class MegacaveField {
         long seed=mix(worldSeed^mix(cellX*0x9E3779B97F4A7C15L)^mix(cellZ*0xD1B54A32D192ED03L));
         var r=new SplittableRandom(seed);
         if(r.nextInt(8)!=0) return Optional.empty();
-        long x=(long)cellX*CELL_SIZE+CELL_SIZE/2+r.nextInt(-96,97);
-        long z=(long)cellZ*CELL_SIZE+CELL_SIZE/2+r.nextInt(-96,97);
+        long x=(long)cellX*cellSize()+cellSize()/2+r.nextInt(-96,97);
+        long z=(long)cellZ*cellSize()+cellSize()/2+r.nextInt(-96,97);
         if(x<Integer.MIN_VALUE+512||x>Integer.MAX_VALUE-512||z<Integer.MIN_VALUE+512||z>Integer.MAX_VALUE-512) return Optional.empty();
+        if(abyssal()) return Optional.of(new Cavern((int)x,r.nextInt(-480,-429),(int)z,r.nextInt(400,601),r.nextInt(170,251),r.nextInt(325,501),seed));
         return Optional.of(new Cavern((int)x,r.nextInt(-10,7),(int)z,r.nextInt(140,193),r.nextInt(38,49),r.nextInt(125,181),seed));
     }
     public static Optional<Cavern> candidateAt(long seed,int x,int z) {
-        return candidate(seed,Math.floorDiv(x,CELL_SIZE),Math.floorDiv(z,CELL_SIZE));
+        return candidate(seed,Math.floorDiv(x,cellSize()),Math.floorDiv(z,cellSize()));
     }
     public record Terrace(int x,int y,int z,int radius) {}
     private record TerraceCache(Cavern cave,java.util.List<Terrace> list) {}
@@ -73,6 +77,7 @@ public final class MegacaveField {
         if((long)y<minBuildY+8L || (long)y>maxBuildY-8L || (long)y>surfaceY-24L) return false;
         double dx=(double)x-c.x,dz=(double)z-c.z,dy=(double)y-c.y;
         if(Math.abs(dx)>c.rx*1.16||Math.abs(dz)>c.rz*1.16||Math.abs(dy)>c.ry*1.16) return false;
+        if(c.ry>=170) return abyssalShape(c,x,y,z,dx,dy,dz);
         double n=noise(c.seed,x/35.0,y/27.0,z/35.0);
         double fine=noise(c.seed^17,x/11.0,y/13.0,z/11.0);
         double shape=dx*dx/(c.rx*(double)c.rx)+dz*dz/(c.rz*(double)c.rz)+dy*dy/(c.ry*(double)c.ry);
@@ -99,6 +104,41 @@ public final class MegacaveField {
         }
         // Secondary lower shelves, preserved only where they join an outer wall.
         if(shape>0.48 && dy< -12 && dy>-29 && n>0.32) return false;
+        return true;
+    }
+    /** Large chambers joined by broad irregular galleries, with a retained central massif.
+     * Coordinate-local evaluation keeps the generation independent of chunk order. */
+    private static boolean abyssalShape(Cavern c,int x,int y,int z,double dx,double dy,double dz) {
+        double u=dx/c.rx,v=dy/c.ry,w=dz/c.rz;
+        double n=noise(c.seed,x/87.0,y/69.0,z/87.0);
+        double fine=noise(c.seed^17,x/23.0,y/31.0,z/23.0);
+        double phase=(c.seed>>>11)*0x1.0p-53*Math.PI*2;
+        double a=u*Math.cos(phase)+w*Math.sin(phase);
+        double b=-u*Math.sin(phase)+w*Math.cos(phase);
+        double main=a*a+1.08*b*b+v*v;
+        double west=Math.pow((a+0.52)/0.48,2)+Math.pow((b-0.18)/0.62,2)+Math.pow((v+0.12)/0.74,2);
+        double east=Math.pow((a-0.48)/0.52,2)+Math.pow((b+0.24)/0.55,2)+Math.pow((v-0.10)/0.80,2);
+        double shape=Math.min(main,Math.min(west,east));
+        if(shape>1+0.22*n+0.065*fine)return false;
+        // A broad royal plateau, stepped shoulders and buttresses rising from the floor.
+        double radial=Math.hypot(dx,dz);
+        double core=83+12*noise(c.seed^29,x/65.0,0,z/65.0);
+        double top=c.y-0.32*c.ry-0.25*Math.max(0,radial-65);
+        if(y<=top&&radial<core+Math.max(0,top-y)*0.60)return false;
+        // Keep the existing validated inner district terraces.
+        for(Terrace t:terraces(c)) {
+            double d=Math.hypot((double)x-t.x(),(double)z-t.z());
+            if(y<t.y()&&d<t.radius()+Math.max(0,t.y()-y)*0.42)return false;
+        }
+        // Larger irregular columns and tapered ceiling/floor formations.
+        long gx=(long)Math.floor((dx+85)/170),gz=(long)Math.floor((dz+85)/170);
+        long p=mix(c.seed^mix(gx)^mix(gz*137));
+        double px=gx*170+((p>>>8)&31)-15,pz=gz*170+((p>>>16)&31)-15;
+        if((gx!=0||gz!=0)&&(p&3)==0) {
+            double r=12+((p>>>24)&15)+Math.abs(v)*38+5*n;
+            if(Math.hypot(dx-px,dz-pz)<r)return false;
+        }
+        if(shape>0.48&&v< -0.22&&v> -0.74&&n>0.30)return false;
         return true;
     }
 }
