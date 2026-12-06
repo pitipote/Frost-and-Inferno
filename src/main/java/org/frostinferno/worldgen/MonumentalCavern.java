@@ -380,6 +380,27 @@ public final class MonumentalCavern {
                         roof-=Math.min(drop,Math.max(0,roof-floor-48));
                     }
                 }
+                // Let the mountain overlap the outer monumental wings.
+                // These broad irregular rock shoulders have different
+                // elevations, taper into the abyss, and climb across the
+                // lowest storeys instead of stopping at a level plinth.
+                // The inner crown datum and cross-city streets stay intact.
+                if(ax>49&&ax<115){
+                    double streetGap=smooth((Math.abs(front)-5)/10);
+                    for(int i=0;i<3;i++){
+                        double cx=(dx<0?-1:1)*(77+5*Math.sin(i*2.9)+(dx>0?3:-2));
+                        double cz=-34+i*27+(dx<0?4:-5);
+                        double u=dx-cx+4*fine,v=front-cz+3*fractured;
+                        double angle=.25*Math.sin(i*2.1+(dx<0?1:0));
+                        double a=u*Math.cos(angle)+v*Math.sin(angle);
+                        double b=-u*Math.sin(angle)+v*Math.cos(angle);
+                        double shape=Math.hypot(a/(25+3*(i%2)),b/(19+5*(i%2)));
+                        double weight=(1-smooth((shape-.28)/.85))*streetGap*
+                            smooth((ax-49)/12);
+                        double summit=p.y()-(dx<0?63:74)+8*Math.sin(i*2.2)+5*fractured+3*fine;
+                        floor=Math.max(floor,lerp(floor,Math.min(roof-34,summit),weight));
+                    }
+                }
             }
             var main=bounded(floor,roof,cap);
             if(!side.open())return main;
