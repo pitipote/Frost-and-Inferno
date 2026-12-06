@@ -9,7 +9,7 @@ import java.util.zip.*;
  * saved: plans and snapshots must always be recomputed from live terrain.
  * Invalid or version-mismatched data fails closed. */
 public final class SurveyJournal {
-    private static final int MAGIC=0x46534A31, MAX_CHUNKS=225, MAX_HEIGHT=4096;
+    private static final int MAGIC=0x46534A31, MAX_CHUNKS=361, MAX_HEIGHT=4096;
     public record Entry(int x,int z,int minY,int height,BitSet protection) {
         public Entry {
             Objects.requireNonNull(protection);
@@ -22,11 +22,12 @@ public final class SurveyJournal {
     public record Checkpoint(MegacaveField.Cavern cave,List<Entry> entries) {
         public Checkpoint {
             Objects.requireNonNull(cave);entries=List.copyOf(entries);
-            if(entries.isEmpty()||entries.size()>MAX_CHUNKS)throw new IllegalArgumentException("Invalid mask count");
+            int radius=MegacaveField.isAbyssal(cave)?9:7;
+            if(entries.isEmpty()||entries.size()>(2*radius+1)*(2*radius+1))throw new IllegalArgumentException("Invalid mask count");
             Set<Long> keys=new HashSet<>();
             int cx=Math.floorDiv(cave.x(),16),cz=Math.floorDiv(cave.z(),16);
             for(var e:entries) {
-                if(Math.abs((long)e.x()-cx)>7||Math.abs((long)e.z()-cz)>7
+                if(Math.abs((long)e.x()-cx)>radius||Math.abs((long)e.z()-cz)>radius
                     ||!keys.add(((long)e.x()<<32)|(e.z()&0xffffffffL)))
                     throw new IllegalArgumentException("Duplicate or foreign chunk");
             }
