@@ -130,6 +130,28 @@ public final class MonumentalPalace {
             landings.add(p(end,y,-4));
         }
     }
+    /** Double royal staircases leading to a raised ceremonial portico;
+     * keep the original central ground entrance entirely open. */
+    private void royalPortico(int mainX,int mainZ,int d){
+        int end=d-14;
+        if(end<=mainZ+1)return;
+        for(int side:new int[]{-1,1}){
+            int center=side*Math.min(12,mainX-4);
+            for(int t=0;t<=8;t++)for(int x=center-2;x<=center+2;x++){
+                int z=d-6-t;
+                box(x,0,z,x,t,z,POLISHED_DEEPSLATE);
+                for(int h=1;h<=3;h++)erase(x,t+h,z);
+            }
+            for(int z=mainZ;z<=end;z++)for(int x=center-2;x<=center+2;x++){
+                box(x,0,z,x,8,z,DEEPSLATE_BRICKS);
+                for(int h=1;h<=3;h++)erase(x,8+h,z);
+                set(x,8,z,DEEPSLATE_TILES);
+            }
+            for(int y=9;y<=12;y++)for(int x=center-1;x<=center+1;x++)
+                erase(x,y,mainZ);
+            landings.add(p(center,8,mainZ-1));
+        }
+    }
     private Design build(){
         int w=s.halfWidth(),d=s.halfDepth(),h=s.height();
         int mainX=w*43/100,mainZ=d*59/100;
@@ -169,6 +191,7 @@ public final class MonumentalPalace {
         // Keep the ground axial streets open through intersecting volumes.
         for(int x=-w+4;x<=w-4;x++)for(int z=-2;z<=2;z++)for(int y=1;y<=5;y++)erase(x,y,z);
         for(int z=-d+3;z<=d-3;z++)for(int x=-2;x<=2;x++)for(int y=1;y<=5;y++)erase(x,y,z);
+        royalPortico(mainX,mainZ,d);
         stairs(upper);
         landings.add(p(wingX,0,0));landings.add(p(-wingX,0,0));landings.add(p(0,0,-d+3));
         return new Design(blocks,p(0,0,d-3),landings);
