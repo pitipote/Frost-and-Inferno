@@ -233,6 +233,20 @@ public final class V6ArchitectureChecks {
         if(alternate.masonry().equals(palace.masonry())||!Walkability.reachable(alternate.masonry(),empty,alternate.entrance()).containsAll(alternate.landings()))
             throw new AssertionError("Royal variant is identical or disconnected");
         PreviewExport.render(alternate.masonry(),out.resolve("v6-palace-variant.png"),"Seed-varied ceremonial palace composition");
+        var third=MonumentalPalace.generate(new MonumentalPalace.Spec(0,-500,0,108,74,200,44));
+        if(!Walkability.reachable(third.masonry(),empty,third.entrance()).containsAll(third.landings()))
+            throw new AssertionError("Third royal variant has disconnected floors");
+        if(third.masonry().equals(alternate.masonry())||third.masonry().equals(palace.masonry()))
+            throw new AssertionError("Royal family lacks actual geometric variation");
+        // Compare upper silhouettes, not just small details on the ground.
+        var upperA=new HashSet<Pos>();var upperB=new HashSet<Pos>();var upperC=new HashSet<Pos>();
+        for(var q:palace.masonry().keySet())if(q.y()>=spec.y()+120)upperA.add(q);
+        for(var q:alternate.masonry().keySet())if(q.y()>=spec.y()+120)upperB.add(q);
+        for(var q:third.masonry().keySet())if(q.y()>=spec.y()+120)upperC.add(q);
+        if(upperA.equals(upperB)||upperB.equals(upperC)||upperA.equals(upperC))
+            throw new AssertionError("Upper royal volumes still identical");
+        PreviewExport.render(third.masonry(),out.resolve("v6-palace-variant-3.png"),"Third royal sanctuary and foreground pavilion arrangement");
+        System.out.println("ROYAL_SILHOUETTES_PASS upperVolumes="+upperA.size()+","+upperB.size()+","+upperC.size());
         System.out.println("ROYAL_INTERIOR_VARIATION_PASS props="+royalProps);
         int facade=spec.halfDepth()*59/100;
         for(int y=1;y<=14;y++){
@@ -254,7 +268,7 @@ public final class V6ArchitectureChecks {
         var reached=Walkability.reachable(palace.masonry(),empty,palace.entrance());
         if(!reached.containsAll(palace.landings()))throw new AssertionError("New monumental palace circulation");
         if(MonumentalPalace.fit(spec,empty,0).isEmpty())throw new AssertionError("New monumental palace did not fit");
-        PreviewExport.render(palace.masonry(),out.resolve("v6-palace-200.png"),"New 200-block-tall palace with original V6 crown");
+        PreviewExport.render(palace.masonry(),out.resolve("v6-palace-200.png"),"200-block royal sanctuary with domed pavilions");
         System.out.println("V6_PALACE_PASS dimensions=217x200x149 masonry="+palace.masonry().size()+" landings="+palace.landings().size());
     }
 }
