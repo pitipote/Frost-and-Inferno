@@ -1,0 +1,61 @@
+name: Multi-seed Living Geology generation
+on:
+  workflow_dispatch:
+  push:
+    branches: [vanilla-style-worldgen]
+    paths:
+      - '.github/workflows/multiseed-worldgen.yml'
+permissions:
+  contents: read
+jobs:
+  seed-native:
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ['-123456789', '987654321']
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Build and verify original V4 pack
+        run: |
+          python3 scripts/rebuild_living_geology_fixture.py
+          gradle build v6ArchitectureChecks --stacktrace
+      - name: Find a real seed-dependent kingdom candidate
+        env:
+          FROST_TEST_SEED: ${{ matrix.seed }}
+        run: |
+          python3 - <<'PY'
+          import os,pathlib
+          fixtures=dict(line.split('\t') for line in pathlib.Path('build/seeded-results/multiseed-fixtures.tsv').read_text().splitlines())
+          center=fixtures[os.environ['FROST_TEST_SEED']]
+          print('Discovered candidate',os.environ['FROST_TEST_SEED'],center)
+          with open(os.environ['GITHUB_ENV'],'a') as f:f.write('FROST_CAVE_CENTER='+center+'\n')
+          PY
+      - name: Test seed-dependent native starts, cave air and sampled masonry after restart
+        env:
+          FROST_TEST_SEED: ${{ matrix.seed }}
+          FROST_FULL_AUDIT: 'false'
+          FROST_CHUNK_TIMEOUT: '300'
+          FROST_LIVING_GEOLOGY_ZIP: 'build/fixtures/living-geology-v4.zip'
+          JAVA_TOOL_OPTIONS: '-Dfrostinferno.nativeCities=true -Dfrostinferno.monumentalCities=true -Dfrostinferno.worldgenDebug=true -Dfrostinferno.exportSeededPlan=true'
+        run: |
+          python3 -m venv .v4-test-env
+          .v4-test-env/bin/python -m pip install nbtlib==2.0.4
+          .v4-test-env/bin/python -u scripts/test_monumental_native.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: multiseed-${{ matrix.seed }}
+          path: |
+            build/seeded-results/
+            run/logs/latest.log
+            run/crash-reports/
+          if-no-files-found: warn
