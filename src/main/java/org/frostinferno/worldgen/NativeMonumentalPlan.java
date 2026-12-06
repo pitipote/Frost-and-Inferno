@@ -13,7 +13,8 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 public final class NativeMonumentalPlan {
     private NativeMonumentalPlan(){}
     private record Key(NoiseBasedChunkGenerator generator,RandomState random,long seed,MonumentalCavern.Profile profile,int min,int height){}
-    public record Result(SeededKingdom.Plan plan,Map<KingdomSectors.Sector,Map<SeededKingdom.ChunkKey,SeededKingdom.Fragment>> sectors){}
+    // Retain only chunk-owned fragments, not the duplicate million-block aggregate.
+    public record Result(Map<KingdomSectors.Sector,Map<SeededKingdom.ChunkKey,SeededKingdom.Fragment>> sectors){}
     private static final Map<Key,CompletableFuture<Optional<Result>>> CACHE=new LinkedHashMap<>(4,0.75f,true);
     public static boolean enabled(){return NativeKingdomStructure.enabled()&&Boolean.getBoolean("frostinferno.monumentalCities");}
     public static Optional<Result> plan(Structure.GenerationContext context,NoiseBasedChunkGenerator generator,MonumentalCavern.Profile profile){
@@ -41,6 +42,8 @@ public final class NativeMonumentalPlan {
             int radius=(int)Math.ceil(Math.max(profile.rx(),profile.rz())*1.14/16)+1;
             var reservation=VanillaReservations.predict(context.registryAccess(),state,context.structureTemplateManager(),generator,
                 context.randomState(),context.seed(),profile.cavern(),h,radius);
+            if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+                org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_RESERVATION_DURATION ms={}",(System.nanoTime()-started)/1000000);
             var field=new MonumentalCavern.Field(profile,h.getMinY(),h.getMinY()+h.getHeight()-1,caps::cap,reservation);
             var result=MonumentalKingdom.plan(field).filter(p->p.city().districts().size()>=8&&p.city().geometry().blocks().size()>=100000);
             if(result.isPresent()&&Boolean.getBoolean("frostinferno.exportSeededPlan")){
@@ -49,7 +52,7 @@ public final class NativeMonumentalPlan {
             }
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_MONUMENTAL_PLAN cave {},{} districts={} masonry={}",profile.x(),profile.z(),
                 result.map(p->p.city().districts().size()).orElse(0),result.map(p->p.city().geometry().blocks().size()).orElse(0));
-            future.complete(result.map(p->new Result(p,KingdomSectors.split(p))));
+            future.complete(result.map(p->new Result(KingdomSectors.split(p))));
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_MONUMENTAL_DURATION cave {},{} ms={}",profile.x(),profile.z(),(System.nanoTime()-started)/1000000);
         }catch(Throwable failure){
             future.completeExceptionally(failure);
