@@ -371,19 +371,26 @@ public final class MonumentalKingdom {
             b.hubs.add(new Hub(q,0,4));
         var rng=new SplittableRandom(p.seed()^0xDD61A8L);
         List<int[]> sites=new ArrayList<>();
-        int rings=Math.max(4,Math.min(9,(Math.min(p.rx(),p.rz())-65)/36));
+        int rings=Math.max(4,Math.min(9,(Math.min(p.rx(),p.rz())-30)/32));
         for(int ring=0;ring<rings;ring++){
             int distance=88+ring*36,count=12+ring*7;
             double offset=rng.nextDouble(0,Math.PI*2);
             for(int j=0;j<count;j++){
                 double angle=offset+j*2*Math.PI/count;
-                int x=p.x()+(int)Math.round(Math.cos(angle)*distance)+rng.nextInt(-8,9);
-                int z=p.z()+(int)Math.round(Math.sin(angle)*distance)+rng.nextInt(-8,9);
+                // Outer neighborhoods follow the cave's asymmetry rather than
+                // repeating concentric streets on a fixed circular template.
+                double phase=(p.seed()>>>11)*0x1.0p-53*Math.PI*2;
+                double warp=1+0.12*Math.sin(angle*(2+p.shapeFamily())+phase)
+                    +0.06*Math.cos(angle*5-phase);
+                double aspect=Math.max(0.82,Math.min(1.18,Math.sqrt(p.rx()/(double)p.rz())));
+                double radial=distance*(ring<2?1:warp);
+                int x=p.x()+(int)Math.round(Math.cos(angle)*radial*aspect)+rng.nextInt(-8,9);
+                int z=p.z()+(int)Math.round(Math.sin(angle)*radial/aspect)+rng.nextInt(-8,9);
                 if(Math.abs(x-spec.x())<=spec.halfWidth()+20&&Math.abs(z-spec.z())<=spec.halfDepth()+20)continue;
                 sites.add(new int[]{x,z,ring});
             }
         }
-        int districtBudget=Math.max(32,Math.min(104,p.rx()*p.rz()/1800));
+        int districtBudget=Math.max(32,Math.min(104,p.rx()*p.rz()/1250));
         for(var q:sites){
             if(b.districts.size()>=districtBudget)break;
             int n=b.districts.size();
