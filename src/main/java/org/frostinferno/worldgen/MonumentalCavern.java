@@ -220,11 +220,10 @@ public final class MonumentalCavern {
             var main=bounded(floor,roof,cap);
             if(!side.open())return main;
             if(!main.open())return side;
-            // Do not create a second disconnected vertical layer. Where
-            // the side gallery meets the main chamber, merge their air.
-            if(side.floor()<=main.roof()&&main.floor()<=side.roof())
-                return new Column(Math.min(side.floor(),main.floor()),Math.max(side.roof(),main.roof()));
-            return main;
+            // Where a narrow gallery intersects the chamber in plan view,
+            // join both heights into one continuous opening. A tall rock
+            // shelf becomes a cleft rather than sealing the gallery mouth.
+            return new Column(Math.min(side.floor(),main.floor()),Math.max(side.roof(),main.roof()));
         }
         private Sample sample(int x,int z){
             if(lastSample!=null&&x==lastX&&z==lastZ)return lastSample;
