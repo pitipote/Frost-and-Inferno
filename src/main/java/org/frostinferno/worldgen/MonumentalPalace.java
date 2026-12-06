@@ -273,6 +273,22 @@ public final class MonumentalPalace {
         }
         stairs(upper);
         landings.add(p(wingX,0,0));landings.add(p(-wingX,0,0));landings.add(p(0,0,-d+3));
+        // Explicit palace room plan: private ritual, royal audience,
+        // archives and workshop chambers, never roof ornaments.
+        if(authentic){
+            var original=new HashMap<>(blocks);
+            int roomX=mainX*55/100,roomZ=mainZ*57/100;
+            int furnished=0;
+            if(AncientInteriors.furnish(blocks,p(-roomX,0,-roomZ),9,AncientInteriors.Program.THRONE,true))furnished++;
+            if(AncientInteriors.furnish(blocks,p(roomX,0,-roomZ),9,AncientInteriors.Program.SHRINE,true))furnished++;
+            if(AncientInteriors.furnish(blocks,p(-roomX,0,roomZ),9,AncientInteriors.Program.ARCHIVE,false))furnished++;
+            if(AncientInteriors.furnish(blocks,p(roomX,0,roomZ),9,AncientInteriors.Program.FORGE,true))furnished++;
+            var empty=(CaveSurvey.Terrain)(x,y,z)->CaveSurvey.Material.AIR;
+            var reached=Walkability.reachable(blocks,empty,p(0,0,d-3));
+            if(!reached.containsAll(landings)){blocks.clear();blocks.putAll(original);}
+            else if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+                System.out.println("FROST_ROYAL_INTERIORS rooms="+furnished);
+        }
         return new Design(blocks,p(0,0,d-3),landings);
     }
     public static Design generate(Spec spec){return new MonumentalPalace(spec).build();}
