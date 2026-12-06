@@ -15,13 +15,14 @@ public final class CliffArcade {
     }
     private static final class Builder {
         final CaveSurvey.Terrain terrain;
+        final java.util.function.Predicate<Pos> occupied;
         final Pos origin;
         final int dx,dz,front,half,depth,height,levels;
         final Map<Pos,Stone> masonry=new HashMap<>();
         final Set<Pos> cut=new HashSet<>(),replace=new HashSet<>(),shell=new HashSet<>(),clear=new HashSet<>(),anchors=new HashSet<>();
         final List<Pos> landings=new ArrayList<>();
-        Builder(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int half,int depth,int levels){
-            this.terrain=terrain;origin=street;this.dx=dx;this.dz=dz;this.front=front;this.half=half;this.depth=depth;this.levels=levels;height=levels*6+1;
+        Builder(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int half,int depth,int levels,java.util.function.Predicate<Pos> occupied){
+            this.terrain=terrain;this.occupied=occupied;origin=street;this.dx=dx;this.dz=dz;this.front=front;this.half=half;this.depth=depth;this.levels=levels;height=levels*6+1;
         }
         Pos p(int u,int y,int v){return new Pos(origin.x()+dx*v-dz*u,origin.y()+y,origin.z()+dz*v+dx*u);}
         CaveSurvey.Material at(Pos p){return terrain.at(p.x(),p.y(),p.z());}
@@ -39,13 +40,19 @@ public final class CliffArcade {
         }
         Optional<Complex> build(){
             int back=front+depth-1;
+            // Reject invalid room interiors with cheap exact subset samples before
+            // allocating thousands of masonry, excavation and shell coordinates.
+            for(int v:new int[]{front,(front+back)/2,back})for(int u:new int[]{-half,0,half})for(int y:new int[]{0,height/2,height}){
+                var q=p(u,y,v);
+                if(occupied.test(q)||at(q)!=CaveSurvey.Material.ROCK)return Optional.empty();
+            }
             // Do not assume a planar cliff surface: choose a room behind
             // the irregular face, and reserve two blocks of host rock.
             for(int v=front-2;v<=back+2;v++)for(int u=-half-2;u<=half+2;u++)for(int y=-2;y<=height+2;y++){
                 boolean interior=v>=front&&v<=back&&Math.abs(u)<=half&&y>=0&&y<=height;
                 var q=p(u,y,v);
                 if(interior){
-                    if(at(q)!=CaveSurvey.Material.ROCK)return Optional.empty();
+                    if(occupied.test(q)||at(q)!=CaveSurvey.Material.ROCK)return Optional.empty();
                 }else if(v<front&&Math.abs(u)<=1&&y>=0&&y<=4){
                     // The access tunnel passes through the front shell.
                     if(at(q)==CaveSurvey.Material.BLOCKED)return Optional.empty();
@@ -132,8 +139,11 @@ public final class CliffArcade {
         return fit(terrain,street,dx,dz,front,halfWidth,depth,2);
     }
     public static Optional<Complex> fit(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int halfWidth,int depth,int levels){
+        return fit(terrain,street,dx,dz,front,halfWidth,depth,levels,q->false);
+    }
+    static Optional<Complex> fit(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int halfWidth,int depth,int levels,java.util.function.Predicate<Pos> occupied){
         if(Math.abs(dx)+Math.abs(dz)!=1||front<4||front>40||halfWidth<6||halfWidth>16||depth<13||depth>32||levels<2||levels>4)
             throw new IllegalArgumentException("Invalid cliff arcade dimensions");
-        return new Builder(terrain,street,dx,dz,front,halfWidth,depth,levels).build();
+        return new Builder(terrain,street,dx,dz,front,halfWidth,depth,levels,occupied).build();
     }
 }
