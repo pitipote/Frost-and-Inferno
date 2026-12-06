@@ -7,6 +7,11 @@ import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 public final class ReferenceAcropolisPreview {
     public static void main(String[] args)throws Exception{
         var field=ArchitectureLab.field();
+        if(args.length>0&&args[0].equals("geology")){
+            Path out=Path.of("build/geology-preview");Files.createDirectories(out);
+            AbyssalView.exportGeology(field,out);
+            return;
+        }
         var plan=ArchitectureLab.city(field);
         var city=plan.city();
         var blocks=city.geometry().blocks();
