@@ -153,6 +153,8 @@ public abstract class MegacaveCarverMixin {
     }
     @org.spongepowered.asm.mixin.Unique
     private static boolean frostinferno$carvable(BlockState s) {
-        return CityPlacement.naturalRock(s)||s.is(Blocks.GRAVEL)||s.is(Blocks.DIRT);
+        return CityPlacement.naturalRock(s)||s.is(Blocks.GRAVEL)||s.is(Blocks.DIRT)
+            ||s.is(Blocks.MAGMA_BLOCK)||s.is(Blocks.CLAY)||s.is(Blocks.MOSS_BLOCK)
+            ||s.is(Blocks.BLUE_ICE)||s.is(Blocks.PACKED_ICE);
     }
 }
