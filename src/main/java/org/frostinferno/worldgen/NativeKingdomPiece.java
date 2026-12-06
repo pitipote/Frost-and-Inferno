@@ -82,18 +82,24 @@ public final class NativeKingdomPiece extends StructurePiece {
         tag.putIntArray("Replaced",encode(fragment.rockWorks().replacements()));
         tag.putIntArray("Shell",encode(fragment.rockWorks().retainedShell()));
     }
+    SeededKingdom.ChunkKey owner(){return chunk;}
+    SeededKingdom.Fragment fragment(){return fragment;}
     @Override public void postProcess(WorldGenLevel level,StructureManager structures,ChunkGenerator generator,
             RandomSource random,BoundingBox clip,ChunkPos current,BlockPos pivot) {
         if(current.getMinBlockX()!=chunk.x()*16||current.getMinBlockZ()!=chunk.z()*16)return;
         // Already registered structure pieces must remain loadable even if a
         // new structure-generation option is disabled on a subsequent session.
+        stabilize(level,structures,p->!clip.isInside(p));
+    }
+    void stabilize(WorldGenLevel level,StructureManager structures,java.util.function.Predicate<BlockPos> extraProtection) {
+        var current=new ChunkPos(chunk.x(),chunk.z());
         var target=level.getChunk(chunk.x(),chunk.z());
         var protectedBoxes=new ArrayList<BoundingBox>();
         var starts=new ArrayList<>(structures.startsForStructure(current,s->!(s instanceof NativeKingdomStructure)));
         starts.addAll(target.getAllStarts().values());
         for(var start:starts)if(start.isValid()&&!(start.getStructure() instanceof NativeKingdomStructure))
             for(var p:start.getPieces())protectedBoxes.add(p.getBoundingBox());
-        SeededCityPlacement.placeFragment(target,fragment,p->!clip.isInside(p)||protectedBoxes.stream().anyMatch(b->
+        SeededCityPlacement.placeFragment(target,fragment,p->extraProtection.test(p)||protectedBoxes.stream().anyMatch(b->
             p.getX()>=b.minX()-3&&p.getX()<=b.maxX()+3&&p.getY()>=b.minY()-3&&p.getY()<=b.maxY()+3
                 &&p.getZ()>=b.minZ()-3&&p.getZ()<=b.maxZ()+3),chunk.x()*16,chunk.z()*16);
     }
