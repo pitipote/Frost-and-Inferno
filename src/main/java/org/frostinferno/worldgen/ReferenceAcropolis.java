@@ -175,9 +175,16 @@ public final class ReferenceAcropolis {
             pavilion(31,-35,9,0,4,true);
             // The higher rear silhouette is a cluster of halls and towers,
             // not a solitary square shaft. It shares the urban street.
-            hall(-14,14,-63,-39,0,6,1);
-            pavilion(-15,-54,10,0,6,false);
-            pavilion(15,-55,9,0,5,true);
+            // The higher royal sanctuary is framed by two lesser domed
+            // bodies. Its upper section recedes into a different footprint
+            // rather than extending the same rectangular walls indefinitely.
+            hall(-14,14,-63,-39,0,6,0);
+            hall(-10,10,-60,-42,60,3,1);
+            pavilion(-15,-54,10,0,7,false);
+            pavilion(15,-55,9,0,6,true);
+            // Join the sanctuary's upper floors into the western pavilion.
+            for(int y:new int[]{40,50,60,70})
+                path(-17,2,-56,-52,y);
             // Open street framed by close monumental facades.
             path(-4,4,-66,32,0);
             path(-43,44,-2,2,0);
