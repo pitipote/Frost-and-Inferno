@@ -8,6 +8,12 @@ public final class CliffArcadeChecks {
     public static void main(String[] args)throws Exception{
         var terrain=(CaveSurvey.Terrain)(x,y,z)->y<0||x>=8?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR;
         var result=CliffArcade.fit(terrain,new Pos(0,0,0),1,0,10,9,20).orElseThrow(()->new AssertionError("Gallery did not fit a thick cliff"));
+        var exact=CliffArcade.fit(terrain,new Pos(0,0,0),1,0,10,9,20,2,q->false).orElseThrow();
+        if(!exact.equals(result))throw new AssertionError("Preflight changed accepted gallery");
+        for(var occupied:List.of(new Pos(10,0,0),new Pos(14,3,1),new Pos(29,13,-9))){
+            if(CliffArcade.fit(terrain,new Pos(0,0,0),1,0,10,9,20,2,occupied::equals).isPresent())
+                throw new AssertionError("Conflicting gallery accepted");
+        }
         var g=result.geometry();var r=result.rock();
         for(var p:r.excavations())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Excavation outside host rock");
         for(var p:r.retainedShell())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Missing shell");
