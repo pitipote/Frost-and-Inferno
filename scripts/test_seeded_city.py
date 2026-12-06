@@ -217,7 +217,7 @@ def audit_native(world,out):
             # verify chunk-local positions and material IDs, not just counts.
             cx,cz=int(child["ChunkX"]),int(child["ChunkZ"])
             base=int(child["BB"][1])
-            materials=("deepslate_bricks","deepslate_tiles","polished_deepslate","stone_bricks","chiseled_stone_bricks","cobbled_deepslate")
+            materials=("deepslate_bricks","deepslate_tiles","polished_deepslate","stone_bricks","chiseled_stone_bricks","cobbled_deepslate","cracked_deepslate_bricks","cracked_deepslate_tiles","tuff_bricks","polished_tuff","deepslate_brick_slab","deepslate_brick_stairs","deepslate_brick_wall")
             seen={}
             for raw in child["Masonry"]:
                 v=int(raw)
