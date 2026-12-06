@@ -54,6 +54,12 @@ public final class MonumentalKingdomPreview {
                         int mid=(lower.floor()+lower.roof())/2;
                         if(terrain.at(x,mid,z)!=CaveSurvey.Material.AIR)continue;
                         layered++;
+                        int selected=terrain.floorNear(x,z,lower.floor()+2,8,4);
+                        if(selected!=Integer.MAX_VALUE){
+                            if(selected>=upper.floor()||terrain.at(x,selected,z)!=CaveSurvey.Material.AIR||
+                                terrain.at(x,selected-1,z)!=CaveSurvey.Material.ROCK)
+                                throw new AssertionError("Altitude-aware floor selected the wrong geological layer");
+                        }
                         var envelope=new CaveEnvelope(Math.floorDiv(x,16)*16,Math.floorDiv(z,16)*16,
                             p.y()-p.ry()-64,p.y()+p.ry()+64,terrain);
                         for(int y=lower.floor()-1;y<=upper.roof()+1;y++){
@@ -76,6 +82,11 @@ public final class MonumentalKingdomPreview {
             System.out.println("MONUMENTAL_PLANNER_TIME ms="+(System.nanoTime()-start)/1000000);
             if(result.isEmpty()){System.out.println("MONUMENTAL_CITY_EMPTY "+i);success=false;continue;}
             var plan=result.get();var city=plan.city();
+            long lowerDistricts=city.districts().stream().filter(district->{
+                var site=district.site();var spans=terrain.intervals(site.x(),site.z());
+                return spans.size()==2&&site.y()<spans.getLast().floor()&&site.y()>spans.getFirst().floor();
+            }).count();
+            System.out.println("ABYSSAL_LOWER_DISTRICT_COUNT "+i+" count="+lowerDistricts);
             var sectors=KingdomSectors.split(plan);
             var reachable=Walkability.audit(city,terrain);
             int bad=0;
