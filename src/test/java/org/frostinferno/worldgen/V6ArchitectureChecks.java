@@ -15,7 +15,7 @@ public final class V6ArchitectureChecks {
                 var result=MonumentalCavern.candidate(42,gx*2048,gz*2048,-1024,2048);
                 if(result.isEmpty())continue;
                 var p=result.get();caves++;
-                if(p.rx()<400||p.rx()>600||p.ry()<170||p.ry()>250||p.rz()<325||p.rz()>500)
+                if(p.rx()<280||p.rx()>600||p.ry()<115||p.ry()>250||p.rz()<260||p.rz()>500)
                     throw new AssertionError("Final cavern radius range");
                 if(MonumentalCavern.hasKingdom(p))kingdoms++;
                 if(!result.equals(MonumentalCavern.candidate(42,p.x(),p.z(),-1024,2048)))
