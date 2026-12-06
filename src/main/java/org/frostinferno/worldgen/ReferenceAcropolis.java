@@ -197,6 +197,10 @@ public final class ReferenceAcropolis {
                 path(-16,16,-56,-52,y);
                 path(-12,12,-45,-40,y);
             }
+            // The screenshot's foreground is a pair of tall open domed
+            // pavilions joined by an inhabited arcade, with a much taller
+            // sanctuary behind. Frame that view at the entrance itself.
+            gallery(-29,24,22,20);
             gallery(-12,12,-19,20);
             gallery(-12,12,-42,30);
             for(int y:new int[]{0,10,20,30}){
@@ -238,6 +242,17 @@ public final class ReferenceAcropolis {
             }
             // A wide lower approach, not a blank circular plinth.
             path(-4,4,26,34,0);
+            // Sculpt a deep ceremonial entrance between the two pavilions.
+            // Keep the entire walking axis open, with moulded shoulders.
+            for(int side:new int[]{-1,1}){
+                for(int z=25;z<=29;z++)for(int x=5;x<=7;x++)for(int yy=1;yy<=15;yy++)
+                    put(side*x,yy,z,yy<=2||yy>=13?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                for(int yy=11;yy<=16;yy++){
+                    int reach=Math.min(5,yy-10);
+                    for(int x=5-reach;x<=7;x++)for(int z=26;z<=28;z++)
+                        put(side*x,yy,z,yy==16?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                }
+            }
             // The final circulation pass must run AFTER every overlapping
             // pavilion, hall and connector has been assembled.
             for(var st:stairs){
