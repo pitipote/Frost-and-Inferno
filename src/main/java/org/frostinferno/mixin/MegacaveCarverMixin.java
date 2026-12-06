@@ -104,11 +104,12 @@ public abstract class MegacaveCarverMixin {
                 BlockState state=chunk.getBlockState(pos);
                 if(dry) {
                     var zone=envelope.zone(x,y,z);
-                    if(zone==CaveEnvelope.Zone.OUTSIDE)continue;
+                    boolean outer=nativeCities&&zone==CaveEnvelope.Zone.OUTSIDE&&envelope.outerSkin(x,y,z);
+                    if(zone==CaveEnvelope.Zone.OUTSIDE&&!outer)continue;
                     // Only natural, non-waterlogged water/lava in newly generated chunks.
                     // Preserve protected structures and the deterministic solid cavern skin.
                     boolean fluid=state.is(Blocks.WATER)||state.is(Blocks.LAVA);
-                    boolean skin=zone==CaveEnvelope.Zone.SKIN||y>=surface-24
+                    boolean skin=outer||zone==CaveEnvelope.Zone.SKIN||y>=surface-24
                         ||structureSkin[(y-min)*256+dz*16+dx];
                     if(skin) {
                         if(state.isAir()||fluid||(nativeCities&&(state.is(Blocks.GRAVEL)||state.is(Blocks.SAND)||state.is(Blocks.RED_SAND)))) {
