@@ -128,6 +128,7 @@ final class AbyssalView {
             case POLISHED_TUFF,TUFF_BRICKS,CHISELED_TUFF -> 0x9b9f8c;
             case POLISHED_DEEPSLATE,POLISHED_BASALT -> 0x83858d;
             case SOUL_LANTERN -> 0x72b5c8;
+            case LANTERN -> 0xd5a36a;
             default -> 0x5c6068;
         };
     }
