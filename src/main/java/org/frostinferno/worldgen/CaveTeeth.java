@@ -16,9 +16,10 @@ final class CaveTeeth {
             if((h&15)> (region>.2?12:region>-.15?7:2))continue;
             double cx=i*size+1+Math.floorMod(h>>>8,size-2);
             double cz=j*size+1+Math.floorMod(h>>>16,size-2);
-            int length=2+(int)((h>>>24)&7);
-            if((h&63)==0)length+=hanging?12:8;
-            double rx=1.5+((h>>>32)&3)*.65,rz=1.3+((h>>>36)&3)*.65;
+            int length=3+(int)((h>>>24)&7);
+            if((h&7)==0)length+=hanging?11:7;
+            double rx=1.8+((h>>>32)&3)*.8,rz=1.6+((h>>>36)&3)*.8;
+            if((h&7)==0){rx+=1.4;rz+=1.1;}
             double u=x-cx,v=z-cz;
             double d=Math.hypot((u+.22*v)/rx,(v-.13*u)/rz);
             if(d>=1)continue;
