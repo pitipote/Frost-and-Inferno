@@ -152,6 +152,43 @@ public final class MonumentalPalace {
             landings.add(p(center,8,mainZ-1));
         }
     }
+    /** Sentinel sculpture on the royal forecourt. Two separated legs, a
+     * stepped cloak, angular helmet, shield and tall staff are built as
+     * actual stone geometry. The ceremonial street stays open between them. */
+    private void guardian(int cx,int cz,int side){
+        if(Math.abs(cx)+4>s.halfWidth()||Math.abs(cz)+3>s.halfDepth()||s.height()<22)return;
+        for(int x=-4;x<=4;x++)for(int z=-3;z<=3;z++){
+            if(!blocks.containsKey(p(cx+x,0,cz+z)))return;
+            for(int y=1;y<=18;y++)if(blocks.containsKey(p(cx+x,y,cz+z)))return;
+        }
+        box(cx-3,1,cz-2,cx+3,1,cz+2,POLISHED_DEEPSLATE);
+        box(cx-2,2,cz-2,cx+2,2,cz+2,CHISELED_STONE_BRICKS);
+        for(int leg:new int[]{-1,1}){
+            box(cx+leg*2-(leg==1?1:0),3,cz-1,cx+leg*2+(leg==-1?1:0),7,cz+1,DEEPSLATE_BRICKS);
+            box(cx+leg*2-(leg==1?1:0),3,cz,cx+leg*2+(leg==-1?1:0),4,cz+2,POLISHED_DEEPSLATE);
+        }
+        box(cx-2,8,cz-1,cx+2,9,cz+1,DEEPSLATE_TILES);
+        box(cx-2,10,cz-1,cx+2,13,cz+1,DEEPSLATE_BRICKS);
+        box(cx-3,12,cz-1,cx+3,13,cz, POLISHED_DEEPSLATE);
+        // Tapered stone cloak trails behind the shoulders.
+        for(int y=6;y<=12;y++){
+            int half=y<9?3:2;
+            for(int x=-half;x<=half;x++)set(cx+x,y,cz-2,y==6?DEEPSLATE_TILES:DEEPSLATE_BRICKS);
+        }
+        box(cx-1,14,cz-1,cx+1,16,cz+1,POLISHED_DEEPSLATE);
+        box(cx-1,17,cz-1,cx+1,17,cz+1,DEEPSLATE_TILES);
+        set(cx,18,cz,CHISELED_STONE_BRICKS);
+        set(cx,15,cz+2,CHISELED_STONE_BRICKS);
+        // Asymmetrical shield and ceremonial staff.
+        int shield=cx-side*3,staff=cx+side*4;
+        for(int y=8;y<=12;y++)for(int z=0;z<=2;z++)
+            if(y!=8||z==1)set(shield,y,cz+z,y==10&&z==1?CHISELED_STONE_BRICKS:POLISHED_DEEPSLATE);
+        box(cx+side*3,10,cz,cx+side*3,12,cz+1,DEEPSLATE_BRICKS);
+        set(cx+side*3,11,cz+2,POLISHED_DEEPSLATE);
+        for(int y=2;y<=17;y++)set(staff,y,cz+1,POLISHED_DEEPSLATE);
+        set(staff,18,cz+1,CHISELED_STONE_BRICKS);
+        set(staff-side,17,cz+1,CHISELED_STONE_BRICKS);
+    }
     private Design build(){
         int w=s.halfWidth(),d=s.halfDepth(),h=s.height();
         int mainX=w*43/100,mainZ=d*59/100;
@@ -216,6 +253,10 @@ public final class MonumentalPalace {
         for(int x=-w+4;x<=w-4;x++)for(int z=-2;z<=2;z++)for(int y=1;y<=5;y++)erase(x,y,z);
         for(int z=-d+3;z<=d-3;z++)for(int x=-2;x<=2;x++)for(int y=1;y<=5;y++)erase(x,y,z);
         royalPortico(mainX,mainZ,d);
+        if(w>=80&&d>=54&&h>=136){
+            guardian(-w*38/100,d-6,-1);
+            guardian(w*38/100,d-6,1);
+        }
         stairs(upper);
         landings.add(p(wingX,0,0));landings.add(p(-wingX,0,0));landings.add(p(0,0,-d+3));
         return new Design(blocks,p(0,0,d-3),landings);
