@@ -35,7 +35,7 @@ public final class MonumentalKingdomPreview {
         boolean success=true;
         for(int i=0;i<2;i++){
             int min=-1024,max=1023;
-            var p=new MonumentalCavern.Profile(i==0?0:-1024,-470,i==0?0:2048,370+i*30,151+i*9,340+i*20,42L+i*35);
+            var p=new MonumentalCavern.Profile(i==0?0:-1024,-470,i==0?0:2048,i==0?400:560,i==0?170:240,i==0?325:470,42L+i*35);
             var terrain=new MonumentalCavern.Field(p,min,max,(x,z)->-160,(x,y,z)->false);
             long start=System.nanoTime();
             var result=MonumentalKingdom.plan(terrain);
