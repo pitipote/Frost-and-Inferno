@@ -66,6 +66,16 @@ public final class AbyssalComplex {
                     set(sx*xx,y,sz*zz,POLISHED_DEEPSLATE);
                 }
             }
+            // A second relief plane: dressed capitals and layered overhanging
+            // mouldings at the outer facade, not scattered rooftop ornaments.
+            for(int y=1;y<=roof;y++)for(int x=5;x<=end;x++)for(int z=5;z<=end;z++){
+                if(x!=end&&z!=end)continue;
+                int axis=x==end?z:x,bay=Math.abs(Math.floorMod(axis-mid+3,7)-3);
+                int xx=x==end?x+2:x,zz=z==end?z+2:z;
+                if(xx*xx+zz*zz>s.radius()*s.radius())continue;
+                if(y%10==0)set(sx*xx,y,sz*zz,DEEPSLATE_BRICK_SLAB);
+                else if(bay==3&&(y%10==8||y%10==9))set(sx*xx,y,sz*zz,CHISELED_TUFF);
+            }
             // Stone cornices and recessed upper roof profiles, varying by wing.
             int style=rng.nextInt(3);
             int half=(end-5)/2;
