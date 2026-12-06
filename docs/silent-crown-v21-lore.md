@@ -12,7 +12,7 @@ The arena was not solely a place of combat. It was a gathering place where dispu
 Council halls, archives, market galleries, guard halls and cisterns share stone roads and small courts. Their architecture is a record of the city's former daily life, not merely a defensive complex.
 
 ## The Chains of the First Crown
-Nobody remembers what the gigantic blackstone links once restrained. Their great circular links hang in deep arcs between immense crowned stone pylons, each sunk into the rock beneath the city. Carved sockets mark the engineering of an extinct dynasty. The spans once delimited the sacred avenues and the chasms between the royal terraces; their weight still seems to draw the whole ancient capital downward.
+Nobody remembers what the gigantic blackstone links once restrained. Their great circular links hang in deep arcs between the living rock of the abyss: soaring stalagmites, hanging rock blades, and the cliffs of the old capital. Short carved sockets disappear directly into the formations, marking the engineering of an extinct dynasty. The spans once delimited the sacred avenues and the chasms between the royal terraces; their weight still seems to draw the whole ancient capital downward.
 
 ## The Forgotten Sentinels
 A crowned ruler carries a long sceptre. A damaged guardian bows beneath its broken weapon and shield. Their statues survive in public squares and on broad terraces, worn down long after the dynasty vanished.
