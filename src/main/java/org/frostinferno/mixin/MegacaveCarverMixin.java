@@ -101,7 +101,7 @@ public abstract class MegacaveCarverMixin {
                     boolean skin=zone==CaveEnvelope.Zone.SKIN||y>=surface-24
                         ||structureSkin[(y-min)*256+dz*16+dx];
                     if(skin) {
-                        if(state.isAir()||fluid) {
+                        if(state.isAir()||fluid||(nativeCities&&(state.is(Blocks.GRAVEL)||state.is(Blocks.SAND)||state.is(Blocks.RED_SAND)))) {
                             chunk.setBlockState(pos,(y<0?Blocks.DEEPSLATE:Blocks.STONE).defaultBlockState(),0);
                             sealed++;
                         }
