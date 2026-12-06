@@ -30,7 +30,7 @@ public final class MonumentalCliffDistricts {
         var routes=new ArrayList<>(base.routes());
         var palace=districts.getFirst().site();
         var root=new Pos(palace.x(),palace.y(),palace.z());
-        var reached=Walkability.reachable(blocks,terrain,root);
+        var reached=Walkability.reachableCity(base,terrain);
         List<Candidate> options=new ArrayList<>();
         for(var p:reached){
             if(Math.floorMod(p.x()+p.z(),4)!=0||
