@@ -28,6 +28,11 @@ public final class PreviewExport {
             case STONE_BRICKS -> 0x98989b;
             case CHISELED_STONE_BRICKS -> 0xb0aaa2;
             case COBBLED_DEEPSLATE -> 0x555962;
+            case CRACKED_DEEPSLATE_BRICKS -> 0x494b51;
+            case CRACKED_DEEPSLATE_TILES -> 0x30353e;
+            case TUFF_BRICKS -> 0x6d7168;
+            case POLISHED_TUFF -> 0x858980;
+            case DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS, DEEPSLATE_BRICK_WALL -> 0x555861;
         };
     }
     private record Face(Pos p,int axis,double depth) {}
