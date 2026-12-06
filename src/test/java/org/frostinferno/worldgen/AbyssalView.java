@@ -28,7 +28,7 @@ final class AbyssalView {
     private AbyssalView(MonumentalCavern.Field field,CityBlueprint.SurveyedCity city){
         this.field=field;var p=field.profile();
         x0=p.x()-(int)Math.ceil(p.rx()*1.14)-4;
-        z0=p.z()-(int)Math.ceil(p.rz()*1.14)-4;y0=p.y()-p.ry()-68;
+        z0=p.z()-(int)Math.ceil(p.rz()*1.14)-4;y0=p.y()-p.ry()-110;
         nx=(2*(p.x()-x0)+16)/16;nz=(2*(p.z()-z0)+16)/16;ny=(2*(p.y()-y0)+16)/16;
         w=nx*16;d=nz*16;floors=new int[w*d];roofs=new int[w*d];
         Arrays.fill(floors,Integer.MIN_VALUE);
@@ -221,6 +221,31 @@ final class AbyssalView {
                 if(best==null||score>best.score)best=new Camera(eye,target,score);
             }
             if(best!=null)scene.render(best,out.resolve("flank-"+(side<0?"west":"east")+".png"));
+        }
+        // Explicit spectator views across the abyss, including below
+        // the summit. Score the actual visible architecture AND rock
+        // silhouette over a small grid of rays; no invented geometry.
+        for(int side:new int[]{-1,1}){
+            Camera best=null;
+            for(int x:new int[]{100,135,170,205})for(int z:new int[]{-120,-60,80,130,180})
+                for(int down:new int[]{20,45,75,105}){
+                    var eye=new Vec(profile.x()+side*x+.5,royal.y()-down+.5,profile.z()+z+.5);
+                    if(scene.cell((int)Math.floor(eye.x),(int)Math.floor(eye.y),(int)Math.floor(eye.z))>=0)continue;
+                    var target=new Vec(profile.x()+.5,royal.y()+10,profile.z()+.5);
+                    var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();
+                    var up=right.cross(f).unit();
+                    int architecture=0,rock=0,near=0;
+                    for(int u=-3;u<=3;u++)for(int v=-2;v<=2;v++){
+                        var hit=scene.ray(eye,f.add(right.scale(u*.15)).add(up.scale(v*.14)).unit(),440);
+                        if(hit.distance<12)near++;
+                        else if(hit.type>0)architecture++;
+                        else if(hit.type==0)rock++;
+                    }
+                    if(architecture<4||rock<5||near>2)continue;
+                    double score=architecture*3+Math.min(rock,15)+down*.13-near*8;
+                    if(best==null||score>best.score)best=new Camera(eye,target,score);
+                }
+            if(best!=null)scene.render(best,out.resolve("spectator-abyss-"+(side<0?"west":"east")+".png"));
         }
         int count=0;
         var districts=city.districts().stream().filter(d->d.kind()!=CityPlanner.Kind.PALACE&&d.site().radius()>=24)
