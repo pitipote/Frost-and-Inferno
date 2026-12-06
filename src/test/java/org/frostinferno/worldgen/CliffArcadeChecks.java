@@ -21,6 +21,8 @@ public final class CliffArcadeChecks {
         long cliffWindows=r.excavations().stream().filter(p->p.x()==8&&p.y()>=2&&Math.abs(p.z())>=3).count();
         if(cliffWindows<12)throw new AssertionError("No visible carved cliff windows");
         System.out.println("CLIFF_WINDOWS_PASS exposedCutCells="+cliffWindows);
+        long warm=g.blocks().values().stream().filter(m->m==StoneArchitecture.Stone.LANTERN).count();
+        System.out.println("CLIFF_ARCHITECTURAL_LIGHTS count="+warm);
         for(var p:r.excavations())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Excavation outside host rock");
         for(var p:r.retainedShell())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Missing shell");
         for(var p:g.blocks().keySet())if(terrain.at(p.x(),p.y(),p.z())!=(r.replacements().contains(p)?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR))
