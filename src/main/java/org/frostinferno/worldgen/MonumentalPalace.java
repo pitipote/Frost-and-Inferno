@@ -156,8 +156,12 @@ public final class MonumentalPalace {
                 for(int h=1;h<=3;h++)erase(x,8+h,z);
                 set(x,8,z,DEEPSLATE_TILES);
             }
-            for(int y=9;y<=12;y++)for(int x=center-1;x<=center+1;x++)
-                erase(x,y,mainZ);
+            // The double-height facade now has a recessed mezzanine.
+            // Carry the portico floor through that setback with clear headroom.
+            for(int z=mainZ-5;z<=mainZ;z++)for(int x=center-2;x<=center+2;x++){
+                set(x,8,z,DEEPSLATE_TILES);
+                for(int y=9;y<=12;y++)erase(x,y,z);
+            }
             landings.add(p(center,8,mainZ-1));
         }
     }
