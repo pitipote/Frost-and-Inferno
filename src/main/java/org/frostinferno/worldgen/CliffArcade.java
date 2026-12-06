@@ -38,6 +38,64 @@ public final class CliffArcade {
             }
             return false;
         }
+        /** Build a tall portal on the exposed side of the actual cliff.
+         * Its entire footprint is optional; the excavated room remains
+         * valid if a rocky obstruction makes this particular facade impossible. */
+        void exposedPortal(){
+            int width=Math.min(6,half-1),top=Math.min(16,height+2);
+            for(int v=Math.min(front-3,26);v>=3;v--){
+                // The gateway should stand beside rock, not in the middle of
+                // an open plaza. At least one nearby column must meet the cliff.
+                if(at(p(0,5,v+3))!=CaveSurvey.Material.ROCK&&
+                   at(p(-width,5,v+3))!=CaveSurvey.Material.ROCK&&
+                   at(p(width,5,v+3))!=CaveSurvey.Material.ROCK)continue;
+                Map<Pos,Stone> facade=new HashMap<>();
+                Set<Pos> footing=new HashSet<>();
+                for(int u=-width;u<=width;u++)for(int y=0;y<=top;y++){
+                    int abs=Math.abs(u);
+                    int aperture=y<=top-5?2:y<=top-3?1:0;
+                    if(y<top-1&&abs<=aperture)continue;
+                    if(y==0&&abs<=2)continue;
+                    boolean column=abs==width||abs==width-1;
+                    boolean arch=abs==aperture+1;
+                    boolean band=y==top||y==top-1||y==1;
+                    if(!column&&!arch&&!band&&y>=3&&y<=top-4&&abs==width-2)continue;
+                    facade.put(p(u,y,v),column?POLISHED_DEEPSLATE:
+                        arch||band?STONE_BRICKS:DEEPSLATE_BRICKS);
+                    if(column&&y<=top-2)facade.put(p(u,y,v-1),y==1||y==top-2?CHISELED_STONE_BRICKS:POLISHED_DEEPSLATE);
+                }
+                // A stepped crown and twin pinnacles give the entrance a
+                // readable silhouette from a bridge across the cavern.
+                for(int u=-width;u<=width;u++)facade.put(p(u,top+1,v),DEEPSLATE_TILES);
+                for(int side:new int[]{-1,1}){
+                    facade.put(p(side*(width-1),top+2,v),POLISHED_DEEPSLATE);
+                    facade.put(p(side*(width-1),top+3,v),CHISELED_STONE_BRICKS);
+                }
+                boolean valid=true;
+                for(var q:List.copyOf(facade.keySet())){
+                    if(at(q)!=CaveSurvey.Material.AIR||occupied.test(q)||masonry.containsKey(q)||
+                        cut.contains(q)||clear.contains(q)||shell.contains(q)||anchors.contains(q)){valid=false;break;}
+                    if(q.y()!=origin.y())continue;
+                    boolean grounded=false;
+                    for(int d=1;d<=24;d++){
+                        var f=new Pos(q.x(),q.y()-d,q.z());
+                        if(occupied.test(f)||cut.contains(f)||clear.contains(f)||masonry.containsKey(f)||shell.contains(f)){valid=false;break;}
+                        var material=at(f);
+                        if(material==CaveSurvey.Material.ROCK){footing.add(f);grounded=true;break;}
+                        if(material!=CaveSurvey.Material.AIR){valid=false;break;}
+                        facade.putIfAbsent(f,COBBLED_DEEPSLATE);
+                    }
+                    if(!grounded){valid=false;break;}
+                }
+                if(!valid)continue;
+                // Keep the portal attached to the original accessible tunnel.
+                // Any obstruction of circulation rejects only the ornament.
+                var combined=new HashMap<>(masonry);combined.putAll(facade);
+                CaveSurvey.Terrain finished=(x,y,z)->cut.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+                if(!Walkability.reachable(combined,finished,origin).containsAll(landings))continue;
+                masonry.putAll(facade);anchors.addAll(footing);return;
+            }
+        }
         Optional<Complex> build(){
             int back=front+depth-1;
             // Reject invalid room interiors with cheap exact subset samples before
@@ -125,6 +183,7 @@ public final class CliffArcade {
                     else return Optional.empty();
                 }
             }
+            exposedPortal();
             shell.removeAll(cut);shell.removeAll(masonry.keySet());
             anchors.removeAll(masonry.keySet());anchors.removeAll(cut);
             clear.removeAll(cut);clear.removeAll(masonry.keySet());
