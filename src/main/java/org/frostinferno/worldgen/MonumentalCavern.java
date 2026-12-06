@@ -144,6 +144,7 @@ public final class MonumentalCavern {
         }
         public Profile profile(){return p;}
         List<Gallery> galleries(){return galleries;}
+        List<Promontory> promontories(){return promontories;}
         private Column bounded(double floor,double roof,int cap){
             return new Column(Math.max(min+9,(int)Math.floor(floor)),
                 Math.min(Math.min(max-9,cap),(int)Math.ceil(roof)));
