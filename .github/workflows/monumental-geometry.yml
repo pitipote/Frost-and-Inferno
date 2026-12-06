@@ -25,6 +25,8 @@ jobs:
         run: gradle minecraftApiProbe --stacktrace
       - name: Compile and validate deterministic fragment encoding
         run: gradle testClasses fragmentEncodingChecks --stacktrace
+      - name: Validate original V6 architecture and enlarged palace
+        run: gradle v6ArchitectureChecks --stacktrace
       - name: Validate varied civic landmarks
         run: gradle civicArchitectureChecks --stacktrace
       - name: Validate dense street frontage
