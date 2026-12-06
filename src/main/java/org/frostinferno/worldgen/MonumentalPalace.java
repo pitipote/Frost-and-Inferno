@@ -185,7 +185,7 @@ public final class MonumentalPalace {
             if(y!=8||z==1)set(shield,y,cz+z,y==10&&z==1?CHISELED_STONE_BRICKS:POLISHED_DEEPSLATE);
         box(cx+side*3,10,cz,cx+side*3,12,cz+1,DEEPSLATE_BRICKS);
         set(cx+side*3,11,cz+2,POLISHED_DEEPSLATE);
-        for(int y=2;y<=17;y++)set(staff,y,cz+1,POLISHED_DEEPSLATE);
+        for(int y=1;y<=17;y++)set(staff,y,cz+1,POLISHED_DEEPSLATE);
         set(staff,18,cz+1,CHISELED_STONE_BRICKS);
         set(staff-side,17,cz+1,CHISELED_STONE_BRICKS);
     }
