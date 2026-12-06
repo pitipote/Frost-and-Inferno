@@ -18,6 +18,10 @@ public final class NativeMonumentalPlan {
     public static boolean enabled(){return NativeKingdomStructure.enabled()&&Boolean.getBoolean("frostinferno.monumentalCities");}
     public static Optional<Result> plan(Structure.GenerationContext context,NoiseBasedChunkGenerator generator,MonumentalCavern.Profile profile){
         var h=context.heightAccessor();
+        var caps=WorldgenSurfaceCache.caps(generator,context.randomState(),h);
+        var adapted=MonumentalCavern.fitDepth(profile,h.getMinY(),h.getMinY()+h.getHeight()-1,caps::cap);
+        if(adapted.isEmpty())return Optional.empty();
+        profile=adapted.get();
         var key=new Key(generator,context.randomState(),context.seed(),profile,h.getMinY(),h.getHeight());
         CompletableFuture<Optional<Result>> future;
         boolean owner=false;
@@ -36,7 +40,6 @@ public final class NativeMonumentalPlan {
             int radius=(int)Math.ceil(Math.max(profile.rx(),profile.rz())*1.14/16)+1;
             var reservation=VanillaReservations.predict(context.registryAccess(),state,context.structureTemplateManager(),generator,
                 context.randomState(),context.seed(),profile.cavern(),h,radius);
-            var caps=WorldgenSurfaceCache.caps(generator,context.randomState(),h);
             var field=new MonumentalCavern.Field(profile,h.getMinY(),h.getMinY()+h.getHeight()-1,caps::cap,reservation);
             var result=MonumentalKingdom.plan(field).filter(p->p.city().districts().size()>=8&&p.city().geometry().blocks().size()>=100000);
             if(result.isPresent()&&Boolean.getBoolean("frostinferno.exportSeededPlan"))SeededCityPlacement.export(result.get());
