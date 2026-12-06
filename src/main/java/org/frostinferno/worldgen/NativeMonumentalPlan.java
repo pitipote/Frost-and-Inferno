@@ -36,6 +36,7 @@ public final class NativeMonumentalPlan {
             }
         }
         if(owner)try{
+            long started=System.nanoTime();
             var state=generator.createState(context.registryAccess().lookupOrThrow(Registries.STRUCTURE_SET),context.randomState(),context.seed());
             int radius=(int)Math.ceil(Math.max(profile.rx(),profile.rz())*1.14/16)+1;
             var reservation=VanillaReservations.predict(context.registryAccess(),state,context.structureTemplateManager(),generator,
@@ -46,6 +47,7 @@ public final class NativeMonumentalPlan {
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_MONUMENTAL_PLAN cave {},{} districts={} masonry={}",profile.x(),profile.z(),
                 result.map(p->p.city().districts().size()).orElse(0),result.map(p->p.city().geometry().blocks().size()).orElse(0));
             future.complete(result.map(p->new Result(p,KingdomSectors.split(p))));
+            org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_MONUMENTAL_DURATION cave {},{} ms={}",profile.x(),profile.z(),(System.nanoTime()-started)/1000000);
         }catch(Throwable failure){
             future.completeExceptionally(failure);
             synchronized(CACHE){CACHE.remove(key,future);}
