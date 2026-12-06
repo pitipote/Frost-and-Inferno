@@ -208,8 +208,10 @@ public final class FusedCapital {
             for(int side:new int[]{-1,1}){
                 for(int i=0;i<2;i++){
                     var a=wings.get((side<0?0:3)+i);var c=wings.get((side<0?0:3)+i+1);
-                    for(int y=0;y<=Math.min(common,Math.min(a.top,c.top));y+=8)
-                        passage(side*stairX-2,side*stairX+2,edges[i+1]-3,edges[i+1]+3,y);
+                    for(int y=0;y<=Math.min(common,Math.min(a.top,c.top));y+=8){
+                        int reach=3+Math.max(endInset(a,y),endInset(c,y));
+                        passage(side*stairX-2,side*stairX+2,edges[i+1]-reach,edges[i+1]+reach,y);
+                    }
                 }
             }
             // Narrow ground street and cross street follow the building mass,
