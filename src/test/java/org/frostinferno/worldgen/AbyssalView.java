@@ -250,9 +250,21 @@ final class AbyssalView {
         System.out.println("LAB_GORGE_RELIEF steepEightBlockSections="+cliffs+" maxRise="+maxRelief+" lowViews="+lowViews);
         if(cliffs<20)throw new AssertionError("Insufficient steep natural cliff sections");
         var counts=new EnumMap<LabRockPalette.Rock,Integer>(LabRockPalette.Rock.class);
-        int multi=0;
+        int multi=0,three=0,organicSamples=0;
         for(int x=-320;x<=320;x+=4)for(int z=-280;z<=280;z+=4){
-            if(field.intervals(x,z).size()>1)multi++;
+            var intervals=field.intervals(x,z);
+            if(intervals.size()>1)multi++;
+            if(OrganicCaveDensity.protection(x,z)<.01){
+                organicSamples++;
+                if(intervals.size()>=3)three++;
+                for(int i=1;i<intervals.size();i++){
+                    var a=intervals.get(i-1);var b=intervals.get(i);
+                    if(a.roof()>=b.floor())throw new AssertionError("Overlapping density intervals");
+                    int yy=(a.roof()+b.floor())/2;
+                    if(field.at(x,yy,z)==CaveSurvey.Material.AIR)
+                        throw new AssertionError("Missing residual rock between chambers");
+                }
+            }
             var palette=LabRockPalette.column(p.seed(),x,z);
             for(var c:field.intervals(x,z))for(int y:new int[]{c.floor(),c.roof()}){
                 counts.merge(palette.at(y),1,Integer::sum);
@@ -260,6 +272,8 @@ final class AbyssalView {
         }
         if(counts.size()!=LabRockPalette.Rock.values().length||multi==0)
             throw new AssertionError("Geological diversity missing: "+counts+" multi="+multi);
+        if(three<10)throw new AssertionError("Volumetric field still too simple: "+three);
+        System.out.println("LAB_ORGANIC_DENSITY_PASS samples="+organicSamples+" threeOrMoreIntervals="+three);
         System.out.println("LAB_GEOLOGY_PASS views="+n+" materials="+counts+" multiIntervalColumns="+multi);
     }
     static void export(MonumentalCavern.Field field,CityBlueprint.SurveyedCity city,Path out)throws Exception{
