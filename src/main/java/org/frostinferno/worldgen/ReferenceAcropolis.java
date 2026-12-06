@@ -176,6 +176,38 @@ public final class ReferenceAcropolis {
                 path(-16,16,-56,-52,y);
             }
             path(-16,16,-45,-39,30);
+            // Four attached monumental bodies inspired by La Faille's
+            // layered urban composition and Gondorian attached halls.
+            // Each has a different roofline, width and use; no detached
+            // houses at this scale. The central domes remain the highest.
+            hall(-81,-43,-43,-12,0,3,1);
+            pavilion(-65,-36,10,0,3,false);
+            hall(-78,-43,1,29,0,2,0);
+            pavilion(-62,20,9,0,3,true);
+            hall(43,83,-40,-10,0,4,0);
+            pavilion(70,-24,11,0,3,true);
+            hall(43,77,2,33,0,3,1);
+            pavilion(66,25,9,0,2,false);
+            // Shared floors and inhabited connector wings, rather than
+            // isolated structures linked by thin bridges.
+            for(int y:new int[]{0,10,20}){
+                path(-67,-25,-29,-24,y);
+                path(25,70,-26,-21,y);
+                path(-64,-24,12,17,y);
+                path(24,66,12,17,y);
+                path(-66,-60,-15,4,y);
+                path(62,68,-13,5,y);
+            }
+            gallery(-44,-36,-27,20);gallery(36,44,-24,20);
+            gallery(-44,-36,15,10);gallery(36,44,15,20);
+            path(-84,86,-2,2,0);
+            path(-65,-59,-44,35,0);
+            path(63,69,-41,36,0);
+            // Connect ground entrances to the local stairs explicitly.
+            for(int[] q:new int[][]{{-23,8,14},{-23,-25,-2},{23,10,14},{24,-24,-2},
+                {-62,-27,-2},{-60,15,14},{63,-25,-2},{60,17,14},{0,-51,-40}}){
+                path(q[0]-2,q[0]+2,Math.min(q[1],q[2]),Math.max(q[1],q[2]),0);
+            }
             // A wide lower approach, not a blank circular plinth.
             path(-4,4,26,34,0);
             Pos root=p(0,0,30);
@@ -188,7 +220,7 @@ public final class ReferenceAcropolis {
         int ox=profile.x(),oz=profile.z()+20;
         int y=Integer.MIN_VALUE;
         // Measure the actual crown beneath the compact composition.
-        for(int x=-46;x<=46;x++)for(int z=-68;z<=36;z++){
+        for(int x=-86;x<=86;x++)for(int z=-68;z<=38;z++){
             int f=terrain.floor(ox+x,oz+z);
             if(f==Integer.MAX_VALUE)throw new IllegalStateException("Missing acropolis rock");
             y=Math.max(y,f);
@@ -215,7 +247,7 @@ public final class ReferenceAcropolis {
         var clear=new HashSet<Pos>();
         for(var q:reached)for(int dy=1;dy<=2;dy++)clear.add(new Pos(q.x(),q.y()+dy,q.z()));
         var root=design.root();
-        var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),46,100,1,false);
+        var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),86,100,1,false);
         var city=new CityBlueprint.SurveyedCity(List.of(new CityPlanner.District(site,CityPlanner.Kind.PALACE)),List.of(),
             new CityBlueprint.Piece(blocks,clear,anchors));
         System.out.println("REFERENCE_ACROPOLIS masonry="+blocks.size()+" reachable="+reached.size()+" auditedLandings="+design.landings().stream().filter(reached::contains).count()+"/"+design.landings().size());
