@@ -45,7 +45,7 @@ public final class Walkability {
         int count=0;
         for(var p:blocks.keySet()){
             int k=(p.y()-y0)*plane+(p.z()-z0)*w+p.x()-x0;
-            if(!solid.get(k+plane)&&!solid.get(k+2*plane)
+            if(blocks.get(p).fullCube()&&!solid.get(k+plane)&&!solid.get(k+2*plane)
                 &&terrain.at(p.x(),p.y()+1,p.z())==CaveSurvey.Material.AIR
                 &&terrain.at(p.x(),p.y()+2,p.z())==CaveSurvey.Material.AIR){
                 floors.set(k);count++;
@@ -88,7 +88,7 @@ public final class Walkability {
         Set<Pos> floors=new HashSet<>();
         for(var p:blocks.keySet()) {
             var a=offset(p,0,1,0);var b=offset(p,0,2,0);
-            if(!blocks.containsKey(a)&&!blocks.containsKey(b)
+            if(blocks.get(p).fullCube()&&!blocks.containsKey(a)&&!blocks.containsKey(b)
                 &&terrain.at(a.x(),a.y(),a.z())==CaveSurvey.Material.AIR
                 &&terrain.at(b.x(),b.y(),b.z())==CaveSurvey.Material.AIR)floors.add(p);
         }
