@@ -599,6 +599,7 @@ public final class MonumentalKingdom {
             city=HangingQuarters.enrich(city,terrain,3,true);
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
             city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),12,true);
+            city=RoyalInteriors.enrich(city,terrain);
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
             return SeededKingdom.partition(p.cavern(),city);
         }
