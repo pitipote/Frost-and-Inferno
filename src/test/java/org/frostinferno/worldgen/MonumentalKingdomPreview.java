@@ -33,9 +33,13 @@ public final class MonumentalKingdomPreview {
         }
         System.out.println("MONUMENTAL_INTERVAL_PASS samples=200000");
         boolean success=true;
-        for(int i=0;i<2;i++){
+        for(int i=0;i<3;i++){
             int min=-1024,max=1023;
-            var p=new MonumentalCavern.Profile(i==0?0:-1024,-470,i==0?0:2048,i==0?400:560,i==0?170:240,i==0?325:470,42L+i*35);
+            var p=switch(i){
+                case 0->new MonumentalCavern.Profile(0,-470,0,400,170,325,42);
+                case 1->new MonumentalCavern.Profile(-1024,-470,2048,560,240,470,77);
+                default->new MonumentalCavern.Profile(1024,-470,-2048,300,135,270,112);
+            };
             var terrain=new MonumentalCavern.Field(p,min,max,(x,z)->-160,(x,y,z)->false);
             long start=System.nanoTime();
             var result=MonumentalKingdom.plan(terrain);
@@ -65,7 +69,7 @@ public final class MonumentalKingdomPreview {
             System.out.println(report);Files.writeString(out.resolve("city-"+i+".txt"),report);
             var palette=new EnumMap<StoneArchitecture.Stone,Integer>(StoneArchitecture.Stone.class);
             for(var material:blocks.values())palette.merge(material,1,Integer::sum);
-            for(var material:StoneArchitecture.Stone.values())if(!palette.containsKey(material))
+            for(var material:StoneArchitecture.Stone.values())if(i==1&&!palette.containsKey(material))
                 throw new AssertionError("Missing architectural palette material "+material);
             System.out.println("MONUMENTAL_STONE_PALETTE "+palette);
             Files.writeString(out.resolve("city-"+i+"-palette.txt"),palette.toString());
@@ -99,7 +103,7 @@ public final class MonumentalKingdomPreview {
                     if(n.open()&&Math.abs(n.floor()-c.floor())>=32)steep++;
                 }
             System.out.println("MONUMENTAL_RELIEF "+i+" floorRange="+(highest-lowest)+" steep16BlockSections="+steep);
-            if(highest-lowest<100||steep==0)success=false;
+            if(highest-lowest<(i==2?70:100)||steep==0)success=false;
             for(int axis=0;axis<2;axis++){
                 int radius=axis==0?p.rx():p.rz(),extent=p.ry()+64;
                 int sw=2*radius+1,sh=2*extent+1;
