@@ -411,6 +411,30 @@ public final class MonumentalCavern {
                 double fold=noise(p.seed()^0x464f4c44L,dx/32,dz/70);
                 floor+=outerFade*(17*rib+6*chips+10*fold);
                 roof+=outerFade*(15*rib+6*chips+11*fold);
+                // Deep transverse gorges carve the margins of the central
+                // massif. Narrow transition widths make cliffs, not hills.
+                // No changes to the crown on which the acropolis stands.
+                // The long-axis warp breaks the silhouette into rock ribs.
+                double along=dz+13*noise(p.seed()^0x474f524745L,dx/71,dz/91);
+                double sideAxis=ax+9*noise(p.seed()^0x5343415250L,dx/24,dz/44);
+                double slotCenter=(dx<0?124:136)+13*Math.sin(along/56);
+                double innerSlot=1-smooth((Math.abs(sideAxis-slotCenter)-9)/9);
+                double innerLength=1-smooth((Math.abs(along-5)-91)/54);
+                double forwardSlot=1-smooth((Math.abs(along-106+11*Math.sin(dx/39))-12)/12);
+                double rearSlot=1-smooth((Math.abs(along+127+9*Math.sin(dx/42))-10)/14);
+                double widthFade=1-smooth((ax-125)/65);
+                double gorge=Math.max(innerSlot*innerLength,Math.max(forwardSlot,rearSlot)*widthFade);
+                double gorgeFade=smooth((section-.22)/.30);
+                double channelBottom=p.y()-294+18*fractured+7*chips;
+                floor=Math.min(floor,lerp(floor,channelBottom,gorge*gorgeFade));
+                // Beyond the district crowns the far wall is a series of
+                // overlapping sharp, oblique rock blades of unequal height.
+                // Each is continuous with the natural floor and sidewall.
+                double scarpFade=smooth((radial-255)/40)*smooth((section-.16)/.23);
+                double ridge=1-Math.abs(noise(p.seed()^0x534c414253L,(dx+.32*dz)/31,(dz-.2*dx)/104));
+                double crest=smooth((ridge-.56)/.32);
+                double shelfTop=Math.min(roof-28,p.y()-28+28*fold+13*rib);
+                floor=Math.max(floor,lerp(floor,shelfTop,crest*scarpFade*.78));
                 // Jittered overlapping blades, not a row of identical cones.
                 if(radial>150&&section>.32){
                     long gx=(long)Math.floor(dx/47),gz=(long)Math.floor(dz/55);
@@ -444,6 +468,21 @@ public final class MonumentalCavern {
         private Column undercut(int x,int z,Column main,int cap){
             if(p.ry()<170||!main.open())return new Column(1,0);
             double dx=(double)x-p.x(),dz=(double)z-p.z();
+            // Deep lateral bites under the central cliff shoulders:
+            // connect to the ravine at their mouths while retaining a
+            // minimum twenty-block rock cap below any inhabited summit.
+            if(labRelief&&Math.abs(dx)>78&&Math.abs(dx)<145&&Math.abs(dz)<118){
+                double n=noise(p.seed()^0x4c45444745L,dx/16,dz/29);
+                double u=Math.abs(dx)-111+6*n;
+                double v=dz-(dx<0?-34:51)+9*n;
+                double q=Math.hypot(u/37,v/48);
+                if(q<1){
+                    double depth=Math.sqrt(1-q*q);
+                    double center=p.y()-220+13*n;
+                    var hollow=bounded(center-48*depth,Math.min(center+48*depth,main.floor()-20),cap);
+                    if(hollow.open()&&hollow.roof()-hollow.floor()>16)return hollow;
+                }
+            }
             if(labRelief&&Math.abs(dx)>112&&Math.abs(dx)<245){
                 // Off-centre lower chambers bite into flank rock. Thick
                 // residual rock above is retained, making real overhangs.
