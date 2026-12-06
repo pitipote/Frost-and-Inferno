@@ -35,6 +35,8 @@ final class AbyssalView {
         sections=new byte[nx*ny*nz][];
         city.geometry().blocks().forEach((q,m)->put(q,(byte)(m.ordinal()+1)));
         for(var q:city.rockWorks().excavations())put(q,(byte)-1);
+        for(var q:city.rockWorks().retainedShell())put(q,(byte)-2);
+        for(var q:city.geometry().anchors())if(!city.geometry().blocks().containsKey(q))put(q,(byte)-2);
     }
     private int section(int x,int y,int z){return ((x>>4)*nz+(z>>4))*ny+(y>>4);}
     private static int local(int x,int y,int z){return (y&15)*256+(z&15)*16+(x&15);}
@@ -52,6 +54,7 @@ final class AbyssalView {
         if(section!=null){
             int m=section[local(ix,iy,iz)];
             if(m==-1)return -1;
+            if(m==-2)return 0;
             if(m>0)return m;
         }
         int k=iz*w+ix;
@@ -455,7 +458,7 @@ final class AbyssalView {
             }
             if(best!=null){
                 scene.render(best,out.resolve((district.kind()==CityPlanner.Kind.TOWER?"embedded-tower-":"hanging-quarter-")+site.id()+".png"));
-                if(++hangingViews>=8)break;
+                if(++hangingViews>=16)break;
             }
         }
         System.out.println("HANGING_QUARTER_VIEWS count="+hangingViews);
