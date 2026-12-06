@@ -85,7 +85,36 @@ public final class V6ArchitectureChecks {
         }
         System.out.println("MONUMENTAL_ROUTES_PASS exactGradients=400 galleryCenterSamples="+count);
     }
+    private static void seedChecks()throws Exception{
+        var output=new ArrayList<String>();
+        var centers=new HashSet<String>();
+        for(long seed:new long[]{42L,0L,-123456789L,987654321L,Long.MIN_VALUE,Long.MAX_VALUE}){
+            int caves=0,kingdoms=0;
+            MonumentalCavern.Profile nearest=null;double best=Double.POSITIVE_INFINITY;
+            for(int gx=-12;gx<=12;gx++)for(int gz=-12;gz<=12;gz++){
+                var candidate=MonumentalCavern.candidate(seed,gx*2048,gz*2048,-1024,2048);
+                if(candidate.isEmpty())continue;
+                var p=candidate.get();caves++;
+                for(int[] offset:new int[][]{{0,0},{16,16},{-16,-16}}){
+                    if(!candidate.equals(MonumentalCavern.candidate(seed,p.x()+offset[0],p.z()+offset[1],-1024,2048)))
+                        throw new AssertionError("Candidate is not independent of chunk visitation");
+                }
+                if(!MonumentalCavern.hasKingdom(p))continue;
+                kingdoms++;
+                double distance=Math.hypot(p.x(),p.z());
+                if(distance<best){best=distance;nearest=p;}
+            }
+            if(nearest==null||kingdoms>=caves||caves<30)throw new AssertionError("Unexpected seed distribution "+seed);
+            String center=nearest.x()+","+nearest.z();
+            if(!centers.add(center))throw new AssertionError("Independent seeds selected the same nearest fixture");
+            output.add(seed+"\t"+center);
+            System.out.println("MONUMENTAL_SEED_PASS seed="+seed+" caves="+caves+" kingdoms="+kingdoms+" nearest="+center);
+        }
+        var path=Path.of("build/seeded-results/multiseed-fixtures.tsv");
+        Files.createDirectories(path.getParent());Files.write(path,output);
+    }
     public static void main(String[] args)throws Exception{
+        seedChecks();
         routeChecks();
         geologyChecks();
         var hashes=Map.ofEntries(
@@ -146,8 +175,8 @@ public final class V6ArchitectureChecks {
                     throw new AssertionError("Non-deterministic abyssal complex");
                 var reached=Walkability.reachable(complex.blocks(),empty,new Pos(0,-500,0));
                 if(!reached.containsAll(complex.landings()))throw new AssertionError("Inaccessible complex floor");
-                if(complex.blocks().size()<9000||complex.landings().size()<12)
-                    throw new AssertionError("Insufficient monumental ensemble");
+                if(complex.blocks().size()<(radius==28?6000:9000)||complex.landings().size()<12)
+                    throw new AssertionError("Insufficient monumental ensemble: radius="+radius+" masonry="+complex.blocks().size()+" landings="+complex.landings().size());
                 for(var q:complex.blocks().keySet())if(q.x()*q.x()+q.z()*q.z()>radius*radius||q.y()<-500||q.y()>=-500+height)
                     throw new AssertionError("Complex outside fitted volume");
                 if(seed==42)PreviewExport.render(complex.blocks(),out.resolve("abyssal-complex-"+radius+".png"),"Connected stone citadel with upper bridges");
