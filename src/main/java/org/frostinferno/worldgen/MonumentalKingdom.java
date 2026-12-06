@@ -61,6 +61,17 @@ public final class MonumentalKingdom {
         boolean air(Pos p){return terrain.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;}
         Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
             var s=d.site();
+            // The paired open towers are reserved for important civic
+            // landmarks and a minority of large residential ensembles.
+            if(s.radius()>=24&&s.clearance()>=44&&
+                (d.kind()==CityPlanner.Kind.HALL||d.kind()==CityPlanner.Kind.GATE||
+                 d.kind()==CityPlanner.Kind.RESIDENCES&&Math.floorMod(terrain.profile().seed()^s.x()*29L^s.z()*43L,4)==0)){
+                var citadel=CrownedCitadel.generate(s,terrain.profile().seed());
+                if(citadel.isPresent()){
+                    var fit=fitGeometry(s,citadel.get().blocks(),citadel.get().landings());
+                    if(fit.isPresent()&&canMerge(fit.get()))return fit;
+                }
+            }
             if(terrain.profile().ry()>=170&&d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28
                 &&Math.floorMod(terrain.profile().seed()^s.x()*17L^s.z()*31L,3)!=0){
                 var complex=AbyssalComplex.generate(s,terrain.profile().seed());
@@ -504,7 +515,8 @@ public final class MonumentalKingdom {
             candidates.sort(Comparator.comparingInt((int[] q)->q[2]).reversed().thenComparingInt(q->q[3])
                 .thenComparingInt(q->q[0]).thenComparingInt(q->q[1]));
             for(var q:candidates){
-                if(b.addDistrict(q[0],q[1],24,46,CityPlanner.Kind.HALL)||
+                if(b.addDistrict(q[0],q[1],32,56,CityPlanner.Kind.HALL)||
+                   b.addDistrict(q[0],q[1],24,46,CityPlanner.Kind.HALL)||
                    b.addDistrict(q[0],q[1],15,49,CityPlanner.Kind.TOWER)){
                     summitLandmarks++;break;
                 }
