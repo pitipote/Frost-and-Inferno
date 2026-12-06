@@ -28,7 +28,7 @@ jobs:
         with:
           gradle-version: '9.7.0'
       - name: Compile playable mod
-        run: gradle jar --stacktrace
+        run: gradle jar referenceAcropolisPreview --stacktrace
       - name: Collect client artifact
         run: |
           mkdir -p build/playtest
@@ -38,5 +38,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: frost-inferno-architecture-lab
-          path: build/playtest/
+          path: |
+            build/playtest/
+            build/reference-acropolis/
           if-no-files-found: error
