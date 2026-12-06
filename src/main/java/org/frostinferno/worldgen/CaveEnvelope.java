@@ -20,6 +20,14 @@ public final class CaveEnvelope {
     private int index(int x,int y,int z) {
         return (y-low+1)*AREA+(z-z0+1)*SIDE+x-x0+1;
     }
+    /** Reinforce the outer side of a dry boundary without reducing the
+     * interior volume used by the deterministic architecture forecast. */
+    public boolean outerSkin(int x,int y,int z) {
+        if(x<x0||x>x0+15||z<z0||z>z0+15||y<low||y>high)return false;
+        int i=index(x,y,z);
+        return !cells[i]&&(cells[i-1]||cells[i+1]||cells[i-SIDE]||cells[i+SIDE]||
+            cells[i-AREA]||cells[i+AREA]);
+    }
     public Zone zone(int x,int y,int z) {
         if(x<x0||x>x0+15||z<z0||z>z0+15||y<low||y>high)return Zone.OUTSIDE;
         int i=index(x,y,z);
