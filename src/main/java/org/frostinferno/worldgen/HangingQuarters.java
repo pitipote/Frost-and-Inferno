@@ -106,6 +106,10 @@ final class HangingQuarters {
             // Recessed halls meet natural rock at the rear. The face is
             // articulated as a balcony and deep open pointed arcades.
             for(int y=0;y<=top&&valid;y++)for(int u=-h;u<=h;u++)for(int v=f-3;v<=f+d;v++){
+                // The upper pavilion recedes, leaving a lower terrace
+                // instead of the same rectangular extrusion at each level.
+                int localHalf=levels==3&&y>14?h-2:h;
+                if(Math.abs(u)>localHalf)continue;
                 boolean balcony=v<f,facade=v==f;
                 if(balcony){
                     if(y%7==0)set(p(u,y,v),y==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES,false);
@@ -115,12 +119,13 @@ final class HangingQuarters {
                 }
                 int level=y%7;
                 if(level==0){set(p(u,y,v),DEEPSLATE_TILES,false);continue;}
-                boolean side=Math.abs(u)==h,back=v==f+d;
+                boolean side=Math.abs(u)==localHalf,back=v==f+d;
                 if(facade){
-                    int bay=Math.abs(Math.floorMod(u+3,6)-3);
-                    int aperture=level<=4?1:level==5?0:-1;
+                    int pitch=levels==3?7:5;
+                    int bay=Math.abs(Math.floorMod(u+pitch/2,pitch)-pitch/2);
+                    int aperture=level<=3?(pitch==7?2:1):level==4?1:level==5?0:-1;
                     if(!side&&bay<=aperture)open(p(u,y,v));
-                    else set(p(u,y,v),bay>=2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS,false);
+                    else set(p(u,y,v),bay>=pitch/2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS,false);
                 }else if(side||back){
                     // Keep the host rock on unexposed walls instead of
                     // lining every buried block with manufactured stone.
@@ -170,6 +175,34 @@ final class HangingQuarters {
             for(int u:new int[]{-h+1,h-1})for(int y=1;y<top;y++){
                 if(y%7==0)continue;
                 set(p(u,y,f-1),y%7==1||y%7==6?CHISELED_TUFF:POLISHED_DEEPSLATE,false);
+            }
+            // Build actual projecting floor ledges and carved jambs,
+            // not contrasting colored stripes on otherwise flat walls.
+            for(int l=0;l<levels;l++){
+                int width=levels==3&&l==2?h-2:h;
+                for(int u=-width;u<=width;u++){
+                    if(Math.abs(u)>2||l>0){
+                        var rail=p(u,l*7+1,f-3);
+                        if(air(t,rail)&&!old.geometry().clearance().contains(rail))
+                            set(rail,DEEPSLATE_BRICK_WALL,false);
+                    }
+                    if(l>0){
+                        var ledge=p(u,l*7-1,f-4);
+                        if(air(t,ledge)&&!old.geometry().clearance().contains(ledge))
+                            set(ledge,DEEPSLATE_BRICK_SLAB,false);
+                    }
+                    int pitch=levels==3?7:5;
+                    if(Math.abs(u)<=2||Math.abs(Math.floorMod(u+pitch/2,pitch)-pitch/2)!=pitch/2)continue;
+                    for(int yy=1;yy<=6;yy++){
+                        var q=p(u,l*7+yy,f-1);
+                        if(air(t,q)&&!old.geometry().clearance().contains(q))
+                            set(q,yy==1||yy==6?CHISELED_TUFF:POLISHED_DEEPSLATE,false);
+                    }
+                }
+            }
+            if(levels==3)for(int u:new int[]{-h,h})for(int v=f-3;v<=f+d;v++){
+                var q=p(u,15,v);
+                if(air(t,q))set(q,DEEPSLATE_BRICK_WALL,false);
             }
             // Preserve a solid rock shell at the rear wall where present.
             for(int u=-h+1;u<h;u+=2){
