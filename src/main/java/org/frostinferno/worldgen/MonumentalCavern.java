@@ -10,6 +10,13 @@ import java.util.function.IntBinaryOperator;
 public final class MonumentalCavern {
     public static final int GRID=2048;
     private MonumentalCavern(){}
+    /** Geological mode does not depend on city placement being enabled. */
+    public static boolean enabled(){return Boolean.getBoolean("frostinferno.monumentalCities")&&!Boolean.getBoolean("frostinferno.disableMegacaves");}
+    /** Leave most giant caverns entirely natural. Keep fixed throughout a save. */
+    public static boolean hasKingdom(Profile p){
+        int rarity=Math.max(1,Math.min(64,Integer.getInteger("frostinferno.kingdomRarity",3)));
+        return Math.floorMod(hash(p.seed()^0x53494c454e58L),rarity)==0;
+    }
     public record Profile(int x,int y,int z,int rx,int ry,int rz,long seed){
         public Profile {
             if(rx<280||rx>440||rz<260||rz>410||ry<115||ry>175)
