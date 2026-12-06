@@ -1,0 +1,131 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import java.util.function.IntBinaryOperator;
+
+/** Deep-world geological prototype. A column-based field keeps work bounded:
+ * high caverns do not require a multi-hundred-million-cell terrain snapshot.
+ * This is independent of vanilla chunk ownership and saved terrain.
+ */
+public final class MonumentalCavern {
+    public static final int GRID=2048;
+    private MonumentalCavern(){}
+    public record Profile(int x,int y,int z,int rx,int ry,int rz,long seed){
+        public Profile {
+            if(rx<280||rx>440||rz<260||rz>410||ry<115||ry>175)
+                throw new IllegalArgumentException("Invalid monumental cavern profile");
+        }
+        public MegacaveField.Cavern cavern(){return new MegacaveField.Cavern(x,y,z,rx,ry,rz,seed);}
+    }
+    private static long hash(long a){
+        a=(a^(a>>>30))*0xbf58476d1ce4e5b9L;a=(a^(a>>>27))*0x94d049bb133111ebL;return a^(a>>>31);
+    }
+    public static boolean supported(int minY,int height){return minY<=-768&&height>=1024;}
+    /** Fixed horizontal rare grid, independent of chunk load order or terrain.
+     * Its vertical band is derived from the dimension bounds, not vanilla Y=0.
+     */
+    public static Optional<Profile> candidate(long seed,int x,int z,int minY,int height){
+        if(!supported(minY,height))return Optional.empty();
+        int gx=Math.floorDiv(x,GRID),gz=Math.floorDiv(z,GRID);
+        long s=hash(seed^0x5C19A27E8820L^hash(gx*0x9E3779B97F4A7C15L)^hash(gz*0xD1B54A32D192ED03L));
+        var rng=new SplittableRandom(s);
+        if(rng.nextInt(8)!=0)return Optional.empty();
+        long xx=(long)gx*GRID+GRID/2+rng.nextInt(-200,201),zz=(long)gz*GRID+GRID/2+rng.nextInt(-200,201);
+        if(xx<Integer.MIN_VALUE+1024L||xx>Integer.MAX_VALUE-1024L||zz<Integer.MIN_VALUE+1024L||zz>Integer.MAX_VALUE-1024L)return Optional.empty();
+        int y=minY+Math.min(height/3,560)+rng.nextInt(-30,31);
+        return Optional.of(new Profile((int)xx,y,(int)zz,rng.nextInt(320,421),rng.nextInt(137,166),rng.nextInt(300,391),s));
+    }
+    private static double smooth(double t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
+    private static double lerp(double a,double b,double t){return a+(b-a)*t;}
+    private static double value(long seed,long x,long z){return ((hash(seed^hash(x*0x9E3779B97F4A7C15L)^hash(z*0xD1B54A32D192ED03L))>>>11)*0x1.0p-53)*2-1;}
+    private static double noise(long seed,double x,double z){
+        long ix=(long)Math.floor(x),iz=(long)Math.floor(z);
+        double tx=smooth(x-ix),tz=smooth(z-iz);
+        return lerp(lerp(value(seed,ix,iz),value(seed,ix+1,iz),tx),
+            lerp(value(seed,ix,iz+1),value(seed,ix+1,iz+1),tx),tz);
+    }
+    public record Column(int floor,int roof){public boolean open(){return roof-floor>=5;}}
+    private record Shelf(double angle,double distance,double width,double length,int elevation){}
+    public static final class Field implements CaveSurvey.Terrain {
+        private final Profile p;
+        private final int min,max;
+        private final IntBinaryOperator ceiling;
+        private final SeededKingdom.Reservation reservation;
+        private final List<Shelf> shelves;
+        private final Map<Long,Column> columns=new HashMap<>();
+        private final double rotation;
+        public Field(Profile profile,int minY,int maxY,IntBinaryOperator ceiling,SeededKingdom.Reservation reservation){
+            p=profile;min=minY;max=maxY;this.ceiling=ceiling;this.reservation=reservation;
+            var r=new SplittableRandom(p.seed()^0x75A385L);
+            rotation=r.nextDouble(0,Math.PI*2);
+            List<Shelf> list=new ArrayList<>();
+            for(int i=0;i<6;i++)list.add(new Shelf(rotation+i*Math.PI/3+r.nextDouble(-0.2,0.2),
+                r.nextDouble(135,180),r.nextDouble(43,65),r.nextDouble(85,125),r.nextInt(-98,-56)));
+            shelves=List.copyOf(list);
+        }
+        public Profile profile(){return p;}
+        private Column compute(int x,int z){
+            double dx=(double)x-p.x(),dz=(double)z-p.z();
+            if(Math.abs(dx)>p.rx()*1.14||Math.abs(dz)>p.rz()*1.14)return new Column(1,0);
+            double broad=noise(p.seed(),dx/92,dz/92),fine=noise(p.seed()^38,dx/23,dz/23);
+            double nx=dx/p.rx(),nz=dz/p.rz();
+            double lobe=0.15*Math.sin(Math.atan2(nz,nx)*3+rotation)+0.13*broad+0.045*fine;
+            double radius=nx*nx+nz*nz;
+            if(radius>=1+lobe)return new Column(1,0);
+            double section=Math.sqrt(Math.max(0,1-radius/(1+lobe)));
+            double floor=p.y()-p.ry()*section+10*broad+5*fine;
+            double roof=p.y()+p.ry()*section+17*broad+6*fine;
+            // A broad, connected central rock mass. Irregular outline and
+            // crown, steep escarpments, not a set of identical round pedestals.
+            double mass=Math.hypot(dx/(142+9*broad),dz/(108+8*broad));
+            double crown=p.y()-78+2.6*broad+1.6*fine;
+            double massWeight=1-smooth((mass-0.79)/0.42);
+            floor=Math.max(floor,lerp(floor,crown,massWeight));
+            for(var shelf:shelves){
+                double ca=Math.cos(shelf.angle()),sa=Math.sin(shelf.angle());
+                double along=dx*ca+dz*sa-shelf.distance(),across=-dx*sa+dz*ca;
+                double ell=Math.hypot(along/shelf.length(),across/shelf.width());
+                double edge=1-smooth((ell-0.68)/0.37);
+                double summit=p.y()+shelf.elevation()+3*broad+2*fine;
+                floor=Math.max(floor,lerp(floor,summit,edge));
+            }
+            // Irregular retaining escarpment along one side of the chamber.
+            if(radius>0.42&&broad>0.25){
+                double edge=smooth((radius-0.42)/0.37)*smooth((broad-0.25)/0.55);
+                floor=Math.max(floor,lerp(floor,p.y()-37+8*fine,edge));
+            }
+            // Sparse full-height rock ribs preserve visual separation.
+            long gx=(long)Math.floor((dx+65)/130),gz=(long)Math.floor((dz+65)/130);
+            if(Math.abs(dx)>160||Math.abs(dz)>135){
+                long s=hash(p.seed()^hash(gx)^hash(gz*137));
+                if((s&7)==0){
+                    double px=gx*130+((s>>>8)&31)-15,pz=gz*130+((s>>>16)&31)-15;
+                    if(Math.hypot(dx-px,dz-pz)<9+((s>>>24)&9)+3*fine)return new Column(1,0);
+                }
+            }
+            int lo=Math.max(min+9,(int)Math.floor(floor));
+            int hi=Math.min(Math.min(max-9,ceiling.applyAsInt(x,z)),(int)Math.ceil(roof));
+            return new Column(lo,hi);
+        }
+        public Column column(int x,int z){
+            long k=((long)x<<32)^(z&0xffffffffL);
+            return columns.computeIfAbsent(k,ignored->compute(x,z));
+        }
+        public boolean inside(int x,int y,int z){
+            var c=column(x,z);return c.open()&&y>c.floor()&&y<c.roof();
+        }
+        /** Exactly the same one-block skin used by the chunk carver. */
+        @Override public CaveSurvey.Material at(int x,int y,int z){
+            if(y<min+8||y>max-8||reservation.blocked(x,y,z))return CaveSurvey.Material.BLOCKED;
+            if(!inside(x,y,z)||!inside(x+1,y,z)||!inside(x-1,y,z)||!inside(x,y+1,z)||
+               !inside(x,y-1,z)||!inside(x,y,z+1)||!inside(x,y,z-1))return CaveSurvey.Material.ROCK;
+            return CaveSurvey.Material.AIR;
+        }
+        public int floor(int x,int z){
+            var c=column(x,z);
+            if(!c.open())return Integer.MAX_VALUE;
+            return Math.max(Math.max(c.floor()+2,column(x+1,z).floor()+1),
+                Math.max(Math.max(column(x-1,z).floor()+1,column(x,z+1).floor()+1),column(x,z-1).floor()+1));
+        }
+    }
+}
