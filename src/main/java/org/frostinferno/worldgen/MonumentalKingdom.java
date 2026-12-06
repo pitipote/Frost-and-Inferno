@@ -371,7 +371,7 @@ public final class MonumentalKingdom {
             b.hubs.add(new Hub(q,0,4));
         var rng=new SplittableRandom(p.seed()^0xDD61A8L);
         List<int[]> sites=new ArrayList<>();
-        int rings=p.ry()>=170?9:7;
+        int rings=Math.max(4,Math.min(9,(Math.min(p.rx(),p.rz())-65)/36));
         for(int ring=0;ring<rings;ring++){
             int distance=88+ring*36,count=12+ring*7;
             double offset=rng.nextDouble(0,Math.PI*2);
@@ -383,8 +383,9 @@ public final class MonumentalKingdom {
                 sites.add(new int[]{x,z,ring});
             }
         }
+        int districtBudget=Math.max(32,Math.min(104,p.rx()*p.rz()/1800));
         for(var q:sites){
-            if(b.districts.size()>=(p.ry()>=170?104:84))break;
+            if(b.districts.size()>=districtBudget)break;
             int n=b.districts.size();
             var kind=switch(n%7){case 1->CityPlanner.Kind.GATE;case 2,5->CityPlanner.Kind.HALL;case 3->CityPlanner.Kind.TOWER;default->CityPlanner.Kind.RESIDENCES;};
             int radius=kind==CityPlanner.Kind.HALL?24:kind==CityPlanner.Kind.TOWER?15:kind==CityPlanner.Kind.RESIDENCES?28:20;
@@ -405,10 +406,10 @@ public final class MonumentalKingdom {
                 .thenComparingInt(Hub::id));
             int tried=0;
             for(var h:frontier){
-                if(h.id()==0||b.districts.size()>=116||tried>=180)break;
+                if(h.id()==0||b.districts.size()>=districtBudget+12||tried>=180)break;
                 double angle=Math.atan2(h.pos().z()-p.z(),h.pos().x()-p.x());
                 for(double turn:new double[]{0,0.65,-0.65,1.3,-1.3})for(int distance:new int[]{50,78}){
-                    if(b.districts.size()>=116||tried>=180)break;
+                    if(b.districts.size()>=districtBudget+12||tried>=180)break;
                     int x=h.pos().x()+(int)Math.round(Math.cos(angle+turn)*distance);
                     int z=h.pos().z()+(int)Math.round(Math.sin(angle+turn)*distance);
                     if(Math.hypot((x-p.x())/(double)p.rx(),(z-p.z())/(double)p.rz())>0.94)continue;
@@ -438,7 +439,7 @@ public final class MonumentalKingdom {
         var seen=new HashSet<Column>();
         int attempts=0;
         for(var q:infill){
-            if(b.districts.size()>=(p.ry()>=170?140:108)||attempts>=260)break;
+            if(b.districts.size()>=districtBudget+36||attempts>=260)break;
             if(!seen.add(new Column(q[0],q[1])))continue;
             attempts++;
             if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
@@ -456,6 +457,8 @@ public final class MonumentalKingdom {
         stage("frontage",start);start=System.nanoTime();
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),10);
         stage("cliffs",start);start=System.nanoTime();
+        city=AgedStoneDetail.enrich(city,terrain,p.seed());
+        stage("stone-detail",start);start=System.nanoTime();
         var plan=SeededKingdom.partition(p.cavern(),city);
         stage("partition",start);
         return Optional.of(plan);
