@@ -16,17 +16,19 @@ public final class FusedCapital {
     }
     private enum Form { BELVEDERE, LONG_HALL, TERRACED_COURT }
     private record Wing(int side,int inner,int outer,int z0,int z1,int top,Form form){}
-    public static Design generate(MonumentalPalace.Spec s){return new Builder(s).build();}
+    public static Design generate(MonumentalPalace.Spec s){return new Builder(s,null).build();}
+    static Design generate(MonumentalPalace.Spec s,CaveSurvey.Terrain terrain){return new Builder(s,terrain).build();}
     private static final class Builder{
         final MonumentalPalace.Spec s;
+        final CaveSurvey.Terrain terrain;
         final int w,d,h,inner=7,stairX;
         final SplittableRandom rng;
         final Map<Pos,Stone> b=new HashMap<>();
         final List<Pos> landings=new ArrayList<>();
         final List<Wing> wings=new ArrayList<>();
         int galleries;
-        Builder(MonumentalPalace.Spec s){
-            this.s=s;w=s.halfWidth();d=s.halfDepth();h=s.height();
+        Builder(MonumentalPalace.Spec s,CaveSurvey.Terrain terrain){
+            this.s=s;this.terrain=terrain;w=s.halfWidth();d=s.halfDepth();h=s.height();
             stairX=Math.max(16,w/3);rng=new SplittableRandom(s.seed()^0x4341504954414cL);
         }
         Pos p(int x,int y,int z){return new Pos(s.x()+x,s.y()+y,s.z()+z);}
@@ -192,6 +194,27 @@ public final class FusedCapital {
             }
             landings.add(p(0,y,z));galleries++;
         }
+        // A wide wing should not demand a massive retaining slab over a
+        // dropping cliff. Measure support at its exposed edge, then shorten
+        // the footprint while preserving the stair and public street.
+        int supportedOuter(int side,int outer,int z0,int z1){
+            if(terrain==null)return outer;
+            int minimum=stairX+10;
+            for(int x=outer;x>=minimum;x-=2){
+                int poor=0,samples=0;
+                for(int z=z0+2;z<=z1-2;z+=4){
+                    samples++;boolean rooted=false;
+                    for(int drop=1;drop<=14;drop++){
+                        var m=terrain.at(s.x()+side*x,s.y()-drop,s.z()+z);
+                        if(m==CaveSurvey.Material.ROCK){rooted=true;break;}
+                        if(m==CaveSurvey.Material.BLOCKED)break;
+                    }
+                    if(!rooted)poor++;
+                }
+                if(samples>0&&poor*3<=samples)return x;
+            }
+            return minimum;
+        }
         Design build(){
             int common=Math.max(24,(h*26/100)/8*8);
             // Compose the banks independently. Each contains a hall, a
@@ -226,6 +249,7 @@ public final class FusedCapital {
                         +(form==Form.BELVEDERE?h/32*8:form==Form.LONG_HALL?h/64*8:0));
                     int in=Math.min(stairX-8,inner+rng.nextInt(0,6));
                     int gap=i==0?0:rng.nextInt(0,3);
+                    outer=supportedOuter(side,outer,edges[i]+gap,edges[i+1]);
                     var q=new Wing(side,in,outer,edges[i]+gap,edges[i+1],top,form);
                     wings.add(q);wing(q);
                 }
@@ -297,7 +321,7 @@ public final class FusedCapital {
         }
     }
     public static Optional<CityBlueprint.Piece> fit(MonumentalPalace.Spec s,CaveSurvey.Terrain terrain,int maxFoundation){
-        var design=generate(s);var blocks=new HashMap<>(design.blocks());
+        var design=generate(s,terrain);var blocks=new HashMap<>(design.blocks());
         var anchors=new HashSet<Pos>();
         for(var q:design.blocks().keySet()){
             if(terrain.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.AIR)return Optional.empty();
