@@ -46,6 +46,41 @@ public final class MonumentalKingdom {
         final List<CityPlanner.Route> routes=new ArrayList<>();
         final List<Hub> hubs=new ArrayList<>();
         boolean referenceStyle;
+        CivicCore.Use civicUse;
+        boolean addCivic(int x,int z,int radius,int height,CivicCore.Use use){
+            civicUse=use;
+            try{
+                boolean ok=addDistrict(x,z,radius,height,CityPlanner.Kind.HALL);
+                if(ok)System.out.println("CIVIC_CORE_PASS type="+use+" x="+x+" z="+z+" radius="+radius);
+                return ok;
+            }finally{civicUse=null;}
+        }
+        // Give the civic precincts first claim on terrain close to an
+        // existing public street. A failed candidate leaves no masonry.
+        int civicPrecincts(List<int[]> sites){
+            int added=0;
+            for(var use:CivicCore.Use.values()){
+                boolean accepted=false;int attempts=0;
+                var ranked=new ArrayList<>(sites);
+                ranked.sort(Comparator.comparingDouble(q->hubs.stream()
+                    .mapToDouble(h->Math.hypot(q[0]-h.pos().x(),q[1]-h.pos().z())+Math.abs(q[2]-h.pos().y())*.65)
+                    .min().orElse(10000)));
+                int[] radii=use==CivicCore.Use.ARENA?new int[]{26,22,18}:
+                    use==CivicCore.Use.FOUNTAIN_SQUARE?new int[]{23,19,16}:new int[]{22,18,16};
+                int height=use==CivicCore.Use.FOUNTAIN_SQUARE?20:
+                    use==CivicCore.Use.COUNCIL?34:use==CivicCore.Use.ARCHIVE?30:26;
+                for(var q:ranked){
+                    if(attempts++>=48)break;
+                    for(int radius:radii)if(addCivic(q[0],q[1],radius,height,use)){
+                        accepted=true;added++;break;
+                    }
+                    if(accepted)break;
+                }
+                if(!accepted)System.out.println("CIVIC_CORE_UNPLACED type="+use);
+            }
+            System.out.println("CIVIC_CORE_SUMMARY accepted="+added+" planned="+CivicCore.Use.values().length);
+            return added;
+        }
         Builder(MonumentalCavern.Field terrain){this.terrain=terrain;}
         boolean canMerge(CityBlueprint.Piece p){
             // Always iterate the new, small proposal rather than the
@@ -62,6 +97,10 @@ public final class MonumentalKingdom {
         boolean air(Pos p){return terrain.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;}
         Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
             var s=d.site();
+            if(civicUse!=null){
+                var design=CivicCore.generate(s,civicUse,terrain.profile().seed());
+                return fitGeometry(s,design.blocks(),design.landings());
+            }
             if(referenceStyle&&d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=13){
                 var quarter=ReferenceLowerQuarter.generate(s,terrain.profile().seed());
                 var fit=fitGeometry(s,quarter.blocks(),List.of());
@@ -550,6 +589,22 @@ public final class MonumentalKingdom {
                 for(var q:edgeFloors)if(used.add(Math.floorDiv(q.z(),12)))
                     b.hubs.add(new Hub(q,0,2));
             }
+            // Public civic precincts form the intermediate-scale urban
+            // fabric around the palace, ahead of the residential infill.
+            var civicSites=new ArrayList<int[]>();
+            for(var q:options){
+                int y=terrain.floor(q.x(),q.z());
+                if(y!=Integer.MAX_VALUE&&Math.hypot(q.x()-p.x(),q.z()-p.z())<=205)
+                    civicSites.add(new int[]{q.x(),q.z(),y});
+            }
+            // Sample closer side courts and the forecourt, including
+            // positions missed by the sparse radial outer-city survey.
+            for(int x=-118;x<=118;x+=14)for(int z=-90;z<=120;z+=14){
+                if(Math.abs(x)<85&&z>-65&&z<60)continue;
+                int xx=p.x()+x,zz=p.z()+z,y=terrain.floor(xx,zz);
+                if(y!=Integer.MAX_VALUE)civicSites.add(new int[]{xx,zz,y});
+            }
+            b.civicPrecincts(civicSites);
             int flankMonuments=0;
             for(int side:new int[]{-1,1}){
                 int cx=side*(side<0?169:182),cz=side<0?-42:64;
@@ -695,6 +750,9 @@ public final class MonumentalKingdom {
         }
         sites.sort(Comparator.comparingDouble((SiteOption q)->q.distance()-Math.min(70,q.relief())*.75)
             .thenComparingInt(SiteOption::x).thenComparingInt(SiteOption::z));
+        var civicSites=new ArrayList<int[]>();
+        for(var q:sites)if(q.distance()<235)civicSites.add(new int[]{q.x(),q.z(),q.floor()});
+        b.civicPrecincts(civicSites);
         int ensembleBudget=Math.max(10,Math.min(28,p.rx()*p.rz()/8500));
         int attempts=0,major=0;
         for(var q:sites){
