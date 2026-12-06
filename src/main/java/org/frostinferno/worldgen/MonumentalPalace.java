@@ -13,7 +13,7 @@ import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
 public final class MonumentalPalace {
     public record Spec(int x,int y,int z,int halfWidth,int halfDepth,int height,long seed) {
         public Spec {
-            if(halfWidth<42||halfWidth>96||halfDepth<30||halfDepth>68||height<64||height>144)
+            if(halfWidth<42||halfWidth>112||halfDepth<30||halfDepth>82||height<64||height>208)
                 throw new IllegalArgumentException("Invalid monumental palace dimensions");
         }
     }
@@ -155,8 +155,10 @@ public final class MonumentalPalace {
     private Design build(){
         int w=s.halfWidth(),d=s.halfDepth(),h=s.height();
         int mainX=w*43/100,mainZ=d*59/100;
-        int hall=(h*32/100)/8*8,mid=(h*53/100)/8*8,upper=(h*75/100)/8*8;
-        int coreX=w*27/100,coreZ=d*35/100;
+        boolean authentic=w>=80&&d>=54&&h>=136;
+        int hall=(h*30/100)/8*8,mid=(h*52/100)/8*8,upper=authentic?(h-V6RoyalCrown.HEIGHT)/8*8:(h*75/100)/8*8;
+        int coreX=authentic?Math.max(34,w*34/100):w*27/100;
+        int coreZ=authentic?Math.max(29,d*43/100):d*35/100;
         // Chamfered royal terrace, broad enough for the processional forecourt.
         for(int x=-w;x<=w;x++)for(int z=-d;z<=d;z++){
             if(Math.abs(x)+Math.abs(z)>w+d-Math.min(w,d)/5)continue;
@@ -177,17 +179,24 @@ public final class MonumentalPalace {
         // Three ascending royal tiers, with distinct silhouettes and a dark crown.
         hall(0,0,coreX,coreZ,hall,mid,false);
         hall(0,0,Math.max(9,coreX-5),Math.max(9,coreZ-4),mid,upper,false);
-        int crownRadius=Math.max(5,Math.min(coreX-7,coreZ-5));
-        // Crown sits above the top terrace; construct a tapered hollow roof.
-        int crownTop=Math.min(h-1,upper+Math.max(8,h/7));
-        int roofHeight=crownTop-upper;
-        for(int y=1;y<=roofHeight;y++){
-            int radius=Math.max(1,crownRadius-y*crownRadius/roofHeight);
-            for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)
-                if(Math.max(Math.abs(x),Math.abs(z))==radius||y==roofHeight)
-                    set(x,upper+y,z,DEEPSLATE_TILES);
+        if(authentic){
+            // Preserve the real V6 roof and lantern tower rather than using
+            // the former generic tapered block spire. The upper royal tier
+            // provides a full stone support plate below the source eaves.
+            V6RoyalCrown.geometry(s.x(),s.y()+upper,s.z()).forEach((p,m)->set(p.x()-s.x(),p.y()-s.y(),p.z()-s.z(),m));
+        }else{
+            int crownRadius=Math.max(5,Math.min(coreX-7,coreZ-5));
+            // Crown sits above the top terrace; construct a tapered hollow roof.
+            int crownTop=Math.min(h-1,upper+Math.max(8,h/7));
+            int roofHeight=crownTop-upper;
+            for(int y=1;y<=roofHeight;y++){
+                int radius=Math.max(1,crownRadius-y*crownRadius/roofHeight);
+                for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)
+                    if(Math.max(Math.abs(x),Math.abs(z))==radius||y==roofHeight)
+                        set(x,upper+y,z,DEEPSLATE_TILES);
+            }
+            for(int y=crownTop+1;y<h;y++)set(0,y,0,CHISELED_STONE_BRICKS);
         }
-        for(int y=crownTop+1;y<h;y++)set(0,y,0,CHISELED_STONE_BRICKS);
         // Keep the ground axial streets open through intersecting volumes.
         for(int x=-w+4;x<=w-4;x++)for(int z=-2;z<=2;z++)for(int y=1;y<=5;y++)erase(x,y,z);
         for(int z=-d+3;z<=d-3;z++)for(int x=-2;x<=2;x++)for(int y=1;y<=5;y++)erase(x,y,z);
