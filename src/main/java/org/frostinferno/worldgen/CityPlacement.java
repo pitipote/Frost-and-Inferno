@@ -40,6 +40,13 @@ public final class CityPlacement {
             case STONE_BRICKS -> Blocks.STONE_BRICKS.defaultBlockState();
             case CHISELED_STONE_BRICKS -> Blocks.CHISELED_STONE_BRICKS.defaultBlockState();
             case COBBLED_DEEPSLATE -> Blocks.COBBLED_DEEPSLATE.defaultBlockState();
+            case CRACKED_DEEPSLATE_BRICKS -> Blocks.CRACKED_DEEPSLATE_BRICKS.defaultBlockState();
+            case CRACKED_DEEPSLATE_TILES -> Blocks.CRACKED_DEEPSLATE_TILES.defaultBlockState();
+            case TUFF_BRICKS -> Blocks.TUFF_BRICKS.defaultBlockState();
+            case POLISHED_TUFF -> Blocks.POLISHED_TUFF.defaultBlockState();
+            case DEEPSLATE_BRICK_SLAB -> Blocks.DEEPSLATE_BRICK_SLAB.defaultBlockState();
+            case DEEPSLATE_BRICK_STAIRS -> Blocks.DEEPSLATE_BRICK_STAIRS.defaultBlockState();
+            case DEEPSLATE_BRICK_WALL -> Blocks.DEEPSLATE_BRICK_WALL.defaultBlockState();
         };
     }
     private static boolean valid(ChunkAccess c,StoneArchitecture.Pos p) {
