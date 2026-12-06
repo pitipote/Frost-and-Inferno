@@ -101,8 +101,8 @@ public final class CliffArcade {
          * a carved jamb, never a freestanding facade pasted onto a shelf. */
         int cliffWindows(){
             int windows=0;
-            for(int story=0;story<levels;story++)for(int u=-half+4;u<=half-4;u+=6){
-                if(Math.abs(u)<4)continue; // main doorway and stair axis
+            for(int story=0;story<levels;story++)for(int off=4;off<=half-3;off+=6)for(int sideOfRoom:new int[]{-1,1}){
+                int u=sideOfRoom*off; // leave the main doorway and stair axis intact
                 int base=story*6;
                 var opening=new HashSet<Pos>();var lining=new HashMap<Pos,Stone>();
                 var outside=new HashSet<Pos>();var retained=new HashSet<Pos>();
