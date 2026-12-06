@@ -105,7 +105,7 @@ public final class MonumentalKingdom {
                 Integer y=deck.get(new Column(x,z));
                 if(valid&&y!=null&&exposed>=12){
                     for(int w=-1;w<=1;w++){
-                        if(!pier(additions,anchors,x+(alongX?0:w),y-1,z+(alongX?w:0),100)){valid=false;break;}
+                        if(!pier(additions,anchors,x+(alongX?0:w),y-1,z+(alongX?w:0),terrain.profile().ry()>=170?180:100)){valid=false;break;}
                     }
                     if(valid)for(var q:additions.keySet())if(open.contains(q)||clear.contains(q)||
                         (blocks.containsKey(q)&&!masonry.containsKey(q))){valid=false;break;}
@@ -115,13 +115,32 @@ public final class MonumentalKingdom {
         }
         // Continuous, cardinally walkable three-wide route. Supports are
         // sampled every twelve blocks and must reach actual retained rock.
-        Optional<CityBlueprint.Piece> street(Pos a,Pos b,int width){
+        Optional<CityBlueprint.Piece> street(Pos a,Pos b,int width){return street(a,b,width,false);}
+        Optional<CityBlueprint.Piece> street(Pos a,Pos b,int width,boolean followTerrain){
             int dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.max(Math.abs(dx),Math.abs(dz));
             if(dist<1||dist>190||Math.abs(b.y()-a.y())>dist/3)return Optional.empty();
+            int[] grades=new int[dist+1];
+            for(int i=0;i<=dist;i++)grades[i]=a.y()+(int)Math.round((b.y()-a.y())*i/(double)dist);
+            if(followTerrain){
+                // Lift the deck over natural rises, maintaining a walkable slope.
+                // Each terrain constraint propagates a maximum one-block rise per three horizontal blocks.
+                int[] minimum=grades.clone();
+                for(int i=0;i<=dist;i++){
+                    int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
+                    for(int w=-width;w<=width;w++){
+                        int ground=terrain.floor(x+(Math.abs(dx)<Math.abs(dz)?w:0),z+(Math.abs(dx)>=Math.abs(dz)?w:0));
+                        if(ground==Integer.MAX_VALUE)return Optional.empty();
+                        minimum[i]=Math.max(minimum[i],ground);
+                    }
+                }
+                for(int i=0;i<=dist;i++)for(int j=0;j<=dist;j++)
+                    grades[i]=Math.max(grades[i],minimum[j]-(Math.abs(i-j)/3));
+                if(grades[0]!=a.y()||grades[dist]!=b.y())return Optional.empty();
+            }
             Map<Column,Integer> deck=new LinkedHashMap<>();
             for(int i=0;i<=dist;i++){
                 int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
-                int y=a.y()+(int)Math.round((b.y()-a.y())*i/(double)dist);
+                int y=grades[i];
                 for(int w=-width;w<=width;w++){
                     int xx=x+(Math.abs(dx)<Math.abs(dz)?w:0),zz=z+(Math.abs(dx)>=Math.abs(dz)?w:0);
                     var key=new Column(xx,zz);
@@ -142,7 +161,7 @@ public final class MonumentalKingdom {
             for(int i=0;i<=dist;i+=12){
                 int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
                 Integer y=deck.get(new Column(x,z));
-                if(y==null||!pier(masonry,supports,x,y-1,z,100))return Optional.empty();
+                if(y==null||!pier(masonry,supports,x,y-1,z,terrain.profile().ry()>=170?180:100))return Optional.empty();
             }
             // Stairs require three air blocks over the lower tread, but the
             // two/three-wide rasterization may include a step's own side.
@@ -158,6 +177,10 @@ public final class MonumentalKingdom {
             if(direct.isPresent()&&canMerge(direct.get()))return direct;
             direct=street(a,b,1);
             if(direct.isPresent()&&canMerge(direct.get()))return direct;
+            if(terrain.profile().ry()>=170){
+                direct=street(a,b,1,true);
+                if(direct.isPresent()&&canMerge(direct.get()))return direct;
+            }
             double dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.hypot(dx,dz);
             if(dist<14||dist>190)return Optional.empty();
             for(int offset:new int[]{0,18,-18,36,-36,54,-54}){
@@ -169,8 +192,10 @@ public final class MonumentalKingdom {
                 for(int rise:new int[]{0,8,16}){
                     var pivot=new Pos(x,mid+rise,z);
                     var left=street(a,pivot,1);
+                    if(terrain.profile().ry()>=170&&(left.isEmpty()||!canMerge(left.get())))left=street(a,pivot,1,true);
                     if(left.isEmpty()||!canMerge(left.get()))continue;
                     var right=street(pivot,b,1);
+                    if(terrain.profile().ry()>=170&&(right.isEmpty()||!canMerge(right.get())))right=street(pivot,b,1,true);
                     if(right.isEmpty()||!canMerge(right.get()))continue;
                     var masonry=new HashMap<>(left.get().blocks());
                     boolean conflict=false;
@@ -337,6 +362,28 @@ public final class MonumentalKingdom {
             }
             if(!b.addDistrict(q[0],q[1],radius,height,kind)&&!b.addDistrict(q[0],q[1],20,24,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
+        }
+        // A second outward pass grows around successful frontier districts.
+        // Bounded attempts and deterministic ordering avoid an unbounded search.
+        if(p.ry()>=170){
+            var frontier=new ArrayList<>(b.hubs);
+            frontier.sort(Comparator.comparingDouble((Hub h)->Math.hypot(h.pos().x()-p.x(),h.pos().z()-p.z())).reversed()
+                .thenComparingInt(Hub::id));
+            int tried=0;
+            for(var h:frontier){
+                if(h.id()==0||b.districts.size()>=116||tried>=180)break;
+                double angle=Math.atan2(h.pos().z()-p.z(),h.pos().x()-p.x());
+                for(double turn:new double[]{0,0.65,-0.65,1.3,-1.3})for(int distance:new int[]{50,78}){
+                    if(b.districts.size()>=116||tried>=180)break;
+                    int x=h.pos().x()+(int)Math.round(Math.cos(angle+turn)*distance);
+                    int z=h.pos().z()+(int)Math.round(Math.sin(angle+turn)*distance);
+                    if(Math.hypot((x-p.x())/(double)p.rx(),(z-p.z())/(double)p.rz())>0.94)continue;
+                    if(terrain.floor(x,z)==Integer.MAX_VALUE)continue;
+                    tried++;
+                    if(!b.addDistrict(x,z,38,50,CityPlanner.Kind.RESIDENCES)&&!b.addDistrict(x,z,20,28,CityPlanner.Kind.RESIDENCES))
+                        b.addDistrict(x,z,11,23,CityPlanner.Kind.RESIDENCES);
+                }
+            }
         }
         // Grow from existing streets, not from another fixed radial pattern.
         // Favor connected frontage and fill the gaps between large districts.
