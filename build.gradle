@@ -104,3 +104,11 @@ tasks.register('civicArchitectureChecks', JavaExec) {
     mainClass = 'org.frostinferno.worldgen.CivicArchitectureChecks'
     jvmArgs '-Djava.awt.headless=true', '-Xmx1g'
 }
+
+
+tasks.register('streetFrontageChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.StreetFrontageChecks'
+    jvmArgs '-Djava.awt.headless=true', '-Xmx1g'
+}
