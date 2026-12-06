@@ -6,7 +6,8 @@
     "MegacaveCarverMixin",
     "ServerLevelSurveyMixin",
     "NativeDecorationMixin",
-    "WorldGenRegionDecorationMixin"
+    "WorldGenRegionDecorationMixin",
+    "OreFeatureProtectionMixin"
   ],
   "injectors": {
     "defaultRequire": 1
