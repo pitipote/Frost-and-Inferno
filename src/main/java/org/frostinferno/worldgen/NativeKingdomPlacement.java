@@ -16,6 +16,7 @@ public final class NativeKingdomPlacement extends StructurePlacement {
         if(NativeMonumentalPlan.enabled()){
             var key=new SeededKingdom.ChunkKey(x,z);
             return MonumentalCavern.candidate(state.getLevelSeed(),x*16,z*16,-1024,2048)
+                .filter(MonumentalCavern::hasKingdom)
                 .map(MonumentalCavern.Profile::cavern)
                 .map(c->KingdomSectors.owner(c,key))
                 .filter(s->s.start().equals(key)&&Math.abs(s.offsetX())<=2&&Math.abs(s.offsetZ())<=2).isPresent();
