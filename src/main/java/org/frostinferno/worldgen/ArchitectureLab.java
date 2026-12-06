@@ -40,13 +40,12 @@ public final class ArchitectureLab {
     private static BlockState material(LabRockPalette.Rock rock){
         return switch(rock){
             case DEEPSLATE -> Blocks.DEEPSLATE.defaultBlockState();
-            case COBBLED_DEEPSLATE -> Blocks.COBBLED_DEEPSLATE.defaultBlockState();
             case TUFF -> Blocks.TUFF.defaultBlockState();
             case BASALT -> Blocks.BASALT.defaultBlockState();
-            case SMOOTH_BASALT -> Blocks.SMOOTH_BASALT.defaultBlockState();
             case ANDESITE -> Blocks.ANDESITE.defaultBlockState();
             case STONE -> Blocks.STONE.defaultBlockState();
             case BLACKSTONE -> Blocks.BLACKSTONE.defaultBlockState();
+            case CALCITE -> Blocks.CALCITE.defaultBlockState();
         };
     }
     private static BlockState rockAt(int x,int y,int z){
