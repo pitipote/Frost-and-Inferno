@@ -5,6 +5,8 @@ on:
     branches: [vanilla-style-worldgen]
     paths:
       - '.github/workflows/multiseed-worldgen.yml'
+      - 'src/main/java/org/frostinferno/worldgen/NativeKingdomStructure.java'
+      - 'src/main/java/org/frostinferno/worldgen/KingdomSectors.java'
 permissions:
   contents: read
 jobs:
