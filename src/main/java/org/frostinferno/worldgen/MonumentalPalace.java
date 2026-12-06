@@ -1,0 +1,178 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** Monumental architectural module, independent of Minecraft chunk storage.
+ * Dimensions are chosen by a future larger-scale terrain planner, not fixed
+ * to one world position. All geometry is stone and all floors are physical.
+ * Not yet selected by the normal native kingdom planner.
+ */
+public final class MonumentalPalace {
+    public record Spec(int x,int y,int z,int halfWidth,int halfDepth,int height,long seed) {
+        public Spec {
+            if(halfWidth<42||halfWidth>96||halfDepth<30||halfDepth>68||height<64||height>144)
+                throw new IllegalArgumentException("Invalid monumental palace dimensions");
+        }
+    }
+    public record Design(Map<Pos,Stone> masonry,Pos entrance,List<Pos> landings) {
+        public Design {masonry=Map.copyOf(masonry);landings=List.copyOf(landings);}
+    }
+    private final Spec s;
+    private final Map<Pos,Stone> blocks=new HashMap<>();
+    private final List<Pos> landings=new ArrayList<>();
+    private MonumentalPalace(Spec spec){s=spec;}
+    private Pos p(int x,int y,int z){return new Pos(s.x()+x,s.y()+y,s.z()+z);}
+    private void set(int x,int y,int z,Stone material){
+        if(Math.abs(x)>s.halfWidth()||Math.abs(z)>s.halfDepth()||y<0||y>=s.height())
+            throw new IllegalArgumentException("Palace exceeds surveyed envelope");
+        blocks.put(p(x,y,z),material);
+    }
+    private void erase(int x,int y,int z){blocks.remove(p(x,y,z));}
+    private void box(int x0,int y0,int z0,int x1,int y1,int z1,Stone material){
+        for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)set(x,y,z,material);
+    }
+    private void floor(int x,int z,int rx,int rz,int y,Stone material){
+        box(x-rx,y,z-rz,x+rx,y,z+rz,material);
+    }
+    private boolean arch(int axis,int y,int story){
+        int local=Math.floorMod(axis+4,9)-4;
+        int level=Math.floorMod(y,8);
+        return (level>=2&&level<=5&&Math.abs(local)<=2)
+            ||(level==6&&Math.abs(local)<=1);
+    }
+    private void hall(int cx,int cz,int rx,int rz,int base,int top,boolean doors){
+        for(int y=base;y<=top;y++){
+            if(y==base||y==top||(y-base)%8==0){
+                floor(cx,cz,rx,rz,y,DEEPSLATE_TILES);continue;
+            }
+            int dy=y-base;
+            for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++){
+                if(Math.abs(x)!=rx&&Math.abs(z)!=rz)continue;
+                boolean corner=Math.abs(x)==rx&&Math.abs(z)==rz;
+                int axis=Math.abs(x)==rx?z:x;
+                boolean portal=doors&&Math.abs(axis)<=(dy<5?3:dy<7?2:1)&&dy<=7;
+                if(portal&&!corner)continue;
+                if(!corner&&arch(axis,dy,8))continue;
+                set(cx+x,y,cz+z,corner||Math.floorMod(axis,9)==0?POLISHED_DEEPSLATE:
+                    dy%8==1||dy%8==7?STONE_BRICKS:DEEPSLATE_BRICKS);
+            }
+            // Recessed windows between external piers and stepped cornices.
+            for(int x=-rx;x<=rx;x++)if(Math.floorMod(x,9)==0&&(!doors||Math.abs(x)>4))
+                for(int sign:new int[]{-1,1})set(cx+x,y,cz+sign*(rz+1),dy%8==1?STONE_BRICKS:POLISHED_DEEPSLATE);
+            for(int z=-rz;z<=rz;z++)if(Math.floorMod(z,9)==0&&(!doors||Math.abs(z)>4))
+                for(int sign:new int[]{-1,1})set(cx+sign*(rx+1),y,cz+z,dy%8==1?STONE_BRICKS:POLISHED_DEEPSLATE);
+        }
+        for(int y=base+8;y<=top;y+=8){
+            for(int x=-rx-1;x<=rx+1;x++)for(int sign:new int[]{-1,1})set(cx+x,y,cz+sign*(rz+1),POLISHED_DEEPSLATE);
+            for(int z=-rz-1;z<=rz+1;z++)for(int sign:new int[]{-1,1})set(cx+sign*(rx+1),y,cz+z,POLISHED_DEEPSLATE);
+        }
+    }
+    private void roof(int cx,int cz,int rx,int rz,int base,int height,boolean ridgeX){
+        for(int dy=0;dy<height;dy++){
+            int wx=ridgeX?rx:Math.max(1,rx-dy*rx/height);
+            int wz=ridgeX?Math.max(1,rz-dy*rz/height):rz;
+            for(int x=-wx;x<=wx;x++)for(int z=-wz;z<=wz;z++)
+                if(dy==0||Math.abs(x)==wx||Math.abs(z)==wz||dy==height-1)
+                    set(cx+x,base+dy,cz+z,dy==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+        }
+    }
+    private void tower(int cx,int cz,int r,int top,boolean pointed){
+        for(int y=0;y<=top;y++)for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
+            int d=x*x+z*z;
+            if(d>r*r)continue;
+            if(y%8==0||y==top){set(cx+x,y,cz+z,DEEPSLATE_TILES);continue;}
+            if(d<(r-1)*(r-1))continue;
+            if((Math.abs(x)<=1||Math.abs(z)<=1)&&y%8>=2&&y%8<=5)continue;
+            set(cx+x,y,cz+z,y%8==1||Math.abs(x)==Math.abs(z)?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+        }
+        int h=Math.min(pointed?r*2:r+4,s.height()-top-1);
+        for(int y=1;y<=h;y++){
+            double t=(double)y/h;
+            int rr=pointed?(int)Math.round(r*(1-t)):(int)Math.round(r*Math.sqrt(1-t*t));
+            for(int x=-rr;x<=rr;x++)for(int z=-rr;z<=rr;z++){
+                int d=x*x+z*z;
+                if(d<=rr*rr&&(rr<=2||d>=(rr-2)*(rr-2)||y==h))
+                    set(cx+x,top+y,cz+z,x==0||z==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+            }
+        }
+    }
+    private void arcade(int x0,int x1,int z,int height){
+        for(int x=x0;x<=x1;x++){
+            int bay=Math.floorMod(x-x0,9);
+            for(int y=1;y<=height;y++){
+                boolean opening=bay>=2&&bay<=7&&y<=height-3
+                    &&(y<height-4||bay>=3&&bay<=6);
+                if(!opening)set(x,y,z,bay==0||bay==1?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                if((bay==0||bay==1)&&y<=height-2)set(x,y,z+1,POLISHED_DEEPSLATE);
+            }
+            set(x,height+1,z,STONE_BRICKS);
+            set(x,height+1,z+1,STONE_BRICKS);
+        }
+    }
+    /** Interior switchback stairs with two clear blocks plus step headroom. */
+    private void stairs(int top){
+        for(int base=0;base<top;base+=8){
+            int dir=(base/8)%2==0?1:-1;
+            int z=dir>0?-6:-2;
+            for(int k=0;k<=8;k++)for(int dz=0;dz<2;dz++){
+                int x=dir*(k-4),y=base+k;
+                set(x,y,z+dz,POLISHED_DEEPSLATE);
+                for(int dy=1;dy<=3;dy++)erase(x,y+dy,z+dz);
+            }
+            int end=dir*4,y=base+8;
+            for(int zz=-6;zz<=-1;zz++){
+                set(end,y,zz,DEEPSLATE_TILES);
+                for(int dy=1;dy<=3;dy++)erase(end,y+dy,zz);
+            }
+            landings.add(p(end,y,-4));
+        }
+    }
+    private Design build(){
+        int w=s.halfWidth(),d=s.halfDepth(),h=s.height();
+        int mainX=w*43/100,mainZ=d*59/100;
+        int hall=(h*32/100)/8*8,mid=(h*53/100)/8*8,upper=(h*75/100)/8*8;
+        int coreX=w*27/100,coreZ=d*35/100;
+        // Chamfered royal terrace, broad enough for the processional forecourt.
+        for(int x=-w;x<=w;x++)for(int z=-d;z<=d;z++){
+            if(Math.abs(x)+Math.abs(z)>w+d-Math.min(w,d)/5)continue;
+            set(x,0,z,Math.abs(x)%11==0||Math.abs(z)%11==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+        }
+        hall(0,0,mainX,mainZ,0,hall,true);
+        int wingX=w*65/100,wingR=w*23/100,wingD=d*48/100;
+        int wingHeight=Math.max(16,hall-8);
+        for(int side:new int[]{-1,1}){
+            hall(side*wingX,-d/12,wingR,wingD,0,wingHeight,true);
+            roof(side*wingX,-d/12,wingR+1,wingD+1,wingHeight+1,Math.min(15,Math.max(6,h/9)),true);
+            int towerR=Math.max(5,Math.min(w/10,d/5));
+            int towerH=Math.min(upper-8,mid+(side==1?(int)Math.floorMod(s.seed(),3)*2:4));
+            tower(side*(mainX-3),-mainZ+3,towerR,towerH,true);
+            tower(side*(mainX-3),mainZ-2,towerR,Math.max(16,hall-6),false);
+            arcade(side<0?-w+6:mainX+2,side<0?-mainX-2:w-6,d*76/100,Math.max(8,hall/3));
+        }
+        // Three ascending royal tiers, with distinct silhouettes and a dark crown.
+        hall(0,0,coreX,coreZ,hall,mid,false);
+        hall(0,0,Math.max(9,coreX-5),Math.max(9,coreZ-4),mid,upper,false);
+        int crownRadius=Math.max(5,Math.min(coreX-7,coreZ-5));
+        tower(0,0,crownRadius,0,false); // ground-level crown drum is replaced by the central hall interior below.
+        // Crown sits above the top terrace; construct a tapered hollow roof.
+        int crownTop=Math.min(h-1,upper+Math.max(8,h/7));
+        int roofHeight=crownTop-upper;
+        for(int y=1;y<=roofHeight;y++){
+            int radius=Math.max(1,crownRadius-y*crownRadius/roofHeight);
+            for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)
+                if(Math.max(Math.abs(x),Math.abs(z))==radius||y==roofHeight)
+                    set(x,upper+y,z,DEEPSLATE_TILES);
+        }
+        for(int y=crownTop+1;y<h;y++)set(0,y,0,CHISELED_STONE_BRICKS);
+        // Keep the ground axial streets open through intersecting volumes.
+        for(int x=-w+4;x<=w-4;x++)for(int z=-2;z<=2;z++)for(int y=1;y<=5;y++)erase(x,y,z);
+        for(int z=-d+3;z<=d-3;z++)for(int x=-2;x<=2;x++)for(int y=1;y<=5;y++)erase(x,y,z);
+        stairs(upper);
+        landings.add(p(wingX,0,0));landings.add(p(-wingX,0,0));landings.add(p(0,0,-d+3));
+        return new Design(blocks,p(0,0,d-3),landings);
+    }
+    public static Design generate(Spec spec){return new MonumentalPalace(spec).build();}
+}
