@@ -84,6 +84,8 @@ public final class MonumentalCavern {
     record Gallery(double ca,double sa,double reach,double width,double phase){
         double center(double along){return 9*Math.sin(along/37+phase);}
     }
+    // Independent rock spurs with broad roots and narrower irregular summits.
+    record Promontory(double x,double z,double ca,double sa,double width,double length,int elevation){}
     public static final class Field implements CaveSurvey.Terrain {
         private final Profile p;
         private final int min,max;
@@ -91,6 +93,7 @@ public final class MonumentalCavern {
         private final SeededKingdom.Reservation reservation;
         private final List<Shelf> shelves;
         private final List<Gallery> galleries;
+        private final List<Promontory> promontories;
         private record ColumnKey(int x,int z){
             @Override public int hashCode(){return (int)hash(((long)x<<32)^(z&0xffffffffL));}
         }
@@ -124,6 +127,20 @@ public final class MonumentalCavern {
                 branches.add(new Gallery(ca,sa,reach,r.nextDouble(9,15),r.nextDouble(0,6.28)));
             }
             galleries=List.copyOf(branches);
+            var mountains=new ArrayList<Promontory>();
+            // Separate streams preserve existing gallery locations and shelf variation.
+            var mountainRandom=new SplittableRandom(p.seed()^0x50524f4d4f4eL);
+            int count=p.ry()>=170?mountainRandom.nextInt(3,6):2;
+            for(int i=0;i<count;i++){
+                double angle=rotation+0.52+i*Math.PI*2/count+mountainRandom.nextDouble(-0.15,0.15);
+                double ca=Math.cos(angle),sa=Math.sin(angle);
+                double radius=1/Math.hypot(ca/p.rx(),sa/p.rz());
+                double distance=Math.max(175,radius*mountainRandom.nextDouble(0.55,0.72));
+                mountains.add(new Promontory(distance*ca,distance*sa,ca,sa,
+                    mountainRandom.nextDouble(32,55),mountainRandom.nextDouble(43,75),
+                    mountainRandom.nextInt(-63,-29)));
+            }
+            promontories=List.copyOf(mountains);
         }
         public Profile profile(){return p;}
         List<Gallery> galleries(){return galleries;}
@@ -203,6 +220,23 @@ public final class MonumentalCavern {
                 double edge=1-smooth((ell-0.68)/(p.ry()>=170?0.29:0.37));
                 double summit=p.y()+shelf.elevation()+3*broad+2*fine;
                 floor=Math.max(floor,lerp(floor,summit,edge));
+            }
+            // High isolated natural spurs provide the silhouettes of cliff-top
+            // citadels. A gently irregular crown is surrounded by steep sides.
+            // Preserve a broad lower shoulder rather than a cylindrical pedestal.
+            if(Math.hypot(dx,dz)>155){
+                for(var m:promontories){
+                    double x1=dx-m.x(),z1=dz-m.z();
+                    if(Math.abs(x1)>100||Math.abs(z1)>100)continue;
+                    double u=x1*m.ca()+z1*m.sa(),v=-x1*m.sa()+z1*m.ca();
+                    double jagged=1+0.11*broad+0.09*fine;
+                    double d=Math.hypot(u/(m.length()*jagged),v/(m.width()*jagged));
+                    double root=0.36*(1-smooth((d-0.65)/0.70));
+                    double summit=0.64*(1-smooth((d-0.55)/0.33));
+                    double top=Math.min(roof-28,p.y()+m.elevation()+4*broad+3*fine);
+                    double w=(root+summit)*smooth((Math.hypot(dx,dz)-155)/45);
+                    floor=Math.max(floor,lerp(floor,top,w));
+                }
             }
             // Irregular retaining escarpment along one side of the chamber.
             if(radius>0.42&&broad>0.25){
