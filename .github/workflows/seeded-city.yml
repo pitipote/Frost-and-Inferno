@@ -38,6 +38,9 @@ jobs:
       - name: Validate and render monumental palace prototypes
         if: always()
         run: gradle monumentalPreview --stacktrace
+      - name: Validate large adaptive kingdoms against monumental geology
+        if: always()
+        run: gradle monumentalCityPreview --stacktrace
       - name: Save exact worldgen plans
         if: always()
         uses: actions/upload-artifact@v4
