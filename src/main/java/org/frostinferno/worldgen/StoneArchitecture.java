@@ -279,11 +279,14 @@ public final class StoneArchitecture {
         int h=Math.min(gate?13:16,budget-4);
         shell(0,0,rx,rz,0,h,true);
         if(h+2<budget) roof(0,0,h+2,rx-1,rz-1,Math.min(5,budget-h-2),true);
+        AncientInteriors.compact(blocks,new Pos(site.x(),site.y(),site.z()),Math.min(rx,rz),
+            gate?AncientInteriors.Program.GUARD:AncientInteriors.Program.SHRINE);
     }
     private void residences(boolean cliff,long seed) {
         int r=Math.min(4,Math.max(3,site.radius()/4)),h=Math.min(8,budget-3);
         shell(0,0,r,r,0,h,true);
         if(h+2<budget)residentialRoof(0,0,h+2,r-1,4,(int)(seed^site.id()));
+        AncientInteriors.compact(blocks,new Pos(site.x(),site.y(),site.z()),r,AncientInteriors.Program.RESIDENCE);
         int offset=2*r+2;
         if((offset+r)*(offset+r)+r*r<=site.radius()*site.radius()) {
             int k=0;
@@ -292,6 +295,7 @@ public final class StoneArchitecture {
                 int height=Math.max(5,Math.min(h+(k++%3)-1,budget-3));
                 shell(x,z,r,r,0,height,true);
                 if(height+2<budget)residentialRoof(x,z,height+2,r-1,4,(int)(seed+site.id()+k));
+                AncientInteriors.compact(blocks,new Pos(site.x()+x,site.y(),site.z()+z),r,AncientInteriors.Program.RESIDENCE);
                 for(int t=r+1;t<offset-r;t++)set(direction[0]*t,0,direction[1]*t,Stone.STONE_BRICKS);
             }
         }
