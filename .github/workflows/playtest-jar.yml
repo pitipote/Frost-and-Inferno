@@ -27,8 +27,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.0'
-      - name: Compile playable mod
-        run: gradle jar referenceAcropolisPreview --stacktrace
+      - name: Compile and render isolated cave
+        run: gradle jar referenceAcropolisPreview --args=geology --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frost-inferno-geology-preview
+          path: build/geology-preview/
+          if-no-files-found: warn
+      - name: Validate full architecture
+        run: gradle referenceAcropolisPreview --stacktrace
       - name: Collect client artifact
         run: |
           mkdir -p build/playtest
