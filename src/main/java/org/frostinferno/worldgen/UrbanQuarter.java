@@ -41,7 +41,9 @@ public final class UrbanQuarter {
                 int axis=(x==x0||x==x1)?z-cz:x-cx;
                 if(front&&Math.abs(axis)<=1&&y<=4)continue;
                 int story=(y-1)%7;
-                if(!corner&&Math.floorMod(axis,5)==2&&story>=2&&story<=4)continue;
+                int bay=Math.abs(Math.floorMod(axis+3,6)-3);
+                // Repeated narrow pointed arch rather than isolated square holes.
+                if(!corner&&story>=1&&story<=5&&bay<=(story==5?0:1))continue;
                 Stone material=corner||Math.floorMod(axis,5)==0?POLISHED_DEEPSLATE:
                     y%7==0||y%7==1?STONE_BRICKS:DEEPSLATE_BRICKS;
                 if(style==2&&y%7==5)material=CHISELED_STONE_BRICKS;
@@ -59,8 +61,34 @@ public final class UrbanQuarter {
                     else if(t==rh||x==xa||x==xb||z==za||z==zb)set(x,h+t,z,DEEPSLATE_TILES);
                 }
             }
+            // Sculpt the actual street-facing plane in three depths. Keep
+            // the central doorway and the three-wide public street clear.
+            if(doorX){
+                int face=side>0?x1:x0;
+                int front=face+side;
+                int lip=face+2*side;
+                for(int z=z0;z<=z1;z++){
+                    int axis=z-cz,bay=Math.abs(Math.floorMod(axis+3,6)-3);
+                    boolean pier=z==z0||z==z1||bay>=3;
+                    for(int y=1;y<=h;y++){
+                        if(y<=4&&Math.abs(axis)<=2)continue;
+                        boolean band=y==h||y%7==0;
+                        if(pier&&blocks.containsKey(pos(face,y,z))){
+                            set(front,y,z,y%7==1?CHISELED_STONE_BRICKS:POLISHED_DEEPSLATE);
+                            if(y>=5&&(y%7==5||y%7==6)&&Math.abs(lip)>=2)
+                                set(lip,y,z,DEEPSLATE_BRICKS);
+                        }
+                        if(band&&y>=6){
+                            set(front,y,z,STONE_BRICKS);
+                            if(Math.abs(lip)>=2)set(lip,y,z,DEEPSLATE_BRICK_SLAB);
+                        }
+                    }
+                }
+            }
             int half=Math.min((x1-x0)/2,(z1-z0)/2);
             AncientInteriors.compact(blocks,pos(cx,0,cz),half,AncientInteriors.Program.RESIDENCE);
+            if(half>=5)VaultedHall.furnish(blocks,pos(cx,0,cz),0,1,half-1,
+                Math.max(3,half-2),h>=13?7:h,false);
             // Interior stair to the second floor. A full block staircase,
             // not a decorative inaccessible balcony; headroom is reserved.
             if(h>=13&&x1-x0>=8){
