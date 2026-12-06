@@ -25,7 +25,7 @@ public final class AbyssalComplex {
         final List<Pos> landings=new ArrayList<>();
         Builder(CityPlanner.Site s,long seed){
             this.s=s;r=(int)Math.floor(s.radius()/Math.sqrt(2));mid=(5+r-1)/2;
-            levels=s.clearance()>=44?3:2;roof=levels*10;
+            levels=s.radius()>=38&&s.clearance()>=58?4:s.clearance()>=44?3:2;roof=levels*10;
             roofHeight=Math.min(13,s.clearance()-roof-2);
             rng=new SplittableRandom(seed^s.x()*73428767L^s.z()*912931L^s.y()*131071L);
         }
@@ -37,6 +37,10 @@ public final class AbyssalComplex {
         void air(int x,int y,int z){blocks.remove(p(x,y,z));}
         void wing(int sx,int sz){
             int end=r-1;
+            // Some monumental wings rise above the shared gallery datum.
+            int levels=this.levels+(s.radius()>=38&&s.clearance()>=64&&rng.nextBoolean()?1:0);
+            int roof=levels*10;
+            int roofHeight=Math.min(13,s.clearance()-roof-2);
             for(int y=1;y<=roof;y++)for(int x=5;x<=end;x++)for(int z=5;z<=end;z++){
                 if(y%10==0){set(sx*x,y,sz*z,DEEPSLATE_TILES);continue;}
                 boolean wall=x==5||x==end||z==5||z==end;
@@ -142,6 +146,20 @@ public final class AbyssalComplex {
                     set(sign*mid+w,y,t,DEEPSLATE_TILES);
                     for(int h=1;h<=4;h++){
                         air(t,y+h,sign*mid+w);air(sign*mid+w,y+h,t);
+                    }
+                }
+                // Continuous open colonnaded galleries above the shared
+                // street, in the same architectural language as the wings.
+                if(levels>=4)for(int t=-4;t<=4;t++){
+                    for(int side:new int[]{-1,1})for(int h=1;h<=7;h++){
+                        if(Math.abs(t)>=3||h>=6||Math.abs(t)==2&&h>=4){
+                            set(t,y+h,sign*mid+side*2,h==7?DEEPSLATE_TILES:POLISHED_DEEPSLATE);
+                            set(sign*mid+side*2,y+h,t,h==7?DEEPSLATE_TILES:POLISHED_DEEPSLATE);
+                        }
+                    }
+                    for(int w=-1;w<=1;w++){
+                        set(t,y+7,sign*mid+w,DEEPSLATE_TILES);
+                        set(sign*mid+w,y+7,t,DEEPSLATE_TILES);
                     }
                 }
                 for(int t=-4;t<=4;t++){
