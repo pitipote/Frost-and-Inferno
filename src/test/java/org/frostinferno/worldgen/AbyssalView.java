@@ -28,7 +28,7 @@ final class AbyssalView {
     private AbyssalView(MonumentalCavern.Field field,CityBlueprint.SurveyedCity city){
         this.field=field;var p=field.profile();
         x0=p.x()-(int)Math.ceil(p.rx()*1.14)-4;
-        z0=p.z()-(int)Math.ceil(p.rz()*1.14)-4;y0=p.y()-p.ry()-110;
+        z0=p.z()-(int)Math.ceil(p.rz()*1.14)-4;y0=p.y()-p.ry()-165;
         nx=(2*(p.x()-x0)+16)/16;nz=(2*(p.z()-z0)+16)/16;ny=(2*(p.y()-y0)+16)/16;
         w=nx*16;d=nz*16;floors=new int[w*d];roofs=new int[w*d];
         Arrays.fill(floors,Integer.MIN_VALUE);
@@ -211,7 +211,44 @@ final class AbyssalView {
                 }
             if(best!=null)scene.render(best,out.resolve("geology-"+(n++)+".png"));
         }
-        if(n<2)throw new AssertionError("Insufficient open geological vistas");
+        // Separate low-angle cameras are mandatory: the overview search
+        // otherwise favors high positions and hides the abyss itself.
+        int lowViews=0;
+        for(int side:new int[]{-1,1}){
+            Camera best=null;
+            for(int x:new int[]{96,112,128,144,160,192})for(int z=-120;z<=140;z+=20)
+                for(int down:new int[]{150,185,220,250}){
+                    var eye=new Vec(p.x()+side*x+.5,p.y()-down+.5,p.z()+z+.5);
+                    if(scene.cell((int)Math.floor(eye.x),(int)Math.floor(eye.y),(int)Math.floor(eye.z))>=0)continue;
+                    var target=new Vec(p.x()+side*30,p.y()-76,p.z()+z*.2);
+                    var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();var up=right.cross(f).unit();
+                    int close=0,middle=0,far=0;
+                    for(int u=-3;u<=3;u++)for(int v=-2;v<=2;v++){
+                        var hit=scene.ray(eye,f.add(right.scale(u*.19)).add(up.scale(v*.16)).unit(),450);
+                        if(hit.distance<9)close++;
+                        else if(hit.distance<95)middle++;
+                        else far++;
+                    }
+                    if(close>5||middle<5||far<5)continue;
+                    double score=Math.min(middle,far)*3+down*.05-close*10;
+                    if(best==null||score>best.score)best=new Camera(eye,target,score);
+                }
+            if(best!=null){
+                scene.render(best,out.resolve("geology-low-"+(side<0?"west":"east")+".png"));
+                lowViews++;
+            }
+        }
+        if(n<2||lowViews<1)throw new AssertionError("Insufficient open geological vistas: "+n+" low="+lowViews);
+        int cliffs=0,maxRelief=0;
+        for(int x=-240;x<=240;x+=4)for(int z=-180;z<=180;z+=4){
+            int a=field.floor(x,z),b=field.floor(x+8,z),c=field.floor(x,z+8);
+            if(a==Integer.MAX_VALUE||b==Integer.MAX_VALUE||c==Integer.MAX_VALUE)continue;
+            int rise=Math.max(Math.abs(a-b),Math.abs(a-c));
+            if(rise>=32)cliffs++;
+            maxRelief=Math.max(maxRelief,rise);
+        }
+        System.out.println("LAB_GORGE_RELIEF steepEightBlockSections="+cliffs+" maxRise="+maxRelief+" lowViews="+lowViews);
+        if(cliffs<20)throw new AssertionError("Insufficient steep natural cliff sections");
         var counts=new EnumMap<LabRockPalette.Rock,Integer>(LabRockPalette.Rock.class);
         int multi=0;
         for(int x=-320;x<=320;x+=4)for(int z=-280;z<=280;z+=4){
