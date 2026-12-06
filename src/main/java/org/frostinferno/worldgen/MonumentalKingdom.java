@@ -511,6 +511,33 @@ public final class MonumentalKingdom {
                 }
             }
             options.sort(Comparator.comparingDouble(Option::rank));
+            // The flanks are not leftover village space: reserve their
+            // natural rock crowns for independent monumental silhouettes.
+            // Use verified exits from the outer galleries at all levels.
+            for(int side:new int[]{-1,1}){
+                var edgeFloors=reached.stream().filter(q->side*(q.x()-p.x())>=73&&
+                    side*(q.x()-p.x())<=87&&Math.floorMod(q.z(),5)==0)
+                    .sorted(Comparator.comparingInt(Pos::x).thenComparingInt(Pos::z).thenComparingInt(Pos::y)).toList();
+                var used=new HashSet<Integer>();
+                for(var q:edgeFloors)if(used.add(Math.floorDiv(q.z(),12)))
+                    b.hubs.add(new Hub(q,0,2));
+            }
+            int flankMonuments=0;
+            for(int side:new int[]{-1,1}){
+                int cx=side*(side<0?169:182),cz=side<0?-42:64;
+                boolean accepted=false;
+                for(int offset:new int[]{0,-12,12,-24,24}){
+                    for(int dx:new int[]{0,-8,8}){
+                        if(b.addDistrict(p.x()+cx+dx,p.z()+cz+offset,24,52,CityPlanner.Kind.HALL)||
+                           b.addDistrict(p.x()+cx+dx,p.z()+cz+offset,20,44,CityPlanner.Kind.HALL)||
+                           b.addDistrict(p.x()+cx+dx,p.z()+cz+offset,16,36,CityPlanner.Kind.HALL)){
+                            flankMonuments++;accepted=true;break;
+                        }
+                    }
+                    if(accepted)break;
+                }
+            }
+            System.out.println("REFERENCE_FLANK_MONUMENTS accepted="+flankMonuments);
             int houses=0,attempt=0,quarters=0;
             // Seek larger multi-house districts first, then grow smaller
             // houses from their streets. Rank the gaps around accepted hubs.
@@ -541,7 +568,7 @@ public final class MonumentalKingdom {
             if(!Walkability.audit(city,terrain).complete())city=base;
             int lower=city.districts().size()-1;
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
-            city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),8);
+            city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),12,true);
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
             return SeededKingdom.partition(p.cavern(),city);
         }
