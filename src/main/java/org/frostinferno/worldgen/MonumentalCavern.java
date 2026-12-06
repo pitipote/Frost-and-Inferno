@@ -259,21 +259,28 @@ public final class MonumentalCavern {
             // Single-valued roof/floor profiles preserve the cheap exact column query.
             if(Math.hypot(dx,dz)>180 && section>0.35){
                 long sx=(long)Math.floor((dx+58)/116),sz=(long)Math.floor((dz+58)/116);
-                long h=hash(p.seed()^0x5354414c414354L^hash(sx*131)^hash(sz*173));
-                double px=sx*116+((h>>>8)&31)-15,pz=sz*116+((h>>>16)&31)-15;
-                double d=Math.hypot(dx-px,dz-pz);
-                double width=(p.ry()>=170?29:17)+((h>>>24)&(p.ry()>=170?31:15))+4*fine;
-                if((h&3)!=0&&d<width){
-                    // Broad rooted hanging mountains with tapering tips and
-                    // seed-dependent roughness, not uniform little cones.
-                    double taper=Math.pow(Math.max(0,1-d/width),0.85+((h>>>48)&7)*0.10);
-                    double drop=p.ry()>=170?Math.min(p.ry()*0.72,75+((h>>>32)&95)):38+((h>>>32)&63);
-                    roof-=Math.min(drop,Math.max(0,roof-floor-26))*taper;
+                double hanging=0,rising=0;
+                // Inspect neighboring cells too, so a massive root is never
+                // clipped by an arbitrary grid boundary. Bounds prune most.
+                for(long ax=sx-1;ax<=sx+1;ax++)for(long az=sz-1;az<=sz+1;az++){
+                    if(Math.abs(dx-ax*116)>82||Math.abs(dz-az*116)>82)continue;
+                    long h=hash(p.seed()^0x5354414c414354L^hash(ax*131)^hash(az*173));
+                    double px=ax*116+((h>>>8)&31)-15,pz=az*116+((h>>>16)&31)-15;
+                    double d=Math.hypot(dx-px,dz-pz);
+                    double width=(p.ry()>=170?29:17)+((h>>>24)&(p.ry()>=170?31:15))+4*fine;
+                    if((h&3)!=0&&d<width){
+                        double taper=Math.pow(Math.max(0,1-d/width),0.85+((h>>>48)&7)*0.10);
+                        double drop=p.ry()>=170?Math.min(p.ry()*0.72,75+((h>>>32)&95)):38+((h>>>32)&63);
+                        hanging=Math.max(hanging,drop*taper);
+                    }
+                    if((h&7)==0&&d<width*0.65){
+                        double taper=Math.pow(1-d/(width*0.65),1.5);
+                        rising=Math.max(rising,(32+((h>>>40)&31))*taper);
+                    }
                 }
-                if((h&7)==0&&d<width*0.65){
-                    double taper=Math.pow(1-d/(width*0.65),1.5);
-                    floor+=Math.min(32+((h>>>40)&31),Math.max(0,roof-floor-26))*taper;
-                }
+                double fade=smooth((Math.hypot(dx,dz)-180)/35)*smooth((section-0.35)/0.15);
+                roof-=Math.min(hanging*fade,Math.max(0,roof-floor-26));
+                floor+=Math.min(rising*fade,Math.max(0,roof-floor-26));
             }
             var main=bounded(floor,roof,cap);
             if(!side.open())return main;
