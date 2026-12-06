@@ -615,6 +615,7 @@ public final class MonumentalKingdom {
 
             city=CirculationPolish.enrich(city,terrain,true);
             city=UrbanDetail.enrich(city,terrain);
+            city=CirculationPolish.finalAudit(city,terrain);
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
             return SeededKingdom.partition(p.cavern(),city);
         }
@@ -770,6 +771,7 @@ public final class MonumentalKingdom {
         city=RoyalSkyline.enrich(city,terrain);
         city=AgedStoneDetail.enrich(city,terrain,p.seed());
         city=CirculationPolish.enrich(city,terrain,false);
+        city=CirculationPolish.finalAudit(city,terrain);
         stage("stone-detail",start);start=System.nanoTime();
         var plan=SeededKingdom.partition(p.cavern(),city);
         stage("partition",start);
