@@ -190,6 +190,21 @@ public final class V6ArchitectureChecks {
                 System.out.println("ABYSSAL_COMPLEX_PASS radius="+radius+" masonry="+complex.blocks().size()+" accessibleLandings="+complex.landings().size());
             }
         }
+        // Test the actual tall urban ensemble used by the revised planner,
+        // not only the older 54-block variant.
+        for(int seed=42;seed<=43;seed++){
+            var site=new CityPlanner.Site(0,0,-500,0,48,64,1,false);
+            var ensemble=AbyssalComplex.generate(site,seed).orElseThrow(()->new AssertionError("Tall urban ensemble disconnected"));
+            var reached=Walkability.reachable(ensemble.blocks(),empty,new Pos(0,-500,0));
+            if(!reached.containsAll(ensemble.landings()))throw new AssertionError("New inhabited galleries disconnected");
+            int edge=(int)Math.floor(48/Math.sqrt(2))-6;
+            long joined=ensemble.landings().stream().filter(q->q.y()>-500&&
+                (q.x()==0&&Math.abs(q.z())==edge||q.z()==0&&Math.abs(q.x())==edge)).count();
+            if(joined<3)throw new AssertionError("No complete multi-storey frontage: "+joined);
+            PreviewExport.render(ensemble.blocks(),out.resolve("continuous-ensemble-"+seed+".png"),
+                "Tall interconnected inhabited stone ensemble");
+            System.out.println("CONTINUOUS_ENSEMBLE_PASS seed="+seed+" upperGalleryLandings="+joined+" masonry="+ensemble.blocks().size());
+        }
         for(int radius:new int[]{24,32,48})for(long seed:new long[]{42L,77L}){
             int height=radius==24?44:radius==32?54:64;
             var site=new CityPlanner.Site(1,0,-500,0,radius,height,1,false);
