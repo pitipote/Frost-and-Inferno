@@ -137,6 +137,23 @@ public final class V6ArchitectureChecks {
             if(i<2)PreviewExport.render(d.blocks(),out.resolve("v6-quarter-"+i+".png"),"Adaptive original V6 urban quarter");
             System.out.println("V6_QUARTER_PASS radius="+radius+" modules="+d.sourceIds()+" masonry="+d.blocks().size()+" landings="+d.landings().size());
         }
+        for(int radius:new int[]{28,38,48}){
+            int height=radius==28?36:54;
+            for(int seed=42;seed<=43;seed++){
+                var site=new CityPlanner.Site(0,0,-500,0,radius,height,1,false);
+                var complex=AbyssalComplex.generate(site,seed).orElseThrow(()->new AssertionError("Disconnected abyssal complex"));
+                if(!complex.equals(AbyssalComplex.generate(site,seed).orElseThrow()))
+                    throw new AssertionError("Non-deterministic abyssal complex");
+                var reached=Walkability.reachable(complex.blocks(),empty,new Pos(0,-500,0));
+                if(!reached.containsAll(complex.landings()))throw new AssertionError("Inaccessible complex floor");
+                if(complex.blocks().size()<9000||complex.landings().size()<12)
+                    throw new AssertionError("Insufficient monumental ensemble");
+                for(var q:complex.blocks().keySet())if(q.x()*q.x()+q.z()*q.z()>radius*radius||q.y()<-500||q.y()>=-500+height)
+                    throw new AssertionError("Complex outside fitted volume");
+                if(seed==42)PreviewExport.render(complex.blocks(),out.resolve("abyssal-complex-"+radius+".png"),"Connected stone citadel with upper bridges");
+                System.out.println("ABYSSAL_COMPLEX_PASS radius="+radius+" masonry="+complex.blocks().size()+" accessibleLandings="+complex.landings().size());
+            }
+        }
         var keep=V6UpperKeep.geometry(0,-500,0);
         if(keep.size()!=26602)throw new AssertionError("Wrong original V6 keep");
         PreviewExport.render(keep,out.resolve("v6-upper-keep.png"),"Original V6 tall colonnaded keep");
