@@ -16,12 +16,12 @@ public final class CliffArcade {
     private static final class Builder {
         final CaveSurvey.Terrain terrain;
         final Pos origin;
-        final int dx,dz,front,half,depth,height=13;
+        final int dx,dz,front,half,depth,height,levels;
         final Map<Pos,Stone> masonry=new HashMap<>();
         final Set<Pos> cut=new HashSet<>(),replace=new HashSet<>(),shell=new HashSet<>(),clear=new HashSet<>(),anchors=new HashSet<>();
         final List<Pos> landings=new ArrayList<>();
-        Builder(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int half,int depth){
-            this.terrain=terrain;origin=street;this.dx=dx;this.dz=dz;this.front=front;this.half=half;this.depth=depth;
+        Builder(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int half,int depth,int levels){
+            this.terrain=terrain;origin=street;this.dx=dx;this.dz=dz;this.front=front;this.half=half;this.depth=depth;this.levels=levels;height=levels*6+1;
         }
         Pos p(int u,int y,int v){return new Pos(origin.x()+dx*v-dz*u,origin.y()+y,origin.z()+dz*v+dx*u);}
         CaveSurvey.Material at(Pos p){return terrain.at(p.x(),p.y(),p.z());}
@@ -59,22 +59,29 @@ public final class CliffArcade {
                 boolean boundary=y==0||y==height||v==front||v==back||Math.abs(u)==half;
                 if(boundary&&!entrance)set(u,y,v,y==0?DEEPSLATE_TILES:
                     y==height?POLISHED_DEEPSLATE:Math.abs(u)%5==0||y%6==0?STONE_BRICKS:DEEPSLATE_BRICKS);
-                else if(y==6)set(u,y,v,DEEPSLATE_TILES);
+                else if(y%6==0)set(u,y,v,DEEPSLATE_TILES);
                 else if(Math.abs(u)==half-2&&(v-front)%5==2&&y%6!=0)
                     set(u,y,v,y%6==1||y%6==5?STONE_BRICKS:POLISHED_DEEPSLATE);
             }
             // Internal stair along one side of the gallery, with uninterrupted
             // ground-floor central processional aisle and a usable upper landing.
             int su=-half+3;
-            for(int k=0;k<=6;k++){
-                int v=front+2+k;
-                for(int u=su;u<=su+1;u++){
-                    set(u,k,v,POLISHED_DEEPSLATE);
-                    for(int h=1;h<=3;h++)erase(u,k+h,v);
-                }
-            }
             landings.add(p(0,0,front+3));landings.add(p(0,0,back-2));
-            landings.add(p(su,6,front+8));landings.add(p(0,6,back-2));
+            for(int story=0;story<levels-1;story++){
+                int base=story*6;
+                // Alternate direction and side, leaving each floor with its
+                // own central aisle and a continuous staircase network.
+                int side=story%2==0?su:half-4;
+                for(int k=0;k<=6;k++){
+                    int v=front+2+(story%2==0?k:6-k);
+                    for(int u=side;u<=side+1;u++){
+                        set(u,base+k,v,POLISHED_DEEPSLATE);
+                        for(int h=1;h<=3;h++)erase(u,base+k+h,v);
+                    }
+                }
+                landings.add(p(side,base+6,front+2+(story%2==0?6:0)));
+                landings.add(p(0,base+6,back-2));
+            }
             // Entrance path uses the same floor datum as the street. Rock
             // replacements and natural-air foundations remain distinct.
             for(int v=0;v<front;v++)for(int u=-1;u<=1;u++){
@@ -122,8 +129,11 @@ public final class CliffArcade {
         }
     }
     public static Optional<Complex> fit(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int halfWidth,int depth){
-        if(Math.abs(dx)+Math.abs(dz)!=1||front<4||front>24||halfWidth<6||halfWidth>12||depth<13||depth>24)
+        return fit(terrain,street,dx,dz,front,halfWidth,depth,2);
+    }
+    public static Optional<Complex> fit(CaveSurvey.Terrain terrain,Pos street,int dx,int dz,int front,int halfWidth,int depth,int levels){
+        if(Math.abs(dx)+Math.abs(dz)!=1||front<4||front>40||halfWidth<6||halfWidth>16||depth<13||depth>32||levels<2||levels>4)
             throw new IllegalArgumentException("Invalid cliff arcade dimensions");
-        return new Builder(terrain,street,dx,dz,front,halfWidth,depth).build();
+        return new Builder(terrain,street,dx,dz,front,halfWidth,depth,levels).build();
     }
 }
