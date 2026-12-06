@@ -24,7 +24,12 @@ public final class MonumentalKingdomPreview {
             var sectors=KingdomSectors.split(plan);
             var reachable=Walkability.audit(city,terrain);
             int bad=0;
-            for(var pos:city.geometry().blocks().keySet())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.AIR)bad++;
+            for(var pos:city.geometry().blocks().keySet()){
+                var expected=city.rockWorks().replacements().contains(pos)?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR;
+                if(terrain.at(pos.x(),pos.y(),pos.z())!=expected)bad++;
+            }
+            for(var pos:city.rockWorks().excavations())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.ROCK)bad++;
+            for(var pos:city.rockWorks().retainedShell())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.ROCK)bad++;
             for(var pos:city.geometry().clearance())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.AIR)bad++;
             for(var pos:city.geometry().anchors())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.ROCK)bad++;
             var blocks=city.geometry().blocks();
@@ -34,6 +39,7 @@ public final class MonumentalKingdomPreview {
             String report="MONUMENTAL_CITY "+i+" cavern="+(p.rx()*2)+"x"+(p.ry()*2)+"x"+(p.rz()*2)
                 +" city="+(xmax-xmin+1)+"x"+(high-low+1)+"x"+(zmax-zmin+1)+" masonry="+blocks.size()
                 +" districts="+city.districts().size()+" routes="+city.routes().size()+" sectors="+sectors.size()
+                +" cliffDistricts="+city.districts().stream().filter(d->d.kind()==CityPlanner.Kind.CLIFF_HOMES).count()+" excavations="+city.rockWorks().excavations().size()
                 +" reachable="+reachable.reachableDistricts()+"/"+reachable.totalDistricts()+" invalidCells="+bad;
             System.out.println(report);Files.writeString(out.resolve("city-"+i+".txt"),report);
             PreviewExport.render(blocks,out.resolve("city-"+i+".png"),"Adaptive monumental city prototype "+i+" - "+city.districts().size()+" districts");
