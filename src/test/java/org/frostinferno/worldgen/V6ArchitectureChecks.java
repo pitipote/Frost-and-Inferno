@@ -6,7 +6,40 @@ import java.security.MessageDigest;
 import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 
 public final class V6ArchitectureChecks {
+    private static void geologyChecks(){
+        String old=System.getProperty("frostinferno.kingdomRarity");
+        try{
+            System.setProperty("frostinferno.kingdomRarity","3");
+            int caves=0,kingdoms=0;
+            for(int gx=-16;gx<16;gx++)for(int gz=-16;gz<16;gz++){
+                var result=MonumentalCavern.candidate(42,gx*2048,gz*2048,-1024,2048);
+                if(result.isEmpty())continue;
+                var p=result.get();caves++;
+                if(MonumentalCavern.hasKingdom(p))kingdoms++;
+                if(!result.equals(MonumentalCavern.candidate(42,p.x(),p.z(),-1024,2048)))
+                    throw new AssertionError("Cavern selection differs by chunk");
+            }
+            if(caves<60||caves>190||kingdoms<caves/5||kingdoms>caves/2)
+                throw new AssertionError("Unexpected kingdom frequency: "+kingdoms+"/"+caves);
+            var fixture=MonumentalCavern.candidate(42,-3023,1089,-1024,2048).orElseThrow();
+            if(!MonumentalCavern.hasKingdom(fixture))throw new AssertionError("Native test fixture lost kingdom");
+            var a=new MonumentalCavern.Field(fixture,-1024,1023,(x,z)->300,(x,y,z)->false);
+            var b=new MonumentalCavern.Field(fixture,-1024,1023,(x,z)->300,(x,y,z)->false);
+            for(int dx=-320;dx<=320;dx+=8)for(int dz=-280;dz<=280;dz+=8){
+                int x=fixture.x()+dx,z=fixture.z()+dz;
+                var c=a.column(x,z);
+                if(!c.equals(b.column(x,z)))throw new AssertionError("Non-deterministic geological column");
+                if(c.open()&&(c.floor()<-1015||c.roof()>300))throw new AssertionError("Cavern outside safe vertical envelope");
+            }
+            System.setProperty("frostinferno.kingdomRarity","1");
+            if(!MonumentalCavern.hasKingdom(fixture))throw new AssertionError("Explicit all-kingdom test mode");
+            System.out.println("MONUMENTAL_GEOLOGY_PASS caves="+caves+" kingdoms="+kingdoms+" deterministic columns");
+        }finally{
+            if(old==null)System.clearProperty("frostinferno.kingdomRarity");else System.setProperty("frostinferno.kingdomRarity",old);
+        }
+    }
     public static void main(String[] args)throws Exception{
+        geologyChecks();
         var hashes=Map.ofEntries(
             Map.entry(0,"a7b94fd2eb7d59f45e251520d5dee7a267fc60d51681ca36963450839f5c8f8e"),
             Map.entry(1,"f386d80385c480b99dd8f21984291d475eb18931efb923c2ab20dd3ec8c594de"),
