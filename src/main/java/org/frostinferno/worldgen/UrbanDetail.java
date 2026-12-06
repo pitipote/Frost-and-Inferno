@@ -28,7 +28,7 @@ final class UrbanDetail {
         final Map<Region,Integer> roomUse=new HashMap<>();
         final Set<Pos> lampBases=new HashSet<>(),acceptedAffected=new HashSet<>();
         final Set<Pos> acceptedDetails=new HashSet<>();
-        int wallBays,rails,lamps,benches;
+        int wallBays,rails,lamps,benches,repairedGaps,roomSets;
         Finish(CityBlueprint.SurveyedCity old,CaveSurvey.Terrain t,Set<Pos> required){
             this.old=old;field=t;this.required=required;
             blocks=new HashMap<>(old.geometry().blocks());cuts=new HashSet<>(old.rockWorks().excavations());
@@ -68,9 +68,21 @@ final class UrbanDetail {
             // pavement uses continuous courses rather than isolated speckles.
             Stone tile;
             if(edge>0)tile=POLISHED_BLACKSTONE_BRICKS;
-            else if(Math.floorMod(a,7)==0&&Math.floorMod(b,7)==0)tile=indoors?CHISELED_TUFF_BRICKS:CHISELED_POLISHED_BLACKSTONE;
-            else if(Math.floorMod(a,7)==0||Math.floorMod(b,7)==0)tile=indoors?POLISHED_DEEPSLATE:POLISHED_BLACKSTONE_BRICKS;
-            else tile=DEEPSLATE_TILES;
+            else {
+                int u=Math.floorMod(q.x(),9),v=Math.floorMod(q.z(),9);
+                int du=Math.min(u,9-u),dv=Math.min(v,9-v);
+                if(indoors){
+                    if(du==0&&dv==0)tile=CHISELED_TUFF_BRICKS;
+                    else if(du+dv==3)tile=POLISHED_ANDESITE;
+                    else if(du==0||dv==0)tile=POLISHED_BLACKSTONE_BRICKS;
+                    else if(du==dv&&du>=2)tile=POLISHED_DEEPSLATE;
+                    else tile=((q.x()+q.z())&1)==0?DEEPSLATE_TILES:DEEPSLATE_BRICKS;
+                }else {
+                    if(Math.floorMod(a,5)==0&&Math.floorMod(b,5)==0)tile=CHISELED_POLISHED_BLACKSTONE;
+                    else if(Math.floorMod(b,5)==0)tile=POLISHED_ANDESITE;
+                    else tile=Math.floorMod(a+2*b,4)==0?DEEPSLATE_BRICKS:DEEPSLATE_TILES;
+                }
+            }
             recolor(q,tile);
             if(indoors)roomFinish.add(r);else streetFinish.add(r);
         }
@@ -86,18 +98,23 @@ final class UrbanDetail {
             for(int y=1;y<=top;y++)if(!solid(at(b,0,y,1))){supported=false;break;}
             if(!supported)return;
             boolean pier=phase==0||phase==5;
+            // Recessed arch: thick springers, stepped voussoirs, a carved
+            // key and a continuous projecting cornice above the opening.
+            int spring=Math.max(3,top-3);
+            int arch=phase==0||phase==5?spring:phase==1||phase==4?spring+1:spring+2;
             for(int y=1;y<=top;y++){
                 var backing=at(b,0,y,1);
                 Stone trim=y==1?POLISHED_BLACKSTONE_BRICKS:y==top?CHISELED_TUFF_BRICKS:
                     pier?POLISHED_DEEPSLATE:y==2?POLISHED_ANDESITE:POLISHED_BLACKSTONE_BRICKS;
                 recolor(backing,trim);
-                if(y==top||pier&&y>=Math.max(3,top-2)){
-                    // Upper projections are keyed to the existing wall.
-                    // They leave normal 3-block walking headroom intact.
-                    if(y>=4)put(upper,at(b,0,y,0),y==top?DEEPSLATE_TILE_SLAB:CHISELED_POLISHED_BLACKSTONE);
+                if(y==top||y==arch||pier&&y>=Math.max(4,spring)){
+                    if(y>=4)put(upper,at(b,0,y,0),y==top?DEEPSLATE_BRICK_SLAB:
+                        y==arch&&phase==2?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
+                    if(y>=5&&y==top&&oldWalk.contains(at(b,0,0,-1)))
+                        put(upper,at(b,0,y,-1),DEEPSLATE_TILE_SLAB);
                 }
             }
-            if(pier&&!protectedFloor(b.floor)){
+            if(pier&&!protectedFloor(b.floor)&&oldWalk.contains(at(b,0,0,-1))&&oldWalk.contains(at(b,0,0,-2))){
                 // A low projection is the foot of the shaft, not an
                 // isolated piece of furniture in the middle of a room.
                 if(put(fixtures,at(b,0,1,0),POLISHED_BLACKSTONE_BRICKS)){
@@ -186,7 +203,103 @@ final class UrbanDetail {
             proposal.keySet().forEach(blocks::remove);cuts.addAll(removedCuts);clear.addAll(removedClear);
             return 0;
         }
+        // Repair only a narrow slot between two accessible, same-height
+        // masonry surfaces. Require a continuous run and a genuine drop.
+        // Never bridge intentional stairwells, lower rooms or registered air.
+        void repairSlots(){
+            var candidates=new LinkedHashMap<Pos,Stone>();
+            for(var q:oldWalk.stream().sorted(ORDER).toList()){
+                for(var d:new int[][]{{1,0},{0,1}})for(int width=1;width<=2;width++){
+                    if(!oldWalk.contains(p(q,d[0]*(width+1),0,d[1]*(width+1))))continue;
+                    boolean valid=true;var strip=new ArrayList<Pos>();
+                    for(int i=1;i<=width&&valid;i++){
+                        var gap=p(q,d[0]*i,0,d[1]*i);
+                        for(int y=0;y>=-4;y--){
+                            var t=p(gap,0,y,0);
+                            if(!free(t)||clear.contains(t)||cuts.contains(t)){valid=false;break;}
+                        }
+                        for(int y=1;y<=3&&valid;y++)
+                            if(!free(p(gap,0,y,0)))valid=false;
+                        if(!valid)break;
+                        for(int side:new int[]{-1,1})if(!oldWalk.contains(p(q,-d[1]*side,0,d[0]*side))||
+                            !oldWalk.contains(p(q,d[0]*(width+1)-d[1]*side,0,d[1]*(width+1)+d[0]*side)))valid=false;
+                        if(!valid)break;
+                        // No floor immediately below the slot, including
+                        // stairs and bridges at different elevations.
+                        for(int y=-1;y>=-7;y--)if(oldWalk.contains(p(gap,0,y,0)))valid=false;
+                        strip.add(gap);
+                    }
+                    if(valid)for(var gap:strip){
+                        candidates.put(gap,DEEPSLATE_TILES);
+                        for(int y=-1;y>=-3;y--)candidates.put(p(gap,0,y,0),DEEPSLATE_BRICKS);
+                    }
+                }
+            }
+            if(candidates.isEmpty())return;
+            // A proposed floor can only add walkability, but its support
+            // can affect a lower passage. Keep the whole repair transactional.
+            repairedGaps=install(candidates);
+        }
+        // Full furniture arrangements use measured wall runs, not an
+        // arbitrary grid of furniture in the middle of circulation.
+        void roomSets(){
+            var claimed=new HashSet<Region>();
+            for(var q:oldWalk.stream().sorted(ORDER).toList()){
+                var region=region(q);
+                if(claimed.contains(region)||roof(q)<5||protectedFloor(q))continue;
+                for(var d:D){
+                    if(!enclosed(q,d[0],d[1]))continue;
+                    int dx=d[0],dz=d[1],tx=-dz,tz=dx;
+                    boolean fits=true;
+                    for(int u=-2;u<=2&&fits;u++)for(int v=0;v<=3;v++){
+                        var a=p(q,tx*u-dx*v,0,tz*u-dz*v);
+                        if(!oldWalk.contains(a)||roof(a)<5||protectedFloor(a)||
+                            (v==0&&!enclosed(a,dx,dz))){fits=false;break;}
+                    }
+                    if(!fits)continue;
+                    var group=new LinkedHashMap<Pos,Stone>();
+                    int use=Math.floorMod(region.x*13+region.y*23+region.z*37,5);
+                    for(int u=-2;u<=2;u++){
+                        var a=p(q,tx*u,0,tz*u);
+                        // Built-in stone bench, archival niches, forge,
+                        // sanctuary, or a long ceremonial stone counter.
+                        group.put(p(a,0,1,0),use==0?DEEPSLATE_TILE_SLAB:
+                            use==1?POLISHED_DEEPSLATE:use==2?POLISHED_BLACKSTONE_BRICKS:
+                            use==3?CHISELED_TUFF_BRICKS:STONE_BRICKS);
+                        if(use==1)group.put(p(a,0,2,0),u%2==0?CHISELED_STONE_BRICKS:DEEPSLATE_BRICKS);
+                        if(use==2&&Math.abs(u)==1)group.put(p(a,0,2,0),ANVIL);
+                        if(use==3&&u==0)group.put(p(a,0,2,0),CHISELED_POLISHED_BLACKSTONE);
+                        if(use==4)group.put(p(a,0,2,0),STONE_BRICK_SLAB);
+                    }
+                    if(use==0||use==3)for(int u:new int[]{-2,2}){
+                        var a=p(q,tx*u,0,tz*u);
+                        group.put(p(a,0,1,0),CHISELED_TUFF);
+                        group.put(p(a,0,2,0),SOUL_LANTERN);
+                    }
+                    if(use==2){
+                        var a=p(q,0,1,0);group.put(a,CAULDRON);
+                    }
+                    if(group.keySet().stream().anyMatch(a->!free(a)))continue;
+                    // Keep the entire arrangement together in a regional
+                    // transaction; never leave partial furniture behind.
+                    fixtures.putAll(group);claimed.add(region);roomSets++;break;
+                }
+            }
+        }
+        int installLocal(Map<Pos,Stone> proposal){
+            int total=install(proposal);
+            if(total!=0||proposal.isEmpty())return total;
+            var groups=new TreeMap<String,Map<Pos,Stone>>();
+            proposal.forEach((q,m)->{
+                String key=Math.floorDiv(q.x(),32)+":"+Math.floorDiv(q.z(),32)+":"+Math.floorDiv(q.y(),24);
+                groups.computeIfAbsent(key,k->new LinkedHashMap<>()).put(q,m);
+            });
+            for(var group:groups.values())total+=install(group);
+            return total;
+        }
         CityBlueprint.SurveyedCity run(){
+            repairSlots();
+            roomSets();
             for(var q:oldWalk.stream().sorted(ORDER).toList()){
                 int h=roof(q),edges=0,axis=0;
                 for(var d:D)if(enclosed(q,d[0],d[1])||!solid(p(q,d[0],0,d[1]))){edges++;axis=d[0]==0?0:1;}
@@ -197,20 +310,8 @@ final class UrbanDetail {
                 }
             }
             blocks.putAll(paint);
-            int high=install(upper);
-            int low=install(fixtures);
-            // Dense older city routes can be fragile. Keep smaller complete
-            // spatial groups when a global ornament batch is too ambitious.
-            if(low==0&&!fixtures.isEmpty()){
-                var groups=new TreeMap<String,Map<Pos,Stone>>();
-                // Split only horizontally, keeping lamp bases and
-                // stacked furnishings together. Bounded regional checks.
-                fixtures.forEach((q,m)->{
-                    String key=Math.floorDiv(q.x(),48)+":"+Math.floorDiv(q.z(),48);
-                    groups.computeIfAbsent(key,k->new LinkedHashMap<>()).put(q,m);
-                });
-                for(var group:groups.values())low+=install(group);
-            }
+            int high=installLocal(upper);
+            int low=installLocal(fixtures);
             if(!connected(Set.of()))throw new IllegalStateException("Detail pass altered connectivity");
             int installedLights=0,installedRails=0;
             for(var q:acceptedDetails){
@@ -224,7 +325,8 @@ final class UrbanDetail {
             System.out.println("URBAN_DETAIL_PASS floorRegions="+rooms.size()+" detailedFloorRegions="+roomFinish.size()+
                 " streetRegions="+streets.size()+" detailedStreetRegions="+streetFinish.size()+" wallColumns="+wallBays+
                 " painted="+paint.size()+" upperInstalled="+high+" lowerInstalled="+low+
-                " installedRails="+installedRails+" installedLights="+installedLights+" proposedBenches="+benches);
+                " installedRails="+installedRails+" installedLights="+installedLights+" proposedBenches="+benches+
+                " repairedSlotBlocks="+repairedGaps+" proposedRoomSets="+roomSets);
             return result;
         }
     }
