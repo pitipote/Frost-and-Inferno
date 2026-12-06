@@ -1,0 +1,229 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** Side districts follow vertical rock faces rather than selecting the
+ * highest floor of a column. Each proposal is transactional and all
+ * previous public walking surfaces remain accessible. Lab only. */
+final class HangingQuarters {
+    private HangingQuarters(){}
+    private record Site(Pos start,int dx,int dz,int distance,int half,int depth,int levels,long rank){}
+    private static final Comparator<Pos> ORDER=Comparator.comparingInt(Pos::x)
+        .thenComparingInt(Pos::z).thenComparingInt(Pos::y);
+    private static Pos pos(Site s,int u,int y,int v){
+        return new Pos(s.start.x()+s.dx*v-s.dz*u,s.start.y()+y,s.start.z()+s.dz*v+s.dx*u);
+    }
+    private static CaveSurvey.Material at(CaveSurvey.Terrain t,Pos p){return t.at(p.x(),p.y(),p.z());}
+    private static boolean rock(CaveSurvey.Terrain t,Pos p){return at(t,p)==CaveSurvey.Material.ROCK;}
+    private static boolean air(CaveSurvey.Terrain t,Pos p){return at(t,p)==CaveSurvey.Material.AIR;}
+    private static final class Proposal{
+        final Site site;final CaveSurvey.Terrain t;final CityBlueprint.SurveyedCity old;
+        final Map<Pos,Stone> blocks=new HashMap<>();
+        final Set<Pos> cuts=new HashSet<>(),clear=new HashSet<>(),anchors=new HashSet<>(),replace=new HashSet<>();
+        final List<Pos> landings=new ArrayList<>();
+        boolean valid=true;
+        Proposal(Site s,CaveSurvey.Terrain t,CityBlueprint.SurveyedCity old){site=s;this.t=t;this.old=old;}
+        Pos p(int u,int y,int v){return pos(site,u,y,v);}
+        boolean reserved(Pos q){return old.geometry().anchors().contains(q)||old.rockWorks().retainedShell().contains(q);}
+        void set(Pos q,Stone m,boolean reuse){
+            if(!valid)return;
+            Stone existing=old.geometry().blocks().get(q);
+            if(existing!=null){
+                if(!reuse||!existing.fullCube()){valid=false;return;}
+                m=existing;
+            }
+            if(reserved(q)||old.geometry().clearance().contains(q)||old.rockWorks().excavations().contains(q)
+                ||at(t,q)==CaveSurvey.Material.BLOCKED){valid=false;return;}
+            if(rock(t,q))replace.add(q);
+            cuts.remove(q);clear.remove(q);blocks.put(q,m);
+        }
+        void open(Pos q){
+            if(!valid)return;
+            if(old.geometry().blocks().containsKey(q)||reserved(q)||at(t,q)==CaveSurvey.Material.BLOCKED){
+                valid=false;return;
+            }
+            blocks.remove(q);replace.remove(q);
+            if(rock(t,q))cuts.add(q);else clear.add(q);
+        }
+        void path(int u,int v,int y,boolean reuse){
+            set(p(u,y,v),DEEPSLATE_TILES,reuse);
+            for(int k=1;k<=3;k++)open(p(u,y+k,v));
+        }
+        // Root the bridge piers to the actual next solid rock below them.
+        // No need to fill every column of the balcony down to the abyss.
+        boolean support(int u,int v,int y,int max){
+            for(int k=1;k<=max;k++){
+                var q=p(u,y-k,v);
+                if(blocks.containsKey(q)||old.geometry().blocks().containsKey(q))return true;
+                if(rock(t,q)&&!old.rockWorks().excavations().contains(q)&&!cuts.contains(q)){
+                    anchors.add(q);return true;
+                }
+                if(!air(t,q)||clear.contains(q)||old.geometry().clearance().contains(q))return false;
+                set(q,k<5?DEEPSLATE_BRICKS:COBBLED_DEEPSLATE,false);
+                if(!valid)return false;
+            }
+            return false;
+        }
+        Optional<CityBlueprint.SurveyedCity> build(){
+            int f=site.distance,h=site.half,d=site.depth,levels=site.levels,top=levels*7;
+            // Keep a visible face and a substantial buried rear body.
+            int visible=0,buried=0,n=0;
+            for(int u=-h+1;u<h;u+=2)for(int y=2;y<top;y+=3){
+                n++;
+                if(air(t,p(u,y,f-2)))visible++;
+                if(rock(t,p(u,y,f+d-2)))buried++;
+            }
+            if(visible*3<n||buried*2<n)return Optional.empty();
+            // Straight or gently broken elevated streets meet the wall.
+            // Start with the one already reachable floor, expand width
+            // outside the old architecture to avoid blocking its rooms.
+            for(int v=0;v<=f-3&&valid;v++){
+                int width=v<3?0:1;
+                for(int u=-width;u<=width;u++)path(u,v,0,true);
+                if(v>=3&&(v%12==0||v==f-3)&&!support(0,v,0,180))return Optional.empty();
+                if(v>=4&&v<f-5&&v%3==0)for(int u:new int[]{-2,2}){
+                    var q=p(u,0,v);
+                    if(air(t,q)&&!old.geometry().blocks().containsKey(q)&&!reserved(q)&&!old.geometry().clearance().contains(q)){
+                        set(q,POLISHED_DEEPSLATE,false);
+                        var rail=p(u,1,v);
+                        if(air(t,rail)&&!old.geometry().blocks().containsKey(rail)&&!old.geometry().clearance().contains(rail)&&!reserved(rail))
+                            set(rail,DEEPSLATE_BRICK_WALL,false);
+                    }
+                }
+            }
+            if(!valid)return Optional.empty();
+            // Recessed halls meet natural rock at the rear. The face is
+            // articulated as a balcony and deep open pointed arcades.
+            for(int y=0;y<=top&&valid;y++)for(int u=-h;u<=h;u++)for(int v=f-3;v<=f+d;v++){
+                boolean balcony=v<f,facade=v==f;
+                if(balcony){
+                    if(y%7==0)set(p(u,y,v),y==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES,false);
+                    else if(v==f-3&&Math.abs(u)==h&&y%7==1)set(p(u,y,v),DEEPSLATE_BRICK_WALL,false);
+                    else open(p(u,y,v));
+                    continue;
+                }
+                int level=y%7;
+                if(level==0){set(p(u,y,v),DEEPSLATE_TILES,false);continue;}
+                boolean side=Math.abs(u)==h,back=v==f+d;
+                if(facade){
+                    int bay=Math.abs(Math.floorMod(u+3,6)-3);
+                    int aperture=level<=4?1:level==5?0:-1;
+                    if(!side&&bay<=aperture)open(p(u,y,v));
+                    else set(p(u,y,v),bay>=2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS,false);
+                }else if(side||back){
+                    // Keep the host rock on unexposed walls instead of
+                    // lining every buried block with manufactured stone.
+                    if(!rock(t,p(u,y,v)))set(p(u,y,v),DEEPSLATE_BRICKS,false);
+                }else open(p(u,y,v));
+            }
+            if(!valid)return Optional.empty();
+            // Carved doorway connects the bridge and all internal floors.
+            for(int l=0;l<levels;l++)for(int u=-1;u<=1;u++)for(int v=f-3;v<=f+2;v++)
+                path(u,v,l*7,false);
+            // Upper rooms are reachable by alternating straight stairs.
+            for(int l=0;l<levels-1;l++){
+                int z=f+4+(l%2)*3;
+                for(int k=0;k<=7;k++){
+                    int u=l%2==0?-4+k:3-k;
+                    path(u,z,l*7+k,false);path(u,z+1,l*7+k,false);
+                }
+                landings.add(p(l%2==0?3:-4,(l+1)*7,z));
+            }
+            // Overhanging stone cornices and short stepped corbels hug
+            // the face. The corbel ends in natural cliff rock, not a pole.
+            int rooted=0;
+            for(int u=-h+1;u<h;u+=4){
+                boolean meets=false;
+                for(int k=0;k<8;k++){
+                    var q=p(u,-1-k,f-2+k);
+                    if(rock(t,q)&&!cuts.contains(q)){anchors.add(q);meets=true;break;}
+                    if(!air(t,q))break;
+                    set(q,k<2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS,false);
+                }
+                if(meets)rooted++;
+            }
+            if(rooted<2||!valid)return Optional.empty();
+            for(int u=-h;u<=h;u++){
+                var q=p(u,top+1,f-3);
+                if(air(t,q))set(q,DEEPSLATE_BRICK_WALL,false);
+            }
+            // A pair of facade columns with moulded feet and capitals.
+            for(int u:new int[]{-h+1,h-1})for(int y=1;y<top;y++){
+                if(y%7==0)continue;
+                set(p(u,y,f-1),y%7==1||y%7==6?CHISELED_TUFF:POLISHED_DEEPSLATE,false);
+            }
+            // Preserve a solid rock shell at the rear wall where present.
+            for(int u=-h+1;u<h;u+=2){
+                var q=p(u,-1,f+d-1);
+                if(rock(t,q)&&!cuts.contains(q)&&!blocks.containsKey(q))anchors.add(q);
+            }
+            if(!valid)return Optional.empty();
+            var center=p(0,0,f+3);landings.add(center);
+            for(int l=0;l<levels;l++)landings.add(p(0,l*7,f-2));
+            var allBlocks=new HashMap<>(old.geometry().blocks());allBlocks.putAll(blocks);
+            var allCuts=new HashSet<>(old.rockWorks().excavations());allCuts.addAll(cuts);
+            var allClear=new HashSet<>(old.geometry().clearance());allClear.addAll(clear);
+            var allAnchors=new HashSet<>(old.geometry().anchors());allAnchors.addAll(anchors);
+            var allReplace=new HashSet<>(old.rockWorks().replacements());allReplace.addAll(replace);
+            allClear.removeAll(allBlocks.keySet());allClear.removeAll(allCuts);
+            allAnchors.removeAll(allBlocks.keySet());allAnchors.removeAll(allCuts);
+            var ds=new ArrayList<>(old.districts());var rs=new ArrayList<>(old.routes());
+            int id=ds.size();
+            int nearest=old.districts().stream().min(Comparator.comparingDouble(e->{
+                var a=e.site();return Math.hypot(a.x()-site.start.x(),a.z()-site.start.z())+Math.abs(a.y()-site.start.y());
+            })).orElseThrow().site().id();
+            ds.add(new CityPlanner.District(new CityPlanner.Site(id,center.x(),center.y(),center.z(),h,top,1,true),CityPlanner.Kind.CLIFF_HOMES));
+            rs.add(new CityPlanner.Route(nearest,id,Math.max(1,f)));
+            var result=new CityBlueprint.SurveyedCity(ds,rs,new CityBlueprint.Piece(allBlocks,allClear,allAnchors),
+                new CityBlueprint.RockWorks(allCuts,allReplace,old.rockWorks().retainedShell()));
+            if(!Walkability.reachableCity(result,t).containsAll(landings)||!Walkability.audit(result,t).complete())return Optional.empty();
+            System.out.println("HANGING_QUARTER_PASS center="+center+" levels="+levels+" visible="+visible+"/"+n+
+                " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f);
+            return Optional.of(result);
+        }
+    }
+    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit){
+        var city=base;var profile=terrain.profile();
+        var reached=Walkability.reachableCity(base,terrain);
+        var origins=reached.stream().filter(q->Math.abs(q.x()-profile.x())>=45&&Math.floorMod(q.z(),4)==0)
+            .sorted(ORDER).toList();
+        var candidates=new ArrayList<Site>();
+        var seen=new HashSet<String>();
+        for(var q:origins){
+            int side=Integer.signum(q.x()-profile.x());
+            // Only exposed exits, including the upper galleries and lower
+            // terraces. A corridor through a whole existing house is rejected.
+            if(base.geometry().blocks().containsKey(new Pos(q.x()+side,q.y()+1,q.z())))continue;
+            String key=side+":"+Math.floorDiv(q.x(),7)+":"+Math.floorDiv(q.z(),9)+":"+Math.floorDiv(q.y(),7);
+            if(!seen.add(key))continue;
+            for(int dz:new int[]{0,-1,1}){
+                int dx=dz==0?side:0;
+                for(int distance=12;distance<=105;distance+=3){
+                    var s=new Site(q,dx,dz,distance,8,11,2,OrganicCaveDensity.hash(profile.seed()^q.x()*73428767L^q.y()*131071L^q.z()*912931L^distance));
+                    if(!air(terrain,pos(s,0,3,distance-3))||!rock(terrain,pos(s,0,4,distance+6)))continue;
+                    if(!air(terrain,pos(s,0,9,distance-3))||!rock(terrain,pos(s,0,9,distance+7)))continue;
+                    candidates.add(s);break;
+                }
+            }
+        }
+        candidates.sort(Comparator.comparingInt((Site s)->s.distance).thenComparingLong(Site::rank));
+        var accepted=new ArrayList<Pos>();int attempts=0;
+        for(var s:candidates){
+            if(accepted.size()>=limit||attempts>=420)break;
+            var center=pos(s,0,0,s.distance+3);
+            if(accepted.stream().anyMatch(q->Math.hypot(q.x()-center.x(),q.z()-center.z())<27&&Math.abs(q.y()-center.y())<19))continue;
+            attempts++;
+            for(int[] size:new int[][]{{10,13,3},{8,11,2},{6,9,2}}){
+                var v=new Site(s.start,s.dx,s.dz,s.distance,size[0],size[1],size[2],s.rank);
+                var result=new Proposal(v,terrain,city).build();
+                if(result.isPresent()){city=result.get();accepted.add(center);break;}
+            }
+        }
+        System.out.println("HANGING_QUARTERS accepted="+accepted.size()+" candidates="+candidates.size()+" attempts="+attempts+
+            " elevations="+accepted.stream().map(Pos::y).distinct().sorted().toList());
+        return city;
+    }
+}
