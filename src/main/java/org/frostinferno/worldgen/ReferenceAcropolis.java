@@ -44,7 +44,8 @@ public final class ReferenceAcropolis {
         }
         boolean window(int axis,int y,int pitch,int level){
             int bay=Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2);
-            return y>=1&&y<=8&&bay<=(y<=6?1:y==7?1:0);
+            int span=level==0?Math.max(1,pitch/2-2):1;
+            return y>=1&&y<=8&&bay<=(y<=5?span:y<=7?Math.max(0,span-1):0);
         }
         void hall(int x0,int x1,int z0,int z1,int base,int levels,int roofStyle){
             int cx=(x0+x1)/2,cz=(z0+z1)/2,top=base+levels*10;
@@ -66,12 +67,16 @@ public final class ReferenceAcropolis {
                     boolean ex=x==x0||x==x1,ez=z==z0||z==z1;
                     if(!ex&&!ez)continue;
                     int axis=ex?z-cz:x-cx;
-                    int pitch=7;
-                    if(!(ex&&ez)&&window(axis,local,pitch,0))continue;
+                    // Broader ceremonial bays, narrower domestic windows
+                    // and varied pilaster spacing, dictated by the building.
+                    int pitch=roofStyle==1?9:7;
+                    if(levels>=5)pitch=11;
+                    int storey=(y-base)/10;
+                    if(!(ex&&ez)&&window(axis,local,pitch,storey%3==2?1:0))continue;
                     put(x,y,z,DEEPSLATE_BRICKS);
                     // Recessed windows between paired dressed shafts,
                     // two-layer plinths and corbel capitals.
-                    if(Math.abs(Math.floorMod(axis+3,7)-3)>=2||ex&&ez){
+                    if(Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2)>=pitch/2-1||ex&&ez){
                         int dx=x==x0?-1:x==x1?1:0,dz=z==z0?-1:z==z1?1:0;
                         put(x+dx,y,z+dz,local==1||local==8?CHISELED_TUFF:POLISHED_DEEPSLATE);
                         if(local==1||local>=8)put(x+2*dx,y,z+2*dz,DEEPSLATE_BRICKS);
@@ -165,11 +170,11 @@ public final class ReferenceAcropolis {
             var rng=new SplittableRandom(seed);
             // Foreground twin buildings are related, not mirrored:
             // a tall domed corner and long hall on each side of the street.
-            hall(-39,-8,-8,24,0,3,1);
+            hall(-39,-13,-8,24,0,3,1);
             pavilion(-29,21,10,0,4,rng.nextBoolean());
             hall(-38,-8,-42,-8,0,2,0);
             pavilion(-28,-37,11,0,3,false);
-            hall(8,38,-5,25,0,3,0);
+            hall(12,38,-5,25,0,3,0);
             pavilion(24,22,12,0,3,rng.nextBoolean());
             hall(8,41,-43,-5,0,4,1);
             pavilion(31,-35,9,0,4,true);
@@ -200,8 +205,10 @@ public final class ReferenceAcropolis {
             // The screenshot's foreground is a pair of tall open domed
             // pavilions joined by an inhabited arcade, with a much taller
             // sanctuary behind. Frame that view at the entrance itself.
-            gallery(-29,24,22,20);
-            gallery(-12,12,-19,20);
+            gallery(-29,24,22,30);
+            // Keep the middle street open to the cavern ceiling.
+            // A single rear crossing frames the distant sanctuary.
+
             gallery(-12,12,-42,30);
             for(int y:new int[]{0,10,20,30}){
                 path(-14,-8,-22,-16,y);path(8,14,-22,-16,y);
@@ -242,6 +249,9 @@ public final class ReferenceAcropolis {
             }
             // A wide lower approach, not a blank circular plinth.
             path(-4,4,26,34,0);
+            // Open forecourt between the projecting domed pavilions.
+            // Do not turn it into a continuous covered corridor.
+            path(-10,10,5,20,0);
             // Sculpt a deep ceremonial entrance between the two pavilions.
             // Keep the entire walking axis open, with moulded shoulders.
             for(int side:new int[]{-1,1}){
