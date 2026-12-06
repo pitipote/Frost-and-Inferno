@@ -179,7 +179,7 @@ public final class CaveSurvey {
         NavigableMap<Integer,List<RankedSite>> palaceTiers=new TreeMap<>();
         Map<Long,List<RankedSite>> districtBins=new HashMap<>();
         int id=0;
-        int[][] royal={{28,50},{24,42},{20,34},{16,28},{12,22}};
+        int[][] royal=MegacaveField.abyssal()?new int[][]{{48,96},{40,76},{28,50},{24,42},{20,34},{16,28},{12,22}}:new int[][]{{28,50},{24,42},{20,34},{16,28},{12,22}};
         int[][] urban={{16,28},{12,22},{10,18},{8,14},{7,12}};
         for(int x=bounds.minX+8;x<=bounds.maxX-8;x+=4)for(int z=bounds.minZ+8;z<=bounds.maxZ-8;z+=4) {
             double dist=Math.hypot((double)x-palaceX,(double)z-palaceZ);
@@ -228,7 +228,7 @@ public final class CaveSurvey {
                 long key=((long)Math.floorDiv(site.x(),8)<<32)|(Math.floorDiv(site.z(),8)&0xffffffffL);
                 if(perCell.getOrDefault(key,0)>=3)continue;
                 palaces.add(candidate);perCell.merge(key,1,Integer::sum);
-                if(++kept>=28)break;
+                if(++kept>=(tier>=40?8:28))break;
             }
         }
         for(var options:districtBins.values()) {
