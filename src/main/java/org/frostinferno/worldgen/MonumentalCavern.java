@@ -98,10 +98,11 @@ public final class MonumentalCavern {
             @Override public int hashCode(){return (int)hash(((long)x<<32)^(z&0xffffffffL));}
         }
         private static final class Sample {
-            final Column raw;
+            final Column raw,pocket;
             final int cap;
             Column interior;
-            Sample(Column raw,int cap){this.raw=raw;this.cap=cap;}
+            List<Column> lowerInterior;
+            Sample(Column raw,Column pocket,int cap){this.raw=raw;this.pocket=pocket;this.cap=cap;}
         }
         private final Map<ColumnKey,Sample> columns=new HashMap<>();
         private final double rotation,rotationCos,rotationSin;
@@ -290,18 +291,59 @@ public final class MonumentalCavern {
             // shelf becomes a cleft rather than sealing the gallery mouth.
             return new Column(Math.min(side.floor(),main.floor()),Math.max(side.roof(),main.roof()));
         }
+        /** Undercut the flank of selected natural spurs. The lower vault
+         * opens laterally into the surrounding valley, while a thick rock
+         * beam separates its ceiling from the upper summit. Never disturb
+         * the central palace massif or the outer hydraulic envelope. */
+        private Column undercut(int x,int z,Column main,int cap){
+            if(p.ry()<170||!main.open())return new Column(1,0);
+            double dx=(double)x-p.x(),dz=(double)z-p.z();
+            if(Math.hypot(dx,dz)<185)return new Column(1,0);
+            for(var m:promontories){
+                // Off-center hollow leaves most of the supporting root solid.
+                double xx=dx-m.x()+m.sa()*m.width()*0.72;
+                double zz=dz-m.z()-m.ca()*m.width()*0.72;
+                if(Math.abs(xx)>105||Math.abs(zz)>105)continue;
+                double u=xx*m.ca()+zz*m.sa(),v=-xx*m.sa()+zz*m.ca();
+                double d=Math.hypot(u/(m.length()*0.88),v/(m.width()*0.88));
+                if(d>=1)continue;
+                double section=Math.sqrt(Math.max(0,1-d*d));
+                double n=noise(p.seed()^0x554e444552L,dx/27,dz/27);
+                double center=p.y()-p.ry()*0.60+7*n;
+                double halfHeight=Math.min(36,p.ry()*0.15)*section;
+                if(halfHeight<5)continue;
+                // Limit the hollow to well within the original cavern radius.
+                if(Math.hypot(dx/p.rx(),dz/p.rz())>0.85)continue;
+                double roof=Math.min(center+halfHeight,main.roof()-12);
+                var pocket=bounded(center-halfHeight,roof,cap);
+                if(pocket.open()&&pocket.floor()<main.floor()-8)return pocket;
+            }
+            return new Column(1,0);
+        }
         private Sample sample(int x,int z){
             if(lastSample!=null&&x==lastX&&z==lastZ)return lastSample;
             var sample=columns.computeIfAbsent(new ColumnKey(x,z),ignored->{
                 int cap=ceiling.applyAsInt(x,z);
-                return new Sample(compute(x,z,cap),cap);
+                var raw=compute(x,z,cap);
+                var pocket=undercut(x,z,raw,cap);
+                if(pocket.open()&&pocket.roof()>=raw.floor()+1){
+                    raw=new Column(Math.min(raw.floor(),pocket.floor()),Math.max(raw.roof(),pocket.roof()));
+                    pocket=new Column(1,0);
+                }
+                return new Sample(raw,pocket,cap);
             });
             lastX=x;lastZ=z;lastSample=sample;
             return sample;
         }
         public Column column(int x,int z){return sample(x,z).raw;}
+        public List<Column> intervals(int x,int z){
+            var s=sample(x,z);
+            if(!s.raw.open())return List.of();
+            return s.pocket.open()?List.of(s.pocket,s.raw):List.of(s.raw);
+        }
+        private static boolean contains(Column c,int y){return c.open()&&y>c.floor()&&y<c.roof();}
         public boolean inside(int x,int y,int z){
-            var c=column(x,z);return c.open()&&y>c.floor()&&y<c.roof();
+            var s=sample(x,z);return contains(s.raw,y)||contains(s.pocket,y);
         }
         // Cache the exact inclusive interval of interior air after applying
         // the original six-neighbor skin test. This is equivalent for every
@@ -310,19 +352,46 @@ public final class MonumentalCavern {
             if(s.interior!=null)return s.interior;
             var c=s.raw;
             if(!c.open())return s.interior=new Column(1,0);
-            int lo=c.floor()+2,hi=c.roof()-2;
-            for(var n:List.of(column(x+1,z),column(x-1,z),column(x,z+1),column(x,z-1))){
-                if(!n.open())return s.interior=new Column(1,0);
-                lo=Math.max(lo,n.floor()+1);hi=Math.min(hi,n.roof()-1);
+            var neighbors=List.of(sample(x+1,z),sample(x-1,z),sample(x,z+1),sample(x,z-1));
+            if(!s.pocket.open()&&neighbors.stream().noneMatch(n->n.pocket.open())){
+                int lo=c.floor()+2,hi=c.roof()-2;
+                for(var n:neighbors){
+                    if(!n.raw.open())return s.interior=new Column(1,0);
+                    lo=Math.max(lo,n.raw.floor()+1);hi=Math.min(hi,n.raw.roof()-1);
+                }
+                return s.interior=new Column(lo,hi);
             }
-            return s.interior=new Column(lo,hi);
+            // Exact intersection of inclusive interior intervals with every
+            // cardinal neighbor's raw air. Handles layered openings without
+            // falling back to voxel-by-voxel column queries.
+            var spans=new ArrayList<Column>();
+            for(var raw:List.of(s.pocket,s.raw))
+                if(raw.open()&&raw.floor()+2<=raw.roof()-2)
+                    spans.add(new Column(raw.floor()+2,raw.roof()-2));
+            for(var n:neighbors){
+                var clipped=new ArrayList<Column>();
+                for(var span:spans)for(var raw:List.of(n.pocket,n.raw)){
+                    if(!raw.open())continue;
+                    int lo=Math.max(span.floor(),raw.floor()+1),hi=Math.min(span.roof(),raw.roof()-1);
+                    if(lo<=hi)clipped.add(new Column(lo,hi));
+                }
+                spans=clipped;
+                if(spans.isEmpty())return s.interior=new Column(1,0);
+            }
+            spans.sort(Comparator.comparingInt(Column::floor));
+            s.interior=spans.removeLast();
+            s.lowerInterior=List.copyOf(spans);
+            return s.interior;
         }
         @Override public CaveSurvey.Material at(int x,int y,int z){
             if(y<min+8||y>max-8||reservation.blocked(x,y,z))return CaveSurvey.Material.BLOCKED;
             var s=sample(x,z);
             if(y>s.cap)return CaveSurvey.Material.BLOCKED;
             var c=interior(s,x,z);
-            return y>=c.floor()&&y<=c.roof()?CaveSurvey.Material.AIR:CaveSurvey.Material.ROCK;
+            if(y>=c.floor()&&y<=c.roof())return CaveSurvey.Material.AIR;
+            if(s.lowerInterior!=null)for(var span:s.lowerInterior)
+                if(y>=span.floor()&&y<=span.roof())return CaveSurvey.Material.AIR;
+            return CaveSurvey.Material.ROCK;
         }
         public int floor(int x,int z){
             var c=interior(sample(x,z),x,z);
