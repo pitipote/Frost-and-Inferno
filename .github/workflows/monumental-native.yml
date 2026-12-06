@@ -14,6 +14,10 @@ on:
       - 'scripts/test_monumental_native.py'
       - 'src/main/java/org/frostinferno/worldgen/NativeMonumentalPlan.java'
       - 'src/main/java/org/frostinferno/worldgen/MonumentalKingdom.java'
+      - 'src/main/java/org/frostinferno/worldgen/StreetFrontage.java'
+      - 'src/main/java/org/frostinferno/worldgen/NativeDecorationGuard.java'
+      - 'src/main/java/org/frostinferno/mixin/**'
+      - 'src/main/resources/frostinferno.mixins.json'
 permissions:
   contents: read
 concurrency:
@@ -32,6 +36,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.0'
+      - name: Check test harness syntax
+        run: python3 -m py_compile scripts/test_monumental_native.py scripts/test_seeded_city.py
       - name: Compile mod
         run: gradle build --stacktrace
       - name: Audit every native fragment in a 2048-height Minecraft world
