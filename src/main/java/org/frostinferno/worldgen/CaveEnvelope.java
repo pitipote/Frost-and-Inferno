@@ -11,7 +11,7 @@ public final class CaveEnvelope {
     private final boolean[] cells;
     private static final int SIDE=18,AREA=SIDE*SIDE;
     public CaveEnvelope(int x0,int z0,int low,int high,Field field) {
-        if(high<low||(long)high-low>256)throw new IllegalArgumentException("Invalid envelope height");
+        if(high<low||(long)high-low>512)throw new IllegalArgumentException("Invalid envelope height");
         this.x0=x0;this.z0=z0;this.low=low;this.high=high;
         cells=new boolean[(high-low+3)*AREA];
         for(int y=low-1;y<=high+1;y++)for(int z=z0-1;z<=z0+16;z++)for(int x=x0-1;x<=x0+16;x++)
