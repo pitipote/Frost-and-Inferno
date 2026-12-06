@@ -239,6 +239,44 @@ final class AbyssalView {
             }
         }
         if(n<2||lowViews<1)throw new AssertionError("Insufficient open geological vistas: "+n+" low="+lowViews);
+        // Inspect local formations from open air near their actual tips.
+        // These are closeups of the same field used by the chunk generator,
+        // not an independently drawn illustration.
+        for(boolean hanging:new boolean[]{true,false}){
+            Camera best=null;
+            for(int x=-280;x<=280;x+=7)for(int z=-230;z<=230;z+=7){
+                if(OrganicCaveDensity.protection(x,z)>.1)continue;
+                for(var span:field.intervals(x,z)){
+                    if(span.roof()-span.floor()<36)continue;
+                    int surface=hanging?span.roof()-2:span.floor()+2;
+                    int tooth=CaveTeeth.height(p.seed(),x,z,surface,hanging);
+                    if(tooth<6)continue;
+                    int tip=surface;
+                    for(int i=0;i<30;i++){
+                        if(field.at(x,tip,z)==CaveSurvey.Material.AIR)break;
+                        tip+=hanging?-1:1;
+                    }
+                    if(field.at(x,tip,z)!=CaveSurvey.Material.AIR)continue;
+                    var target=new Vec(x+.5,tip+(hanging?.75:-.75),z+.5);
+                    for(int[] d:new int[][]{{12,0},{-12,0},{0,12},{0,-12},{12,12},{-12,-12}}){
+                        var eye=new Vec(x+d[0]+.5,tip+(hanging?-9:9),z+d[1]+.5);
+                        if(scene.cell((int)Math.floor(eye.x),(int)Math.floor(eye.y),(int)Math.floor(eye.z))>=0)continue;
+                        var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();var up=right.cross(f).unit();
+                        int near=0,medium=0,far=0;
+                        for(int u=-2;u<=2;u++)for(int v=-2;v<=2;v++){
+                            var hit=scene.ray(eye,f.add(right.scale(u*.19)).add(up.scale(v*.16)).unit(),100);
+                            if(hit.distance<5)near++;
+                            else if(hit.distance<30)medium++;
+                            else far++;
+                        }
+                        if(near>2||medium<5||far<2)continue;
+                        double score=tooth*3+Math.min(medium,far)*2-near*10;
+                        if(best==null||score>best.score)best=new Camera(eye,target,score);
+                    }
+                }
+            }
+            if(best!=null)scene.render(best,out.resolve(hanging?"geology-stalactite-close.png":"geology-stalagmite-close.png"));
+        }
         int cliffs=0,maxRelief=0;
         for(int x=-240;x<=240;x+=4)for(int z=-180;z<=180;z+=4){
             int a=field.floor(x,z),b=field.floor(x+8,z),c=field.floor(x,z+8);
