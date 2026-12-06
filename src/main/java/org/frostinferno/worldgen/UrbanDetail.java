@@ -27,6 +27,8 @@ final class UrbanDetail {
         final Set<Region> rooms=new HashSet<>(),roomFinish=new HashSet<>(),streets=new HashSet<>(),streetFinish=new HashSet<>();
         final Map<Region,Integer> roomUse=new HashMap<>();
         final Set<Pos> lampBases=new HashSet<>(),acceptedAffected=new HashSet<>();
+        final List<Map<Pos,Stone>> authoredSets=new ArrayList<>();
+        final Map<Pos,String> fixtureGroup=new HashMap<>();
         final Set<Pos> acceptedDetails=new HashSet<>();
         int wallBays,rails,lamps,benches,repairedGaps,roomSets;
         Finish(CityBlueprint.SurveyedCity old,CaveSurvey.Terrain t,Set<Pos> required){
@@ -226,7 +228,7 @@ final class UrbanDetail {
                         if(!valid)break;
                         // No floor immediately below the slot, including
                         // stairs and bridges at different elevations.
-                        for(int y=-1;y>=-7;y--)if(oldWalk.contains(p(gap,0,y,0)))valid=false;
+                        for(int y=-1;y>=-20;y--)if(oldWalk.contains(p(gap,0,y,0)))valid=false;
                         strip.add(gap);
                     }
                     if(valid)for(var gap:strip){
@@ -279,7 +281,14 @@ final class UrbanDetail {
                     if(use==2){
                         var a=p(q,0,1,0);group.put(a,CAULDRON);
                     }
+                    if(use==4||use==1)for(int u:new int[]{-2,2}){
+                        var seat=p(q,tx*u-dx*2,0,tz*u-dz*2);
+                        group.put(p(seat,0,1,0),DEEPSLATE_TILE_SLAB);
+                    }
                     if(group.keySet().stream().anyMatch(a->!free(a)))continue;
+                    var name="room:"+authoredSets.size();
+                    group.keySet().forEach(a->fixtureGroup.put(a,name));
+                    authoredSets.add(Map.copyOf(group));
                     // Keep the entire arrangement together in a regional
                     // transaction; never leave partial furniture behind.
                     fixtures.putAll(group);claimed.add(region);roomSets++;break;
@@ -291,11 +300,24 @@ final class UrbanDetail {
             if(total!=0||proposal.isEmpty())return total;
             var groups=new TreeMap<String,Map<Pos,Stone>>();
             proposal.forEach((q,m)->{
-                String key=Math.floorDiv(q.x(),32)+":"+Math.floorDiv(q.z(),32)+":"+Math.floorDiv(q.y(),24);
+                String key=fixtureGroup.getOrDefault(q,"zone:"+Math.floorDiv(q.x(),32)+":"+Math.floorDiv(q.z(),32)+":"+Math.floorDiv(q.y(),24));
                 groups.computeIfAbsent(key,k->new LinkedHashMap<>()).put(q,m);
             });
             for(var group:groups.values())total+=install(group);
             return total;
+        }
+        // Coffered ceiling courses attach directly to measured roof masonry.
+        void ceiling(Pos q,int h){
+            if(h<6)return;
+            int x=Math.floorMod(q.x(),7),z=Math.floorMod(q.z(),7);
+            if(x!=0&&z!=0)return;
+            int neighbors=0;
+            for(var d:D){var a=p(q,d[0],0,d[1]);if(oldWalk.contains(a)&&roof(a)==h)neighbors++;}
+            if(neighbors<3)return;
+            if(x==0&&z==0){
+                if(put(upper,p(q,0,h-1,0),CHISELED_TUFF_BRICKS)&&h>=8)
+                    put(upper,p(q,0,h-2,0),POLISHED_DEEPSLATE);
+            }else put(upper,p(q,0,h-1,0),DEEPSLATE_BRICK_SLAB);
         }
         CityBlueprint.SurveyedCity run(){
             repairSlots();
@@ -304,6 +326,7 @@ final class UrbanDetail {
                 int h=roof(q),edges=0,axis=0;
                 for(var d:D)if(enclosed(q,d[0],d[1])||!solid(p(q,d[0],0,d[1]))){edges++;axis=d[0]==0?0:1;}
                 pavement(q,h,edges,axis);
+                ceiling(q,h);
                 for(var d:D){
                     if(h>=4&&enclosed(q,d[0],d[1]))wall(new Bay(q,d[0],d[1],h,0));
                     else if(h==0)streetEdge(q,d[0],d[1]);
@@ -313,6 +336,7 @@ final class UrbanDetail {
             int high=installLocal(upper);
             int low=installLocal(fixtures);
             if(!connected(Set.of()))throw new IllegalStateException("Detail pass altered connectivity");
+            long installedRoomSets=authoredSets.stream().filter(group->acceptedDetails.containsAll(group.keySet())).count();
             int installedLights=0,installedRails=0;
             for(var q:acceptedDetails){
                 var m=blocks.get(q);
@@ -326,7 +350,7 @@ final class UrbanDetail {
                 " streetRegions="+streets.size()+" detailedStreetRegions="+streetFinish.size()+" wallColumns="+wallBays+
                 " painted="+paint.size()+" upperInstalled="+high+" lowerInstalled="+low+
                 " installedRails="+installedRails+" installedLights="+installedLights+" proposedBenches="+benches+
-                " repairedSlotBlocks="+repairedGaps+" proposedRoomSets="+roomSets);
+                " repairedSlotBlocks="+repairedGaps+" proposedRoomSets="+roomSets+" installedRoomSets="+installedRoomSets);
             return result;
         }
     }
