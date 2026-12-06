@@ -145,11 +145,11 @@ public final class ReferenceAcropolis {
             // Foreground twin buildings are related, not mirrored:
             // a tall domed corner and long hall on each side of the street.
             hall(-39,-8,-8,24,0,3,1);
-            pavilion(-29,21,10,0,4,true);
+            pavilion(-29,21,10,0,4,rng.nextBoolean());
             hall(-38,-8,-42,-8,0,2,0);
             pavilion(-28,-37,11,0,3,false);
             hall(8,38,-5,25,0,3,0);
-            pavilion(24,22,12,0,3,false);
+            pavilion(24,22,12,0,3,rng.nextBoolean());
             hall(8,41,-43,-5,0,4,1);
             pavilion(31,-35,9,0,4,true);
             // The higher rear silhouette is a cluster of halls and towers,
@@ -171,6 +171,11 @@ public final class ReferenceAcropolis {
             }
             gallery(-12,12,-19,20);
             gallery(-12,12,-42,30);
+            for(int y:new int[]{0,10,20,30}){
+                path(-14,-8,-22,-16,y);path(8,14,-22,-16,y);
+                path(-16,16,-56,-52,y);
+            }
+            path(-16,16,-45,-39,30);
             // A wide lower approach, not a blank circular plinth.
             path(-4,4,26,34,0);
             Pos root=p(0,0,30);
@@ -178,4 +183,43 @@ public final class ReferenceAcropolis {
         }
     }
     public static Design generate(int x,int y,int z,long seed){return new Builder(x,y,z).build(seed);}
+    public static SeededKingdom.Plan plan(MonumentalCavern.Field terrain){
+        var profile=terrain.profile();
+        int ox=profile.x(),oz=profile.z()+20;
+        int y=Integer.MIN_VALUE;
+        // Measure the actual crown beneath the compact composition.
+        for(int x=-46;x<=46;x++)for(int z=-68;z<=36;z++){
+            int f=terrain.floor(ox+x,oz+z);
+            if(f==Integer.MAX_VALUE)throw new IllegalStateException("Missing acropolis rock");
+            y=Math.max(y,f);
+        }
+        var design=generate(ox,y,oz,profile.seed());
+        var blocks=new HashMap<>(design.blocks());
+        var anchors=new HashSet<Pos>();
+        for(var q:design.blocks().keySet()){
+            if(terrain.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.AIR)
+                throw new IllegalStateException("Reference acropolis intersects rock "+q);
+            if(q.y()!=y)continue;
+            boolean rooted=false;
+            for(int drop=1;drop<=24;drop++){
+                var below=new Pos(q.x(),y-drop,q.z());
+                var m=terrain.at(below.x(),below.y(),below.z());
+                if(m==CaveSurvey.Material.ROCK){anchors.add(below);rooted=true;break;}
+                if(m!=CaveSurvey.Material.AIR)break;
+                blocks.put(below,COBBLED_DEEPSLATE);
+            }
+            if(!rooted)throw new IllegalStateException("Unsupported acropolis floor "+q);
+        }
+        var reached=Walkability.reachable(blocks,terrain,design.root());
+        if(reached.size()<100)throw new IllegalStateException("Acropolis street disconnected");
+        var clear=new HashSet<Pos>();
+        for(var q:reached)for(int dy=1;dy<=2;dy++)clear.add(new Pos(q.x(),q.y()+dy,q.z()));
+        var root=design.root();
+        var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),46,100,1,false);
+        var city=new CityBlueprint.SurveyedCity(List.of(new CityPlanner.District(site,CityPlanner.Kind.PALACE)),List.of(),
+            new CityBlueprint.Piece(blocks,clear,anchors));
+        System.out.println("REFERENCE_ACROPOLIS masonry="+blocks.size()+" reachable="+reached.size()+" auditedLandings="+design.landings().stream().filter(reached::contains).count()+"/"+design.landings().size());
+        return SeededKingdom.partition(profile.cavern(),city);
+    }
+
 }
