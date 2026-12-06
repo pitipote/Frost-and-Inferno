@@ -108,6 +108,15 @@ public final class MonumentalKingdomPreview {
                 +" cliffDistricts="+city.districts().stream().filter(d->d.kind()==CityPlanner.Kind.CLIFF_HOMES).count()+" excavations="+city.rockWorks().excavations().size()
                 +" reachable="+reachable.reachableDistricts()+"/"+reachable.totalDistricts()+" invalidCells="+bad;
             System.out.println(report);Files.writeString(out.resolve("city-"+i+".txt"),report);
+            long ensembles=city.districts().stream().filter(d->d.kind()!=CityPlanner.Kind.PALACE&&
+                d.site().radius()>=24&&d.site().clearance()>=44).count();
+            long smallResidential=city.districts().stream().filter(d->d.kind()==CityPlanner.Kind.RESIDENCES&&
+                d.site().radius()<12&&d.site().clearance()>=20).count();
+            String composition="MONUMENTAL_COMPOSITION "+i+" ensembles="+ensembles+" smallResidential="+smallResidential;
+            System.out.println(composition);Files.writeString(out.resolve("city-"+i+"-composition.txt"),composition);
+            if(i==1&&ensembles<3)throw new AssertionError("City still lacks multiple substantial architectural ensembles");
+            if(smallResidential>8)throw new AssertionError("Detached village-scale infill has returned");
+
             var palette=new EnumMap<StoneArchitecture.Stone,Integer>(StoneArchitecture.Stone.class);
             for(var material:blocks.values())palette.merge(material,1,Integer::sum);
             for(var material:StoneArchitecture.Stone.values())if(i==1&&material.ordinal()<=StoneArchitecture.Stone.DEEPSLATE_BRICK_WALL.ordinal()&&!palette.containsKey(material))
