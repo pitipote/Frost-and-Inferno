@@ -18,6 +18,11 @@ public final class KingdomSectors {
         int sz=Math.floorDiv(fragment.z()-cz+RADIUS,SIDE);
         return new Sector(sx,sz,new SeededKingdom.ChunkKey(cx+sx*SIDE,cz+sz*SIDE));
     }
+    static java.util.stream.Stream<StoneArchitecture.Pos> positions(SeededKingdom.Fragment f){
+        return java.util.stream.Stream.of(f.geometry().blocks().keySet(),f.geometry().clearance(),
+            f.geometry().anchors(),f.rockWorks().excavations(),f.rockWorks().replacements(),
+            f.rockWorks().retainedShell()).flatMap(Collection::stream);
+    }
     public static Map<Sector,Map<SeededKingdom.ChunkKey,SeededKingdom.Fragment>> split(SeededKingdom.Plan plan) {
         Map<Sector,Map<SeededKingdom.ChunkKey,SeededKingdom.Fragment>> result=new HashMap<>();
         for(var e:plan.fragments().entrySet()) {
