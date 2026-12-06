@@ -38,7 +38,9 @@ public final class StreetFrontage {
         }
         // Ground arcade and supported upper street-facing balcony.
         for(int u=-half;u<=half;u++){
+            b.put(at(c,u,0,front-1),STONE_BRICKS);
             b.put(at(c,u,7,front-1),STONE_BRICKS);
+            for(int y=1;y<7;y++)clear.add(at(c,u,y,front-1));
             if(Math.abs(u)==half||Math.floorMod(u,5)==0&&Math.abs(u)>2)
                 for(int y=1;y<7;y++)b.put(at(c,u,y,front-1),POLISHED_DEEPSLATE);
         }
@@ -57,7 +59,7 @@ public final class StreetFrontage {
             }
         }
         for(int v=0;v<front;v++){
-            var p=at(c,0,0,v);b.put(p,existing.getOrDefault(p,DEEPSLATE_TILES));
+            var p=at(c,0,0,v);b.put(p,existing.getOrDefault(p,b.getOrDefault(p,DEEPSLATE_TILES)));
             for(int y=1;y<=3;y++)clear.add(at(c,0,y,v));
         }
         for(var p:List.copyOf(b.keySet())){
