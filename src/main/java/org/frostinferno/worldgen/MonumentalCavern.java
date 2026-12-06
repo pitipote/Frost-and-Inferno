@@ -102,7 +102,7 @@ public final class MonumentalCavern {
             final Column raw,pocket;
             final int cap;
             Column interior;
-            List<Column> lowerInterior;
+            List<Column> lowerInterior,organic;
             Sample(Column raw,Column pocket,int cap){this.raw=raw;this.pocket=pocket;this.cap=cap;}
         }
         private final Map<ColumnKey,Sample> columns=new HashMap<>();
@@ -530,26 +530,57 @@ public final class MonumentalCavern {
                     raw=new Column(Math.min(raw.floor(),pocket.floor()),Math.max(raw.roof(),pocket.roof()));
                     pocket=new Column(1,0);
                 }
-                return new Sample(raw,pocket,cap);
+                var result=new Sample(raw,pocket,cap);
+                if(labRelief){
+                    var original=raw.open()?(pocket.open()?List.of(pocket,raw):List.of(raw)):List.<Column>of();
+                    result.organic=OrganicCaveDensity.intervals(p,x,z,min,cap,original);
+                }
+                return result;
             });
             lastX=x;lastZ=z;lastSample=sample;
             return sample;
         }
-        public Column column(int x,int z){return sample(x,z).raw;}
+        public Column column(int x,int z){
+            var s=sample(x,z);
+            return s.organic==null?s.raw:s.organic.isEmpty()?new Column(1,0):s.organic.getLast();
+        }
         public List<Column> intervals(int x,int z){
             var s=sample(x,z);
+            if(s.organic!=null)return s.organic;
             if(!s.raw.open())return List.of();
             return s.pocket.open()?List.of(s.pocket,s.raw):List.of(s.raw);
         }
         private static boolean contains(Column c,int y){return c.open()&&y>c.floor()&&y<c.roof();}
         public boolean inside(int x,int y,int z){
-            var s=sample(x,z);return contains(s.raw,y)||contains(s.pocket,y);
+            var s=sample(x,z);
+            if(s.organic!=null){for(var c:s.organic)if(contains(c,y))return true;return false;}
+            return contains(s.raw,y)||contains(s.pocket,y);
         }
         // Cache the exact inclusive interval of interior air after applying
         // the original six-neighbor skin test. This is equivalent for every
         // Y value, but avoids four hash lookups on every voxel query.
         private Column interior(Sample s,int x,int z){
             if(s.interior!=null)return s.interior;
+            if(s.organic!=null){
+                // Full multi-interval skin intersection, including caves
+                // above/below each other. No heightmap approximation.
+                var spans=new ArrayList<Column>();
+                for(var raw:s.organic)if(raw.floor()+2<=raw.roof()-2)
+                    spans.add(new Column(raw.floor()+2,raw.roof()-2));
+                for(var n:List.of(sample(x+1,z),sample(x-1,z),sample(x,z+1),sample(x,z-1))){
+                    var clipped=new ArrayList<Column>();
+                    for(var a:spans)for(var b:n.organic){
+                        int lo=Math.max(a.floor(),b.floor()+1),hi=Math.min(a.roof(),b.roof()-1);
+                        if(lo<=hi)clipped.add(new Column(lo,hi));
+                    }
+                    spans=clipped;
+                    if(spans.isEmpty())return s.interior=new Column(1,0);
+                }
+                if(spans.isEmpty())return s.interior=new Column(1,0);
+                spans.sort(Comparator.comparingInt(Column::floor));
+                s.interior=spans.removeLast();s.lowerInterior=List.copyOf(spans);
+                return s.interior;
+            }
             var c=s.raw;
             if(!c.open())return s.interior=new Column(1,0);
             var neighbors=List.of(sample(x+1,z),sample(x-1,z),sample(x,z+1),sample(x,z-1));
