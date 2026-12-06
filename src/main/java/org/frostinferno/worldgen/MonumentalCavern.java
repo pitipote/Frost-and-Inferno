@@ -114,18 +114,29 @@ public final class MonumentalCavern {
                 double relief=noise(p.seed()^0x424153494eL,dx/145,dz/145);
                 floor+=outer*(23*relief+9*fine);
                 roof+=outer*12*relief;
+                // Winding, branching deep trenches separate the elevated rock
+                // masses. Sculpt the valley before restoring natural summits.
+                double ca=Math.cos(rotation),sa=Math.sin(rotation);
+                double along=dx*ca+dz*sa,across=-dx*sa+dz*ca;
+                double winding=30*Math.sin(along/92.0)+14*noise(p.seed()^0x524156494e45L,along/75,0);
+                double d1=Math.abs(across-winding);
+                double d2=Math.abs(along-0.42*across-36*Math.sin(across/105.0));
+                double trench=Math.max(1-smooth((d1-13)/31),0.70*(1-smooth((d2-10)/26)));
+                double taper=smooth((Math.hypot(dx,dz)-120)/95)*smooth((section-0.23)/0.42);
+                floor-=Math.min(49,p.ry()*0.22)*trench*taper;
+                floor=Math.max(floor,p.y()-p.ry()-58);
             }
             // A broad, connected central rock mass. Irregular outline and
             // crown, steep escarpments, not a set of identical round pedestals.
             double mass=Math.hypot(dx/(142+9*broad),dz/(108+8*broad));
             double crown=p.y()-78+2.6*broad+1.6*fine;
-            double massWeight=1-smooth((mass-0.79)/0.42);
+            double massWeight=1-smooth((mass-0.79)/(p.ry()>=170?0.34:0.42));
             floor=Math.max(floor,lerp(floor,crown,massWeight));
             for(var shelf:shelves){
                 double ca=Math.cos(shelf.angle()),sa=Math.sin(shelf.angle());
                 double along=dx*ca+dz*sa-shelf.distance(),across=-dx*sa+dz*ca;
                 double ell=Math.hypot(along/shelf.length(),across/shelf.width());
-                double edge=1-smooth((ell-0.68)/0.37);
+                double edge=1-smooth((ell-0.68)/(p.ry()>=170?0.29:0.37));
                 double summit=p.y()+shelf.elevation()+3*broad+2*fine;
                 floor=Math.max(floor,lerp(floor,summit,edge));
             }
