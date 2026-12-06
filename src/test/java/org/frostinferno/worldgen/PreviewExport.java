@@ -75,6 +75,12 @@ public final class PreviewExport {
     }
     public static void main(String[] args) throws Exception {
         Path out=Path.of("build","previews");Files.createDirectories(out);
+        for(int variant=0;variant<2;variant++) {
+            int radius=variant==0?40:48,clearance=variant==0?76:96;
+            var site=new CityPlanner.Site(0,0,0,0,radius,clearance,1.0,false);
+            var royal=StoneArchitecture.generate(new CityPlanner.District(site,CityPlanner.Kind.PALACE),99L+variant*31L);
+            render(royal.blocks(),out.resolve("abyssal-palace-"+radius+".png"),"Abyssal royal tier / radius "+radius);
+        }
         int made=0;
         for(int i=0;i<12&&made<2;i++) {
             var c=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
