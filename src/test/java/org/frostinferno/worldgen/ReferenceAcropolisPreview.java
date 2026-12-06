@@ -12,6 +12,19 @@ public final class ReferenceAcropolisPreview {
             AbyssalView.exportGeology(field,out);
             return;
         }
+        // Audit small formations independently of the large-scale cave.
+        int hanging=0,rising=0,large=0;
+        for(int x=-210;x<=210;x++)for(int z=-210;z<=210;z++){
+            if(OrganicCaveDensity.protection(x,z)>.1)continue;
+            int a=CaveTeeth.height(field.profile().seed(),x,z,-340,true);
+            int b=CaveTeeth.height(field.profile().seed(),x,z,-650,false);
+            if(a>0)hanging++;
+            if(b>0)rising++;
+            if(a>=12||b>=12)large++;
+            if(a>24||b>24)throw new AssertionError("Oversized cave tooth");
+        }
+        if(hanging<500||rising<500)throw new AssertionError("Insufficient small formations");
+        System.out.println("CAVE_TEETH_PASS hangingSamples="+hanging+" risingSamples="+rising+" largerSamples="+large);
         var plan=ArchitectureLab.city(field);
         var city=plan.city();
         var blocks=city.geometry().blocks();
@@ -32,6 +45,9 @@ public final class ReferenceAcropolisPreview {
         }
         AbyssalView.export(field,city,out);
         if(!Walkability.audit(city,field).complete())throw new AssertionError("Acropolis inaccessible");
+        var cliffSites=city.districts().stream().filter(d->d.kind()==CityPlanner.Kind.CLIFF_HOMES).toList();
+        System.out.println("LAB_SIDE_DISTRICTS count="+cliffSites.size()+" elevations="+cliffSites.stream()
+            .map(d->d.site().y()).distinct().sorted().toList());
         System.out.println("REFERENCE_ACROPOLIS_PREVIEW_PASS");
     }
 }
