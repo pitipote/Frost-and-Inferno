@@ -160,6 +160,27 @@ final class AbyssalView {
             "  |  diagnostic fog, partial blocks shown as voxels",16,height-18);
         g.dispose();ImageIO.write(image,"png",file.toFile());
     }
+    // Inspect ordinary monumental districts as well as the palace.
+    // Select actual reachable eye positions near the district, and score
+    // unobstructed views towards its upper facade, not an invented camera.
+    private Camera districtCamera(CityBlueprint.SurveyedCity city,CityPlanner.Site site){
+        var target=new Vec(site.x()+.5,site.y()+site.clearance()*.40,site.z()+.5);
+        var reachable=Walkability.reachableCity(city,field).stream()
+            .filter(q->Math.floorMod(q.x(),5)==0&&Math.floorMod(q.z(),5)==0)
+            .sorted(ORDER).toList();
+        Camera best=null;
+        for(var q:reachable){
+            double distance=Math.hypot(q.x()-site.x(),q.z()-site.z());
+            if(distance<site.radius()+5||distance>site.radius()+100||Math.abs(q.y()-site.y())>45)continue;
+            var eye=new Vec(q.x()+.5,q.y()+2.62,q.z()+.5);
+            if(cell(q.x(),q.y()+2,q.z())>=0||cell(q.x(),q.y()+3,q.z())>=0)continue;
+            var hit=ray(eye,target.sub(eye).unit(),300);
+            if(hit.type<=0||Math.hypot(hit.x-site.x(),hit.z-site.z())>site.radius()+5||hit.distance<12)continue;
+            double score=100-Math.abs(distance-site.radius()-30)-Math.abs(q.y()-site.y())*.4;
+            if(best==null||score>best.score)best=new Camera(eye,target,score);
+        }
+        return best;
+    }
     static void export(MonumentalCavern.Field field,CityBlueprint.SurveyedCity city,Path out)throws Exception{
         var scene=new AbyssalView(field,city);
         for(int side:new int[]{-1,1}){
@@ -167,6 +188,15 @@ final class AbyssalView {
             if(camera==null)continue;
             scene.render(camera,out.resolve("player-view-"+(side<0?"west":"east")+".png"));
             System.out.println("ABYSSAL_PLAYER_VIEW eye="+camera.eye+" target="+camera.target+" score="+camera.score);
+        }
+        int count=0;
+        var districts=city.districts().stream().filter(d->d.kind()!=CityPlanner.Kind.PALACE&&d.site().radius()>=24)
+            .sorted(Comparator.comparingInt((CityPlanner.District d)->d.site().radius()).reversed()).toList();
+        for(var district:districts){
+            var view=scene.districtCamera(city,district.site());
+            if(view==null)continue;
+            scene.render(view,out.resolve("district-perspective-"+district.site().id()+".png"));
+            if(++count>=3)break;
         }
     }
 }
