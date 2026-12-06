@@ -351,6 +351,24 @@ public final class SurveyChecks {
         require(recoveredReplacement.equals(cliffCity.rockWorks().replacements()),"Chunk partition preserves rock replacement mask");
         require(SeededKingdom.key(new StoneArchitecture.Pos(-1,0,-17)).equals(new SeededKingdom.ChunkKey(-1,-2)),"Negative chunk coordinates");
         System.out.println("Seeded fragment partition validated in shuffled order");
+        // Cover the reference V6 footprint with native reference-radius-safe
+        // starts, including negative chunk coordinates and exact boundaries.
+        var monumentalCave=new MegacaveField.Cavern(-512,0,569,310,90,280,42L);
+        var sectorMap=KingdomSectors.covering(monumentalCave,-50,17,-15,41);
+        require(sectorMap.size()>1,"V6-sized footprint requires multiple native starts");
+        for(int x=-50;x<=-15;x++)for(int z=17;z<=41;z++){
+            var owner=KingdomSectors.owner(monumentalCave,new SeededKingdom.ChunkKey(x,z));
+            require(sectorMap.contains(owner),"Every V6-scale chunk belongs to a native sector");
+            require(Math.abs(x-owner.start().x())<=7&&Math.abs(z-owner.start().z())<=7,"Native reference distance");
+            require(sectorMap.stream().filter(s->Math.abs(s.start().x()-owner.start().x())==0
+                &&Math.abs(s.start().z()-owner.start().z())==0).count()==1,"Unique sector start");
+        }
+        var sectors=KingdomSectors.split(partition);
+        var merged=new java.util.HashMap<SeededKingdom.ChunkKey,SeededKingdom.Fragment>();
+        for(var sector:sectors.values())for(var e:sector.entrySet())
+            require(merged.put(e.getKey(),e.getValue())==null,"No duplicate native fragment owner");
+        require(merged.equals(partition.fragments()),"Sector partition preserves exact original city");
+        System.out.println("V6-scale native sector coverage: "+sectorMap.size()+" starts, 900 chunks");
         int cities=0;
         for(int i=0;i<12;i++) {
             var cave=new MegacaveField.Cavern(0,0,0,170,47,165,99L+i*31L);
