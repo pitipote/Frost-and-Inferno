@@ -159,7 +159,7 @@ final class CivicCore {
             }
             for(int x=-q;x<=q;x++)for(int z:new int[]{-q,q})
                 if(Math.abs(x)>3&&Math.abs(x)%5==0)put(x,1,z,CHISELED_TUFF);
-            landings.add(p(-3,0,-3));landings.add(p(3,0,3));
+            landings.add(p(-3,0,0));landings.add(p(3,0,0));
         }
         void arena(){
             int rx=r-2,rz=Math.max(8,(int)(rx*.76)),height=Math.min(13,s.clearance()-3);
