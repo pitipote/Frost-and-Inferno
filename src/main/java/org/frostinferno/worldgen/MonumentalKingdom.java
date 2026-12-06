@@ -312,7 +312,8 @@ public final class MonumentalKingdom {
             b.hubs.add(new Hub(q,0,4));
         var rng=new SplittableRandom(p.seed()^0xDD61A8L);
         List<int[]> sites=new ArrayList<>();
-        for(int ring=0;ring<7;ring++){
+        int rings=p.ry()>=170?9:7;
+        for(int ring=0;ring<rings;ring++){
             int distance=88+ring*36,count=12+ring*7;
             double offset=rng.nextDouble(0,Math.PI*2);
             for(int j=0;j<count;j++){
@@ -324,7 +325,7 @@ public final class MonumentalKingdom {
             }
         }
         for(var q:sites){
-            if(b.districts.size()>=84)break;
+            if(b.districts.size()>=(p.ry()>=170?104:84))break;
             int n=b.districts.size();
             var kind=switch(n%7){case 1->CityPlanner.Kind.GATE;case 2,5->CityPlanner.Kind.HALL;case 3->CityPlanner.Kind.TOWER;default->CityPlanner.Kind.RESIDENCES;};
             int radius=kind==CityPlanner.Kind.HALL?24:kind==CityPlanner.Kind.TOWER?15:kind==CityPlanner.Kind.RESIDENCES?28:20;
@@ -356,7 +357,7 @@ public final class MonumentalKingdom {
         var seen=new HashSet<Column>();
         int attempts=0;
         for(var q:infill){
-            if(b.districts.size()>=108||attempts>=260)break;
+            if(b.districts.size()>=(p.ry()>=170?140:108)||attempts>=260)break;
             if(!seen.add(new Column(q[0],q[1])))continue;
             attempts++;
             if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
