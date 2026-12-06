@@ -198,6 +198,15 @@ public final class V6ArchitectureChecks {
         PreviewExport.render(crown,out.resolve("v6-royal-crown.png"),"Actual original V6 central palace crown");
         var spec=new MonumentalPalace.Spec(0,-500,0,108,74,200,42);
         var palace=MonumentalPalace.generate(spec);
+        for(int side:new int[]{-1,1}){
+            int x=side*spec.halfWidth()*38/100,z=spec.halfDepth()-6;
+            if(palace.masonry().get(new Pos(x,spec.y()+18,z))!=StoneArchitecture.Stone.CHISELED_STONE_BRICKS)
+                throw new AssertionError("Missing paired royal guardian sculpture");
+        }
+        var airOnly=new SeededKingdom.Fragment(new CityBlueprint.Piece(Map.of(),Set.of(new Pos(-1,-500,0)),Set.of()),
+            new CityBlueprint.RockWorks(Set.of(),Set.of(),Set.of()));
+        if(!KingdomSectors.positions(airOnly).toList().equals(List.of(new Pos(-1,-500,0))))
+            throw new AssertionError("Clearance-only native sector lost its pivot");
         var reached=Walkability.reachable(palace.masonry(),empty,palace.entrance());
         if(!reached.containsAll(palace.landings()))throw new AssertionError("New monumental palace circulation");
         if(MonumentalPalace.fit(spec,empty,0).isEmpty())throw new AssertionError("New monumental palace did not fit");
