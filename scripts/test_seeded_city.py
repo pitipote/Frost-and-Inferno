@@ -130,21 +130,24 @@ def read_chunk(world,cx,cz):
     elif compression!=3:raise AssertionError(f"Unsupported region compression {compression}")
     return nbtlib.File.parse(io.BytesIO(raw))
 
-def state_at(sections,x,y,z):
+def palette_entry_at(sections,x,y,z):
     section=sections.get(y//16)
-    if section is None:return "minecraft:air"
+    if section is None:return {"Name":"minecraft:air"}
     states=section.get("block_states")
-    if states is None:return "minecraft:air"
+    if states is None:return {"Name":"minecraft:air"}
     palette=states["palette"]
-    if len(palette)==1:return str(palette[0]["Name"])
+    if len(palette)==1:return palette[0]
     bits=max(4,(len(palette)-1).bit_length())
     per_long=64//bits
     index=(y%16)*256+(z%16)*16+x%16
     packed=int(states["data"][index//per_long])&((1<<64)-1)
-    return str(palette[(packed>>((index%per_long)*bits))&((1<<bits)-1)]["Name"])
+    return palette[(packed>>((index%per_long)*bits))&((1<<bits)-1)]
+
+def state_at(sections,x,y,z):
+    return str(palette_entry_at(sections,x,y,z)["Name"])
 
 def audit(world,expected):
-    errors=[]; counts=collections.Counter(); by_material=collections.Counter(); by_chunk=collections.Counter()
+    errors=[]; counts=collections.Counter(); by_material=collections.Counter(); by_chunk=collections.Counter(); mismatch_locations=[]
     for (cx,cz),positions in sorted(expected.items()):
         chunk=read_chunk(world,cx,cz)
         sections={int(s["Y"]):s for s in chunk["sections"]}
@@ -156,12 +159,38 @@ def audit(world,expected):
             elif not wanted.startswith("#"):counts["masonry"]+=1
             if not ok:
                 counts["mismatch"]+=1
+                if len(mismatch_locations)<1000:mismatch_locations.append((x,y,z,wanted,actual))
                 by_material[(wanted,actual)]+=1
                 by_chunk[(cx,cz)]+=1
                 if len(errors)<20:errors.append((x,y,z,wanted,actual))
     print("SEEDED AUDIT",world,dict(counts),"examples",errors,flush=True)
     print("SEEDED MISMATCH TYPES",by_material.most_common(30),flush=True)
     print("SEEDED MISMATCH CHUNKS",by_chunk.most_common(20),flush=True)
+    if mismatch_locations:
+        # Keep a compact forensic sample, with fluid levels and planned cells.
+        # This identifies water source/flow paths or falling blocks without
+        # publishing an entire generated save world.
+        out=RESULTS/world.name;out.mkdir(parents=True,exist_ok=True)
+        cache={}
+        with (out/"mismatch-neighborhood.tsv").open("w") as f:
+            f.write("x\\ty\\tz\\tactual\\tproperties\\tplanned\\n")
+            sampled=set()
+            for x,y,z,_,_ in mismatch_locations[:50]:
+                for yy in range(y-3,y+5):
+                    for zz in range(z-3,z+4):
+                        for xx in range(x-3,x+4):
+                            pos=(xx,yy,zz)
+                            if pos in sampled:continue
+                            sampled.add(pos)
+                            key=(xx//16,zz//16)
+                            if key not in cache:
+                                try:cache[key]={int(s["Y"]):s for s in read_chunk(world,*key)["sections"]}
+                                except AssertionError:cache[key]=None
+                            if cache[key] is None:continue
+                            st=palette_entry_at(cache[key],xx,yy,zz)
+                            name=str(st["Name"]);props=st.get("Properties",{})
+                            intended=expected.get(key,{}).get(pos,"")
+                            f.write(f"{xx}\\t{yy}\\t{zz}\\t{name}\\t{props}\\t{intended}\\n")
     return counts
 
 def audit_native(world,out):
