@@ -15,6 +15,9 @@ public final class CliffArcadeChecks {
                 throw new AssertionError("Conflicting gallery accepted");
         }
         var g=result.geometry();var r=result.rock();
+        long visiblePortal=g.blocks().keySet().stream().filter(p->p.x()<8&&p.y()>=5).count();
+        if(visiblePortal<40)throw new AssertionError("Missing visible ceremonial cliff facade");
+        System.out.println("CLIFF_PORTAL_PASS exposedMasonry="+visiblePortal);
         for(var p:r.excavations())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Excavation outside host rock");
         for(var p:r.retainedShell())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Missing shell");
         for(var p:g.blocks().keySet())if(terrain.at(p.x(),p.y(),p.z())!=(r.replacements().contains(p)?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR))
