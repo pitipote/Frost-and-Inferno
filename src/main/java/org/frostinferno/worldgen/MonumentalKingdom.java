@@ -596,6 +596,7 @@ public final class MonumentalKingdom {
             if(!Walkability.audit(city,terrain).complete())city=base;
             int lower=city.districts().size()-1;
             city=HangingQuarters.enrich(city,terrain,8);
+            city=HangingQuarters.enrich(city,terrain,3,true);
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
             city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),12,true);
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
