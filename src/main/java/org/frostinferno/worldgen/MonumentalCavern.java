@@ -415,13 +415,13 @@ public final class MonumentalCavern {
                 // massif. Narrow transition widths make cliffs, not hills.
                 // No changes to the crown on which the acropolis stands.
                 // The long-axis warp breaks the silhouette into rock ribs.
-                double along=dz+13*noise(p.seed()^0x474f524745L,dx/71,dz/91);
+                double gorgeAlong=dz+13*noise(p.seed()^0x474f524745L,dx/71,dz/91);
                 double sideAxis=ax+9*noise(p.seed()^0x5343415250L,dx/24,dz/44);
-                double slotCenter=(dx<0?124:136)+13*Math.sin(along/56);
+                double slotCenter=(dx<0?124:136)+13*Math.sin(gorgeAlong/56);
                 double innerSlot=1-smooth((Math.abs(sideAxis-slotCenter)-9)/9);
-                double innerLength=1-smooth((Math.abs(along-5)-91)/54);
-                double forwardSlot=1-smooth((Math.abs(along-106+11*Math.sin(dx/39))-12)/12);
-                double rearSlot=1-smooth((Math.abs(along+127+9*Math.sin(dx/42))-10)/14);
+                double innerLength=1-smooth((Math.abs(gorgeAlong-5)-91)/54);
+                double forwardSlot=1-smooth((Math.abs(gorgeAlong-106+11*Math.sin(dx/39))-12)/12);
+                double rearSlot=1-smooth((Math.abs(gorgeAlong+127+9*Math.sin(dx/42))-10)/14);
                 double widthFade=1-smooth((ax-125)/65);
                 double gorge=Math.max(innerSlot*innerLength,Math.max(forwardSlot,rearSlot)*widthFade);
                 double gorgeFade=smooth((section-.22)/.30);
