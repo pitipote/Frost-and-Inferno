@@ -23,8 +23,14 @@ public final class MonumentalKingdom {
         final List<Hub> hubs=new ArrayList<>();
         Builder(MonumentalCavern.Field terrain){this.terrain=terrain;}
         boolean canMerge(CityBlueprint.Piece p){
-            if(!Collections.disjoint(p.blocks().keySet(),clear)||!Collections.disjoint(p.clearance(),blocks.keySet()))return false;
-            for(var e:p.blocks().entrySet())if(blocks.containsKey(e.getKey())&&!blocks.get(e.getKey()).equals(e.getValue()))return false;
+            // Always iterate the new, small proposal rather than the
+            // entire existing metropolis for each candidate road or building.
+            for(var e:p.blocks().entrySet()){
+                if(clear.contains(e.getKey()))return false;
+                var old=blocks.get(e.getKey());
+                if(old!=null&&old!=e.getValue())return false;
+            }
+            for(var q:p.clearance())if(blocks.containsKey(q))return false;
             return true;
         }
         void merge(CityBlueprint.Piece p){blocks.putAll(p.blocks());clear.addAll(p.clearance());anchors.addAll(p.anchors());}
