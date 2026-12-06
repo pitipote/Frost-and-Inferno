@@ -9,6 +9,8 @@ import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ChunkGenerator;
+import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 
@@ -25,13 +27,15 @@ public final class NativeDecorationGuard {
         final StructureManager structures;
         final MegacaveField.Cavern cave;
         final MonumentalCavern.Field deepField;
+        final SeededKingdom.SurfaceCaps caps;
         final int cx,cz,minY,maxY;
         final Map<SeededKingdom.ChunkKey,Protection> cache=new HashMap<>();
-        Context(WorldGenLevel l,ChunkAccess chunk,StructureManager s,MegacaveField.Cavern cave,MonumentalCavern.Profile profile){
+        Context(WorldGenLevel l,ChunkAccess chunk,StructureManager s,MegacaveField.Cavern cave,MonumentalCavern.Profile profile,SeededKingdom.SurfaceCaps caps){
             level=l;structures=s;this.cave=cave;
             cx=Math.floorDiv(chunk.getPos().getMinBlockX(),16);cz=Math.floorDiv(chunk.getPos().getMinBlockZ(),16);
             minY=chunk.getMinY();maxY=minY+chunk.getHeight()-1;
-            deepField=profile==null?null:new MonumentalCavern.Field(profile,minY,maxY,(x,z)->maxY-8,(x,y,z)->false);
+            this.caps=caps;
+            deepField=profile==null?null:new MonumentalCavern.Field(profile,minY,maxY,caps::cap,(x,y,z)->false);
         }
         Protection forChunk(SeededKingdom.ChunkKey key) {
             return cache.computeIfAbsent(key,k->{
@@ -55,7 +59,7 @@ public final class NativeDecorationGuard {
             });
         }
     }
-    public static void begin(WorldGenLevel level,ChunkAccess chunk,StructureManager structures) {
+    public static void begin(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,ChunkGenerator generator) {
         ACTIVE.remove();
         if(NativeKingdomStructure.enabled()&&level instanceof WorldGenRegion region
                 &&region.getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){
@@ -65,9 +69,17 @@ public final class NativeDecorationGuard {
                 Optional.<MonumentalCavern.Profile>empty();
             if(NativeMonumentalPlan.enabled()&&profile.isEmpty())return;
             var candidate=profile.isPresent()?profile.map(MonumentalCavern.Profile::cavern):MegacaveField.candidateAt(seed,x,z);
-            candidate.filter(c->Math.abs((long)x+8-c.x())<=c.rx()*1.16+32
-                    &&Math.abs((long)z+8-c.z())<=c.rz()*1.16+32)
-                .ifPresent(c->ACTIVE.set(new Context(level,chunk,structures,c,profile.orElse(null))));
+            if(candidate.isEmpty()||!(generator instanceof NoiseBasedChunkGenerator noise))return;
+            var cave=candidate.get();
+            if(Math.abs((long)x+8-cave.x())>cave.rx()*1.16+32||
+               Math.abs((long)z+8-cave.z())>cave.rz()*1.16+32)return;
+            var caps=WorldgenSurfaceCache.caps(noise,region.getLevel().getChunkSource().randomState(),chunk);
+            if(profile.isPresent()){
+                profile=MonumentalCavern.fitDepth(profile.get(),chunk.getMinY(),chunk.getMinY()+chunk.getHeight()-1,caps::cap);
+                if(profile.isEmpty())return;
+                cave=profile.get().cavern();
+            }
+            ACTIVE.set(new Context(level,chunk,structures,cave,profile.orElse(null),caps));
         }
     }
     private static boolean protectedVanilla(Protection protection,BlockPos p) {
@@ -101,7 +113,7 @@ public final class NativeDecorationGuard {
             for(int[] d:new int[][]{{0,0,0},{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}){
                 int x=p.getX()+d[0],y=p.getY()+d[1],z=p.getZ()+d[2];
                 if(ctx.deepField!=null?ctx.deepField.inside(x,y,z):
-                        MegacaveField.shouldCarve(c,x,y,z,320,ctx.minY,ctx.maxY))return false;
+                        ctx.caps.inside(c,x,y,z,ctx.minY,ctx.maxY))return false;
             }
         }
         return true;
