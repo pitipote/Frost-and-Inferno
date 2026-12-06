@@ -24,12 +24,14 @@ public final class NativeDecorationGuard {
         final WorldGenLevel level;
         final StructureManager structures;
         final MegacaveField.Cavern cave;
+        final MonumentalCavern.Field deepField;
         final int cx,cz,minY,maxY;
         final Map<SeededKingdom.ChunkKey,Protection> cache=new HashMap<>();
-        Context(WorldGenLevel l,ChunkAccess chunk,StructureManager s,MegacaveField.Cavern cave){
+        Context(WorldGenLevel l,ChunkAccess chunk,StructureManager s,MegacaveField.Cavern cave,MonumentalCavern.Profile profile){
             level=l;structures=s;this.cave=cave;
             cx=Math.floorDiv(chunk.getPos().getMinBlockX(),16);cz=Math.floorDiv(chunk.getPos().getMinBlockZ(),16);
             minY=chunk.getMinY();maxY=minY+chunk.getHeight()-1;
+            deepField=profile==null?null:new MonumentalCavern.Field(profile,minY,maxY,(x,z)->maxY-8,(x,y,z)->false);
         }
         Protection forChunk(SeededKingdom.ChunkKey key) {
             return cache.computeIfAbsent(key,k->{
@@ -56,11 +58,17 @@ public final class NativeDecorationGuard {
     public static void begin(WorldGenLevel level,ChunkAccess chunk,StructureManager structures) {
         ACTIVE.remove();
         if(NativeKingdomStructure.enabled()&&level instanceof WorldGenRegion region
-                &&region.getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD))
-            MegacaveField.candidateAt(region.getLevel().getSeed(),chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())
-                .filter(c->Math.abs((long)chunk.getPos().getMinBlockX()+8-c.x())<=c.rx()*1.16+32
-                    &&Math.abs((long)chunk.getPos().getMinBlockZ()+8-c.z())<=c.rz()*1.16+32)
-                .ifPresent(c->ACTIVE.set(new Context(level,chunk,structures,c)));
+                &&region.getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){
+            int x=chunk.getPos().getMinBlockX(),z=chunk.getPos().getMinBlockZ();
+            long seed=region.getLevel().getSeed();
+            var profile=NativeMonumentalPlan.enabled()?MonumentalCavern.candidate(seed,x,z,chunk.getMinY(),chunk.getHeight()):
+                Optional.<MonumentalCavern.Profile>empty();
+            if(NativeMonumentalPlan.enabled()&&profile.isEmpty())return;
+            var candidate=profile.isPresent()?profile.map(MonumentalCavern.Profile::cavern):MegacaveField.candidateAt(seed,x,z);
+            candidate.filter(c->Math.abs((long)x+8-c.x())<=c.rx()*1.16+32
+                    &&Math.abs((long)z+8-c.z())<=c.rz()*1.16+32)
+                .ifPresent(c->ACTIVE.set(new Context(level,chunk,structures,c,profile.orElse(null))));
+        }
     }
     private static boolean protectedVanilla(Protection protection,BlockPos p) {
         for(var b:protection.vanilla)
@@ -87,8 +95,8 @@ public final class NativeDecorationGuard {
         if(protection.rock.contains(q))return CityPlacement.naturalRock(state)&&state.getFluidState().isEmpty();
         // Vanilla springs and fluid-bearing features must not refill the dry
         // megacave. Do not prohibit fluids outside its deterministic envelope.
-        if(!state.getFluidState().isEmpty()&&MegacaveField.shouldCarve(c,p.getX(),p.getY(),p.getZ(),
-                320,ctx.minY,ctx.maxY))return false;
+        if(!state.getFluidState().isEmpty()&&(ctx.deepField!=null?ctx.deepField.inside(p.getX(),p.getY(),p.getZ()):
+                MegacaveField.shouldCarve(c,p.getX(),p.getY(),p.getZ(),320,ctx.minY,ctx.maxY)))return false;
         return true;
     }
     public static void finish(WorldGenLevel level,ChunkAccess chunk) {
