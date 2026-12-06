@@ -133,8 +133,12 @@ public final class Walkability {
         if(city.districts().isEmpty())return Set.of();
         var royal=city.districts().getFirst().site();
         var cuts=city.rockWorks().excavations();
-        CaveSurvey.Terrain finished=cuts.isEmpty()?terrain:
-            (x,y,z)->cuts.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+        var nativeShell=city.rockWorks().retainedShell();
+        CaveSurvey.Terrain finished=cuts.isEmpty()&&nativeShell.isEmpty()?terrain:
+            (x,y,z)->{
+                var q=new Pos(x,y,z);
+                return cuts.contains(q)?CaveSurvey.Material.AIR:nativeShell.contains(q)?CaveSurvey.Material.ROCK:terrain.at(x,y,z);
+            };
         var visited=Collections.unmodifiableSet(reachable(city.geometry().blocks(),finished,new Pos(royal.x(),royal.y(),royal.z())));
         if(cache!=null){cache.city=city;cache.terrain=terrain;cache.visited=visited;}
         return visited;
