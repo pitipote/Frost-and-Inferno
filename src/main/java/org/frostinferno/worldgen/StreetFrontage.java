@@ -97,7 +97,7 @@ public final class StreetFrontage {
         var anchors=new HashSet<>(base.geometry().anchors());
         var ds=new ArrayList<>(base.districts());var rs=new ArrayList<>(base.routes());
         var royal=ds.getFirst().site();var root=new Pos(royal.x(),royal.y(),royal.z());
-        var reached=Walkability.reachable(blocks,terrain,root);
+        var reached=Walkability.reachableCity(base,terrain);
         var protectedWalking=new HashSet<Pos>();
         for(var p:reached)for(int y=1;y<=3;y++)protectedWalking.add(new Pos(p.x(),p.y()+y,p.z()));
         List<Candidate> options=new ArrayList<>();
