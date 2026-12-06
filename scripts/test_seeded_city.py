@@ -173,7 +173,7 @@ def audit(world,expected):
         out=RESULTS/world.name;out.mkdir(parents=True,exist_ok=True)
         cache={}
         with (out/"mismatch-neighborhood.tsv").open("w") as f:
-            f.write("x\\ty\\tz\\tactual\\tproperties\\tplanned\\n")
+            f.write("x\ty\tz\tactual\tproperties\tplanned\n")
             sampled=set()
             for x,y,z,_,_ in mismatch_locations[:50]:
                 for yy in range(y-3,y+5):
@@ -190,7 +190,7 @@ def audit(world,expected):
                             st=palette_entry_at(cache[key],xx,yy,zz)
                             name=str(st["Name"]);props=st.get("Properties",{})
                             intended=expected.get(key,{}).get(pos,"")
-                            f.write(f"{xx}\\t{yy}\\t{zz}\\t{name}\\t{props}\\t{intended}\\n")
+                            f.write(f"{xx}\t{yy}\t{zz}\t{name}\t{props}\t{intended}\n")
     return counts
 
 def audit_native(world,out):
