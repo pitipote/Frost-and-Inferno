@@ -257,6 +257,20 @@ public final class V6ArchitectureChecks {
             PreviewExport.render(cutaway,out.resolve("vaulted-hall-"+direction[0]+".png"),"Actual carved rib vaults and recessed lights - cutaway");
             System.out.println("VAULTED_HALL_PASS bays="+bays+" lamps="+lamps);
         }
+        for(int size=0;size<2;size++){
+            var capitalSpec=size==0?new MonumentalPalace.Spec(0,-500,0,108,74,200,42):
+                new MonumentalPalace.Spec(0,-500,0,68,44,112,77);
+            var capital=FusedCapital.generate(capitalSpec);
+            var reachableCapital=Walkability.reachable(capital.blocks(),empty,capital.root());
+            var missing=capital.landings().stream().filter(q->!reachableCapital.contains(q)).toList();
+            if(capital.wings()!=6||capital.galleries()<2||!missing.isEmpty())
+                throw new AssertionError("Fused capital missing public levels: "+missing);
+            if(!capital.equals(FusedCapital.generate(capitalSpec)))throw new AssertionError("Non-deterministic capital");
+            PreviewExport.render(capital.blocks(),out.resolve("fused-capital-"+size+".png"),
+                "Continuous monumental inhabited capital - actual block geometry");
+            System.out.println("FUSED_CAPITAL_PASS wings="+capital.wings()+" galleries="+capital.galleries()+
+                " landings="+capital.landings().size()+" masonry="+capital.blocks().size());
+        }
         var keep=V6UpperKeep.geometry(0,-500,0);
         if(keep.size()!=26602)throw new AssertionError("Wrong original V6 keep");
         PreviewExport.render(keep,out.resolve("v6-upper-keep.png"),"Original V6 tall colonnaded keep");
