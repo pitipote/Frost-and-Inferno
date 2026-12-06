@@ -1,0 +1,26 @@
+package org.frostinferno.worldgen;
+
+import java.nio.file.*;
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+
+public final class CliffArcadeChecks {
+    public static void main(String[] args)throws Exception{
+        var terrain=(CaveSurvey.Terrain)(x,y,z)->y<0||x>=8?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR;
+        var result=CliffArcade.fit(terrain,new Pos(0,0,0),1,0,10,9,20).orElseThrow(()->new AssertionError("Gallery did not fit a thick cliff"));
+        var g=result.geometry();var r=result.rock();
+        for(var p:r.excavations())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Excavation outside host rock");
+        for(var p:r.retainedShell())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Missing shell");
+        for(var p:g.blocks().keySet())if(terrain.at(p.x(),p.y(),p.z())!=(r.replacements().contains(p)?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR))
+            throw new AssertionError("Incorrect lining classification");
+        if(r.excavations().size()<1500||g.blocks().size()<1000)throw new AssertionError("Cliff gallery too small");
+        var finished=(CaveSurvey.Terrain)(x,y,z)->r.excavations().contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+        var reached=Walkability.reachable(g.blocks(),finished,result.root());
+        if(!reached.containsAll(result.landings()))throw new AssertionError("Unreachable gallery landings");
+        var protectedTerrain=(CaveSurvey.Terrain)(x,y,z)->x==14&&y==3&&z==0?CaveSurvey.Material.BLOCKED:terrain.at(x,y,z);
+        if(CliffArcade.fit(protectedTerrain,new Pos(0,0,0),1,0,10,9,20).isPresent())throw new AssertionError("Excavated protected volume");
+        Path out=Path.of("build/seeded-results/cliff-arcade");Files.createDirectories(out);
+        PreviewExport.render(g.blocks(),out.resolve("arcade.png"),"Two-storey cliff gallery - actual masonry lining");
+        System.out.println("CLIFF_ARCADE_PASS masonry="+g.blocks().size()+" excavations="+r.excavations().size()+" shell="+r.retainedShell().size()+" landings="+result.landings().size());
+    }
+}
