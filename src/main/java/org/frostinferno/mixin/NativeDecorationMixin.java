@@ -12,8 +12,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ChunkGenerator.class)
 public abstract class NativeDecorationMixin {
-    @Inject(method="applyBiomeDecoration",at=@At("HEAD"))
+    @Inject(method="applyBiomeDecoration",at=@At("HEAD"),cancellable=true)
     private void frostinferno$begin(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,CallbackInfo ci) {
+        if(org.frostinferno.worldgen.ArchitectureLab.matches((ChunkGenerator)(Object)this,chunk)){
+            org.frostinferno.worldgen.ArchitectureLab.place(chunk);
+            ci.cancel();
+            return;
+        }
         NativeDecorationGuard.begin(level,chunk,structures,(ChunkGenerator)(Object)this);
     }
     @Inject(method="applyBiomeDecoration",at=@At("TAIL"))
