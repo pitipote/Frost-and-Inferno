@@ -397,5 +397,21 @@ public final class MonumentalCavern {
             var c=interior(sample(x,z),x,z);
             return c.floor()<=c.roof()?c.floor():Integer.MAX_VALUE;
         }
+        /** Find a floor on a particular vertical level, never accidentally
+         * snapping a lower district up onto the mountain's summit. */
+        int floorNear(int x,int z,int datum,int tolerance,int headroom){
+            var s=sample(x,z);
+            var upper=interior(s,x,z);
+            int best=Integer.MAX_VALUE,distance=tolerance+1;
+            if(upper.roof()-upper.floor()>=headroom){
+                int d=Math.abs(upper.floor()-datum);
+                if(d<distance){best=upper.floor();distance=d;}
+            }
+            if(s.lowerInterior!=null)for(var c:s.lowerInterior){
+                int d=Math.abs(c.floor()-datum);
+                if(c.roof()-c.floor()>=headroom&&d<distance){best=c.floor();distance=d;}
+            }
+            return best;
+        }
     }
 }
