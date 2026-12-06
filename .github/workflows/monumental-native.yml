@@ -1,6 +1,12 @@
 name: Monumental native deep-world integration
 on:
   workflow_dispatch:
+    inputs:
+      living_geology_path:
+        description: Optional repository-relative path to the exact Living Geology ZIP
+        type: string
+        required: false
+        default: ''
   push:
     branches: [vanilla-style-worldgen]
     paths:
@@ -16,7 +22,7 @@ concurrency:
 jobs:
   deep-native:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -28,8 +34,10 @@ jobs:
           gradle-version: '9.7.0'
       - name: Compile mod
         run: gradle build --stacktrace
-      - name: Sample actual native sectors in a 2048-height Minecraft world
+      - name: Audit every native fragment in a 2048-height Minecraft world
         env:
+          FROST_FULL_AUDIT: 'true'
+          FROST_LIVING_GEOLOGY_ZIP: ${{ inputs.living_geology_path || '' }}
           JAVA_TOOL_OPTIONS: '-Dfrostinferno.nativeCities=true -Dfrostinferno.monumentalCities=true -Dfrostinferno.worldgenDebug=true -Dfrostinferno.exportSeededPlan=true'
         run: |
           python3 -m venv .deep-test-env
