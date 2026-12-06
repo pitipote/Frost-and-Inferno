@@ -192,14 +192,46 @@ final class AncientRelics {
             double offset=sag*(Math.cosh(k*(t-.5))-Math.cosh(k*.5))/(Math.cosh(k*.5)-1);
             return a.times(1-t).plus(b.times(t)).plus(new Vec(0,offset,0));
         }
+        // Project a carved stone collar toward the opposite support.
+        // This leaves the circular end ring outside the tower silhouette.
+        Map<Pos,Stone> socket(Pylon p,Vec direction,Vec side){
+            var m=new HashMap<>(p.masonry);
+            Vec crown=Vec.of(p.crown);
+            for(double d=0;d<=7.5;d+=.5)for(int w=-2;w<=2;w++)for(int h=-2;h<=2;h++){
+                if(Math.abs(w)+Math.abs(h)>3)continue;
+                Vec q=crown.plus(direction.times(d)).plus(side.times(w)).plus(new Vec(0,h,0));
+                var pos=new Pos((int)Math.round(q.x),(int)Math.round(q.y),(int)Math.round(q.z));
+                m.putIfAbsent(pos,d>=6?CHISELED_POLISHED_BLACKSTONE:POLISHED_BLACKSTONE_BRICKS);
+            }
+            return m;
+        }
+        static final int[][] FACES={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+        boolean adjacent(Set<Pos> a,Set<Pos> b){
+            for(var q:a){
+                if(b.contains(q))return true;
+                for(var d:FACES)if(b.contains(at(q,d[0],d[1],d[2])))return true;
+            }
+            return false;
+        }
+        boolean connected(Set<Pos> shape){
+            var todo=new ArrayDeque<Pos>();var seen=new HashSet<Pos>();
+            var first=shape.iterator().next();todo.add(first);seen.add(first);
+            while(!todo.isEmpty()){
+                var q=todo.removeFirst();
+                for(var d:FACES){var n=at(q,d[0],d[1],d[2]);if(shape.contains(n)&&seen.add(n))todo.add(n);}
+            }
+            return seen.size()==shape.size();
+        }
         boolean span(Pylon a,Pylon b,double distance,int phase){
             Vec aa=Vec.of(a.crown),bb=Vec.of(b.crown);
             Vec horizontal=new Vec(bb.x-aa.x,0,bb.z-aa.z).unit();
             // The first/last links enter the socket on the facing
             // capital, not the middle of the stone shaft.
-            aa=aa.plus(horizontal.times(5));bb=bb.minus(horizontal.times(5));
+            aa=aa.plus(horizontal.times(9));bb=bb.minus(horizontal.times(9));
             double sag=Math.min(30,Math.max(12,distance*.24));
             Vec side=new Vec(-horizontal.z,0,horizontal.x);
+            var supportA=socket(a,horizontal,side);var supportB=socket(b,horizontal.times(-1),side);
+            if(!Collections.disjoint(supportA.keySet(),supportB.keySet()))return false;
             var points=new ArrayList<Vec>();
             points.add(curve(aa,bb,0,sag));
             double length=0;
@@ -210,7 +242,7 @@ final class AncientRelics {
             }
             int count=Math.max(5,(int)Math.round(length/7.1)+1);
             var chain=new HashMap<Pos,Stone>();
-            int cursor=1;double passed=0;
+            int cursor=1;double passed=0;Set<Pos> last=null;
             for(int i=0;i<count;i++){
                 double target=length*i/(count-1.0);
                 while(cursor<points.size()-1&&passed+points.get(cursor).minus(points.get(cursor-1)).length()<target){
@@ -222,17 +254,18 @@ final class AncientRelics {
                 Vec up=new Vec(0,1,0);up=up.minus(tangent.times(up.dot(tangent))).unit();
                 Vec radial=((i+phase)&1)==0?up:side;
                 var link=ring(center,tangent,radial,4.6,i);
-                if(link.size()<60)return false;
+                if(link.size()<60||!connected(link.keySet()))return false;
+                if(last!=null&&!adjacent(last,link.keySet()))return false;
+                last=link.keySet();
                 for(var q:link.keySet()){
-                    if(a.masonry.containsKey(q)||b.masonry.containsKey(q)){
+                    if(supportA.containsKey(q)||supportB.containsKey(q)){
                         if(i!=0&&i!=count-1)return false;
                     }else if(!safe(q))return false;
                 }
                 chain.putAll(link);
             }
-            if(Collections.disjoint(chain.keySet(),a.masonry.keySet())||
-                Collections.disjoint(chain.keySet(),b.masonry.keySet()))return false;
-            var proposal=new HashMap<>(a.masonry);proposal.putAll(b.masonry);
+            if(!adjacent(chain.keySet(),supportA.keySet())||!adjacent(chain.keySet(),supportB.keySet()))return false;
+            var proposal=new HashMap<>(supportA);proposal.putAll(supportB);
             chain.forEach(proposal::putIfAbsent);
             for(var q:proposal.keySet())if(!safe(q))return false;
             if(!Collections.disjoint(a.roots,proposal.keySet())||!Collections.disjoint(b.roots,proposal.keySet()))return false;
