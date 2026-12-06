@@ -65,3 +65,28 @@ Optional JVM flags:
 ## Build
 Gradle 9.7.0, JDK 25: `gradle build previewExport`.
 CI runs Java regression checks, actual-geometry previews, the legacy generation integration gate, a separate measured-world integration test, and a replay test of captured real cavern terrain. A successful CI smoke test is not a full playtest.
+
+
+## Monumental deep-world experiment — development only
+
+The opt-in `-Dfrostinferno.nativeCities=true -Dfrostinferno.monumentalCities=true` path uses
+a different rare 2048-block seed grid, dimension-aware cavern placement, a large central massif
+and coordinated native sector starts. It requires minY <= -768 and a dimension height >= 1024.
+Living Geology V4 has minY -1024, height 2048 and uses the Amplified world preset; full
+compatibility with the actual V4 pack has not yet been established. Do not mix this mode
+with the older survey-based alpha or enable it in an existing world.
+
+The geological target is 640–840 blocks across the X axis, 600–780 across Z, and
+274–330 blocks vertically, before terrain clipping. The new city planner is not yet a
+V6-quality metropolis: its first-stage acceptance criteria are at least eight connected
+districts, 100000 stone masonry blocks and complete terrain fit; it can reject an unsuitable
+cavern. Underground rivers and scattered relics remain out of scope.
+
+Native sector starts use the same deterministic plan and chunk-owned pieces, without a
+persistent survey journal. The memory-only plan cache is disposable; the authoritative
+saved structure data is native NBT. The mode still needs real-world extended-dimension,
+save/reload, generation-order, fluid isolation, client performance and visual validation.
+
+Run `gradle monumentalPreview monumentalCityPreview` for the actual architectural
+geometry and top-down geological field exports. These offline tests are not proof of
+successful Minecraft-world placement.
