@@ -16,6 +16,58 @@ final class CivicCore {
         var b=new Builder(site,use,seed);b.build();
         return new Design(Map.copyOf(b.blocks),List.copyOf(b.landings));
     }
+    /** Enrich the original acropolis forecourt itself, not just the
+     * surrounding optional precincts. The main axial street remains open.
+     * Try both sides of the actual square and protect every old landing. */
+    static void referenceCourt(Map<Pos,Stone> blocks,Pos root,List<Pos> landings,long seed){
+        CaveSurvey.Terrain air=(x,y,z)->CaveSurvey.Material.AIR;
+        var before=Walkability.reachable(blocks,air,root);
+        if(!before.containsAll(landings))return;
+        int first=Math.floorMod(seed,2)==0?1:-1;
+        for(int side:new int[]{first,-first})for(int cz:new int[]{-22,-12,-20,-14}){
+            int cx=side*7;
+            var edits=new HashMap<Pos,Stone>();var affected=new HashSet<Pos>();
+            boolean valid=true;
+            for(int x=-3;x<=3&&valid;x++)for(int z=-3;z<=3;z++){
+                double d=Math.hypot(x,z);
+                if(d>3.1)continue;
+                var floor=new Pos(root.x()+cx+x,root.y(),root.z()+cz+z);
+                if(!before.contains(floor)){valid=false;break;}
+                var base=new Pos(floor.x(),floor.y()+1,floor.z());
+                if(blocks.containsKey(base)){valid=false;break;}
+                edits.put(base,d>=2.1?POLISHED_DEEPSLATE:SMOOTH_STONE);
+                if(d>=2.1)edits.put(new Pos(base.x(),base.y()+1,base.z()),
+                    Math.floorMod(x+z,3)==0?CHISELED_TUFF_BRICKS:POLISHED_BLACKSTONE_BRICKS);
+                affected.add(floor);
+            }
+            if(!valid)continue;
+            for(int y=2;y<=4;y++)edits.put(new Pos(root.x()+cx,root.y()+y,root.z()+cz),POLISHED_BASALT);
+            for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)
+                edits.put(new Pos(root.x()+cx+x,root.y()+5,root.z()+cz+z),CHISELED_TUFF_BRICKS);
+            edits.put(new Pos(root.x()+cx,root.y()+6,root.z()+cz),CHISELED_POLISHED_BLACKSTONE);
+            if(edits.keySet().stream().anyMatch(blocks::containsKey))continue;
+            if(landings.stream().anyMatch(affected::contains))continue;
+            var candidate=new HashMap<>(blocks);candidate.putAll(edits);
+            var expected=new HashSet<>(before);
+            for(var q:edits.keySet())for(int dy=1;dy<=2;dy++)
+                expected.remove(new Pos(q.x(),q.y()-dy,q.z()));
+            var reached=Walkability.reachable(candidate,air,root);
+            if(!reached.containsAll(expected)||!reached.containsAll(landings))continue;
+            blocks.putAll(edits);
+            // Patterned public court pavement, without replacing stairs
+            // or carved stone details already present in the original.
+            for(int x=-10;x<=10;x++)for(int z=-25;z<=-10;z++){
+                var q=new Pos(root.x()+x,root.y(),root.z()+z);
+                if(!before.contains(q)||affected.contains(q)||blocks.get(q)!=DEEPSLATE_TILES)continue;
+                if(Math.abs(x)==10||z==-25||z==-10)blocks.put(q,POLISHED_DEEPSLATE);
+                else if(Math.floorMod(x,5)==0&&Math.floorMod(z,5)==0)blocks.put(q,CHISELED_TUFF_BRICKS);
+                else if(Math.floorMod(x,5)==0||Math.floorMod(z,5)==0)blocks.put(q,POLISHED_BLACKSTONE_BRICKS);
+            }
+            System.out.println("CIVIC_FORECOURT_PASS center="+new Pos(root.x()+cx,root.y(),root.z()+cz)+" fountainBlocks="+edits.size());
+            return;
+        }
+        System.out.println("CIVIC_FORECOURT_UNPLACED");
+    }
     private static final class Builder{
         final CityPlanner.Site s;final Use use;final int r,turn;
         final Map<Pos,Stone> blocks=new HashMap<>();
