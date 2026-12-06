@@ -318,6 +318,32 @@ public final class MonumentalCavern {
                     hanging=Math.max(hanging,Math.pow(Math.max(0,1-dist),1.2)*80);
                 }
                 roof-=Math.min(hanging,Math.max(0,roof-floor-70));
+                // Long, asymmetric rock buttresses along the chamber flanks.
+                // Broad buried roots, narrow crowns, steep irregular slopes.
+                // The inner royal precinct is deliberately left unchanged.
+                if(ax>104){
+                    for(int sign:new int[]{-1,1}){
+                        if(dx*sign<0)continue;
+                        double cx=sign*(sign<0?169:182),cz=sign<0?-42:64;
+                        double u=dx-cx,v=dz-cz;
+                        double jag=1+.09*broad+.07*fine;
+                        double dist=Math.hypot((u+4*fine)/(50*jag),(v+5*fractured)/(75*jag));
+                        double body=.30*(1-smooth((dist-.75)/.65))+.70*(1-smooth((dist-.48)/.31));
+                        double summit=p.y()-(sign<0?95:108)+3*broad+2*fine;
+                        floor=Math.max(floor,lerp(floor,Math.min(roof-65,summit),body*smooth((ax-104)/19)));
+                        // A much taller side escarpment behind the inhabited
+                        // spine creates the backdrop and sheltered ledges.
+                        double ridge=Math.hypot((dx-sign*262)/69,(dz+(sign<0?5:35))/138);
+                        double weight=1-smooth((ridge-.50)/.63);
+                        double shoulderTop=Math.min(roof-24,p.y()-25+18*fractured+7*fine);
+                        floor=Math.max(floor,lerp(floor,shoulderTop,weight));
+                        // Hanging rock blades framing the ravine, rather
+                        // than perfectly cylindrical ceiling-floor columns.
+                        double blade=Math.hypot((dx-sign*216-9*fine)/32,(dz-cz+36)/53);
+                        double drop=100*Math.pow(Math.max(0,1-blade),1.25);
+                        roof-=Math.min(drop,Math.max(0,roof-floor-42));
+                    }
+                }
             }
             var main=bounded(floor,roof,cap);
             if(!side.open())return main;
