@@ -13,7 +13,6 @@ import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.frostinferno.worldgen.MegacaveField;
 import org.frostinferno.worldgen.MonumentalCavern;
-import org.frostinferno.worldgen.NativeMonumentalPlan;
 import org.frostinferno.worldgen.CaveEnvelope;
 import org.frostinferno.worldgen.CityPlacement;
 import org.frostinferno.worldgen.CitySurveyCoordinator;
@@ -37,15 +36,15 @@ public abstract class MegacaveCarverMixin {
         if(chunk.isUpgrading() || chunk.isOldNoiseGeneration()) return;
         if(Boolean.getBoolean("frostinferno.disableMegacaves")) return;
         int x0=chunk.getPos().getMinBlockX(), z0=chunk.getPos().getMinBlockZ();
-        var monumental=NativeMonumentalPlan.enabled()?MonumentalCavern.candidate(seed,x0,z0,chunk.getMinY(),chunk.getHeight()):
+        var monumental=MonumentalCavern.enabled()?MonumentalCavern.candidate(seed,x0,z0,chunk.getMinY(),chunk.getHeight()):
             java.util.Optional.<MonumentalCavern.Profile>empty();
-        if(NativeMonumentalPlan.enabled()&&monumental.isEmpty())return;
+        if(MonumentalCavern.enabled()&&monumental.isEmpty())return;
         var candidate=monumental.isPresent()?monumental.map(MonumentalCavern.Profile::cavern):MegacaveField.candidateAt(seed,x0,z0);
         if(candidate.isEmpty()) return;
         var cave=candidate.get();
         if(x0>cave.x()+cave.rx()*1.16 || x0+15<cave.x()-cave.rx()*1.16 ||
            z0>cave.z()+cave.rz()*1.16 || z0+15<cave.z()-cave.rz()*1.16) return;
-        var caps=NativeKingdomStructure.enabled()||SeededCityPlacement.enabled()?
+        var caps=monumental.isPresent()||NativeKingdomStructure.enabled()||SeededCityPlacement.enabled()?
             WorldgenSurfaceCache.caps((NoiseBasedChunkGenerator)(Object)this,random,chunk):null;
         if(monumental.isPresent()){
             monumental=MonumentalCavern.fitDepth(monumental.get(),chunk.getMinY(),
@@ -64,7 +63,7 @@ public abstract class MegacaveCarverMixin {
         if(high<low)return;
         boolean seeded=SeededCityPlacement.enabled();
         boolean nativeCities=NativeKingdomStructure.enabled();
-        boolean dry=nativeCities||seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
+        boolean dry=monumental.isPresent()||nativeCities||seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
         final var fittedCave=cave;
         var deepField=monumental.isPresent()?new MonumentalCavern.Field(monumental.get(),min,max,caps::cap,(x,y,z)->false):null;
         var envelope=dry?new CaveEnvelope(x0,z0,low,high,
@@ -112,7 +111,7 @@ public abstract class MegacaveCarverMixin {
                 BlockState state=chunk.getBlockState(pos);
                 if(dry) {
                     var zone=envelope.zone(x,y,z);
-                    boolean outer=nativeCities&&zone==CaveEnvelope.Zone.OUTSIDE&&envelope.outerSkin(x,y,z);
+                    boolean outer=(nativeCities||monumental.isPresent())&&zone==CaveEnvelope.Zone.OUTSIDE&&envelope.outerSkin(x,y,z);
                     if(zone==CaveEnvelope.Zone.OUTSIDE&&!outer)continue;
                     // Only natural, non-waterlogged water/lava in newly generated chunks.
                     // Preserve protected structures and the deterministic solid cavern skin.
@@ -140,8 +139,9 @@ public abstract class MegacaveCarverMixin {
         if(dry&&(sealed>0||drained>0)&&Boolean.getBoolean("frostinferno.worldgenDebug"))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_DRY_CAVE chunk {},{} sealed={} drained={}",x0,z0,sealed,drained);
         boolean placed=false;
-        if(nativeCities) {
-            // Native StructurePiece.postProcess owns architectural placement.
+        if(nativeCities||monumental.isPresent()) {
+            // Native StructurePiece.postProcess owns architecture, if selected.
+            // A natural monumental cavern must never fall back to legacy masonry.
         } else if(seeded)
             placed=SeededCityPlacement.place(region.getLevel(),(NoiseBasedChunkGenerator)(Object)this,random,chunk,cave,
                 p->protectedAt.test(p)||structureSkin[(p.getY()-min)*256+(p.getZ()-z0)*16+p.getX()-x0]);
