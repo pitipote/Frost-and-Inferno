@@ -193,7 +193,6 @@ public final class FusedCapital {
             }
             for(var q:wings){
                 int cx=q.side*stairX,cz=(q.z0+q.z1)/2;
-                stairs(cx,cz,q.top);
                 // At each level the staircase opens onto an inhabited floor.
                 for(int y=0;y<q.top;y+=8){
                     passage(cx-2,cx+2,cz-1,cz+3,y);
@@ -201,6 +200,8 @@ public final class FusedCapital {
                     AncientInteriors.compact(b,p(q.side*(q.inner+5),y,cz+5),4,
                         y==0?AncientInteriors.Program.RESIDENCE:AncientInteriors.Program.ARCHIVE);
                 }
+                // Stair headroom is carved last, after floor and room edits.
+                stairs(cx,cz,q.top);
             }
             stairs(0,rearZ,coreTop);
             AncientInteriors.furnish(b,p(0,0,rearZ+4),6,AncientInteriors.Program.SHRINE,true);
