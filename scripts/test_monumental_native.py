@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Native sector smoke test in a deliberately simplified 2048-high world.
+This reproduces V4's vertical bounds, not its real terrain or biome settings."""
+import json
+import collections
+import pathlib
+import shutil
+import test_seeded_city as harness
+
+NAME="monumental-deep"
+CENTER=(-3023,1089)  # MonumentalCavern.candidate(42, ..., -1024, 2048)
+WORLD=harness.RUN/NAME
+OUT=harness.RESULTS/NAME
+PACK=WORLD/"datapacks"/"frost-deep-fixture"
+EXTRA="initial-enabled-packs=vanilla,file/frost-deep-fixture\nlevel-type=minecraft:normal\n"
+
+def write(name,value):
+    p=PACK/name
+    p.parent.mkdir(parents=True,exist_ok=True)
+    p.write_text(json.dumps(value))
+
+def fixture():
+    if WORLD.exists():raise AssertionError("Refusing to overwrite an existing deep test world")
+    write("pack.mcmeta",{"pack":{"min_format":[101,1],"max_format":[101,1],"description":"Deep native sector test fixture"}})
+    write("data/minecraft/dimension_type/overworld.json",{
+        "ambient_light":0.0,"attributes":{
+            "minecraft:gameplay/bed_rule":{"can_set_spawn":"always","can_sleep":"when_dark","error_message":{"translate":"block.minecraft.bed.no_sleep"}},
+            "minecraft:gameplay/nether_portal_spawns_piglin":True,
+            "minecraft:gameplay/respawn_anchor_works":False,
+            "minecraft:visual/cloud_height":390.0,"minecraft:visual/fog_color":"#c0d8ff","minecraft:visual/sky_color":"#78a7ff"
+        },"coordinate_scale":1.0,"default_clock":"minecraft:overworld",
+        "has_ceiling":False,"has_ender_dragon_fight":False,"has_skylight":True,
+        "height":2048,"infiniburn":"#minecraft:infiniburn_overworld","logical_height":2048,"min_y":-1024,
+        "monster_spawn_block_light_limit":0,"monster_spawn_light_level":{"type":"minecraft:uniform","min_inclusive":0,"max_inclusive":7},
+        "timelines":"#minecraft:in_overworld"
+    })
+    router={k:0.0 for k in ("barrier","continents","depth","erosion","fluid_level_floodedness","fluid_level_spread",
+        "lava","ridges","temperature","vegetation","vein_gap","vein_ridged","vein_toggle","preliminary_surface_level")}
+    router["final_density"]={"type":"minecraft:y_clamped_gradient","from_y":-1024,"to_y":1023,"from_value":1.0,"to_value":-1.0}
+    write("data/minecraft/worldgen/noise_settings/overworld.json",{
+        "aquifers_enabled":False,"default_block":{"Name":"minecraft:stone"},
+        "default_fluid":{"Name":"minecraft:lava","Properties":{"level":"0"}},
+        "disable_mob_generation":True,"legacy_random_source":False,"noise":{"height":2048,"min_y":-1024,"size_horizontal":1,"size_vertical":2},
+        "ore_veins_enabled":False,"sea_level":-970,"noise_router":router,
+        "spawn_target":[{"temperature":[-2.0,2.0],"humidity":[-2.0,2.0],"continentalness":[-2.0,2.0],"erosion":[-2.0,2.0],"weirdness":[-2.0,2.0],"depth":0.0,"offset":0.0}],
+        "surface_rule":{"type":"minecraft:block","result_state":{"Name":"minecraft:stone"}}
+    })
+
+def sector(key):
+    cx,cz=CENTER[0]//16,CENTER[1]//16
+    return (cx+((key[0]-cx+7)//15)*15,cz+((key[1]-cz+7)//15)*15)
+
+def verify_starts(expected):
+    groups=collections.defaultdict(set)
+    for k in expected:groups[sector(k)].add(k)
+    for (cx,cz),owners in groups.items():
+        chunk=harness.read_chunk(WORLD,cx,cz)
+        structures=chunk.get("structures",chunk.get("Structures",{}))
+        starts=structures.get("starts",structures.get("Starts",{}))
+        start=starts.get("frostinferno:silent_crown")
+        if start is None:raise AssertionError(f"Missing native sector {(cx,cz)}")
+        children=start.get("Children",start.get("children",[]))
+        seen={(int(p["ChunkX"]),int(p["ChunkZ"])) for p in children}
+        if seen!=owners:raise AssertionError(f"Sector owner mismatch {(cx,cz)}")
+        if any(int(p["Version"])!=2 for p in children):raise AssertionError("Unexpected piece encoding")
+    print(f"MONUMENTAL_NATIVE_STARTS {len(groups)} sectors, {len(expected)} owned fragments",flush=True)
+
+def main():
+    fixture()
+    if harness.PLANS.exists():shutil.rmtree(harness.PLANS)
+    OUT.mkdir(parents=True,exist_ok=True)
+    srv=harness.Server(NAME,EXTRA)
+    center=(CENTER[0]//16,CENTER[1]//16)
+    try:
+        srv.load([center])
+        path=harness.PLANS/f"cave-{CENTER[0]}_{CENTER[1]}.tsv"
+        def ready(line):
+            if "FROST_MONUMENTAL_PLAN" in line and "districts=0" in line:
+                raise AssertionError("No valid monumental plan in deep fixture")
+            return path.is_file()
+        srv.wait(ready,300)
+        n,expected=harness.read_plan(path)
+        plan_bytes=path.read_bytes()
+        (OUT/path.name).write_bytes(plan_bytes)
+        groups=collections.defaultdict(list)
+        for k,positions in expected.items():groups[sector(k)].append((k,positions))
+        masonry=sum(sum(not v.startswith("#") and v!="minecraft:cave_air" for v in m.values()) for m in expected.values())
+        if n<8 or masonry<100000 or len(groups)<2:raise AssertionError("Monumental native prototype below minimum scale")
+        srv.unload([center])
+        samples=set()
+        for start,members in sorted(groups.items()):
+            # Save the owning native start and inspect two distinct fragments:
+            # the densest and the most distant, exercising native references.
+            srv.load([start]);srv.unload([start])
+            members.sort(key=lambda t:(-len(t[1]),t[0]))
+            samples.add(members[0][0])
+            samples.add(max(members,key=lambda t:(abs(t[0][0]-start[0])+abs(t[0][1]-start[1]),t[0]))[0])
+        keys=sorted(samples)
+        for k in keys[:len(keys)//2]:
+            srv.load([k]);srv.unload([k])
+        srv.stop();srv.close()
+        srv=harness.Server(NAME,EXTRA)
+        for k in reversed(keys[len(keys)//2:]):
+            srv.load([k]);srv.unload([k])
+        srv.stop()
+        if path.read_bytes()!=plan_bytes:raise AssertionError("Deep plan changed after restart")
+    finally:srv.close()
+    if (WORLD/"frostinferno").exists():raise AssertionError("Unexpected persistent survey journal")
+    verify_starts(expected)
+    counts=harness.audit(WORLD,{k:expected[k] for k in samples})
+    if counts["mismatch"]:raise AssertionError("Deep native sample differs from generated plan")
+    print(f"MONUMENTAL_NATIVE_SAMPLE_PASS districts={n} masonry={masonry} sampled_chunks={len(samples)} checked={counts['checked']}",flush=True)
+
+if __name__=="__main__":main()
