@@ -36,6 +36,27 @@ public final class CliffArcadeChecks {
         Path out=Path.of("build/seeded-results/cliff-arcade");Files.createDirectories(out);
         PreviewExport.render(g.blocks(),out.resolve("arcade.png"),"Two-storey cliff gallery - actual masonry lining");
         System.out.println("CLIFF_ARCADE_PASS masonry="+g.blocks().size()+" excavations="+r.excavations().size()+" shell="+r.retainedShell().size()+" landings="+result.landings().size());
+        // Verify a real uneven rock face, not only the planar test cliff.
+        var irregular=(CaveSurvey.Terrain)(x,y,z)->y<0||
+            x>=8+Math.floorMod(Math.floorDiv(z,3)+Math.floorDiv(y,4),3)
+            ?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR;
+        var carvedFace=CliffArcade.fit(irregular,new Pos(0,0,0),1,0,14,14,28,3)
+            .orElseThrow(()->new AssertionError("Irregular rock gallery failed"));
+        var cg=carvedFace.geometry();var cr=carvedFace.rock();
+        var depths=new HashSet<Integer>();
+        for(var q:cr.replacements()){
+            if(q.y()>0&&q.x()<14&&Math.abs(q.z())>=3&&
+                irregular.at(q.x()-1,q.y(),q.z())==CaveSurvey.Material.AIR)
+                depths.add(q.x());
+        }
+        if(depths.size()<2)throw new AssertionError("Cliff relief ignores natural face contour");
+        for(var q:cr.replacements())if(irregular.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.ROCK)
+            throw new AssertionError("Incorrect irregular cliff rock replacement");
+        var carvedTerrain=(CaveSurvey.Terrain)(x,y,z)->cr.excavations().contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:irregular.at(x,y,z);
+        if(!Walkability.reachable(cg.blocks(),carvedTerrain,carvedFace.root()).containsAll(carvedFace.landings()))
+            throw new AssertionError("Irregular cliff circulation disconnected");
+        PreviewExport.render(cg.blocks(),out.resolve("irregular-cliff-relief.png"),"Architecture following an uneven rock face");
+        System.out.println("CLIFF_RELIEF_PASS distinctFaceDepths="+depths.size());
         for(int levels=3;levels<=4;levels++){
             var tall=CliffArcade.fit(terrain,new Pos(0,0,0),1,0,10,14,28,levels)
                 .orElseThrow(()->new AssertionError("Multi-level gallery failed"));
