@@ -345,6 +345,7 @@ public final class MonumentalKingdom {
         b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
         if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
+        city=VerticalDistricts.enrich(city,terrain,p.seed(),12);
         city=StreetFrontage.enrich(city,terrain,p.seed(),80);
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),10);
         return Optional.of(SeededKingdom.partition(p.cavern(),city));
