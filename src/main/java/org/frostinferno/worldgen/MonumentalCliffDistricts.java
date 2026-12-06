@@ -18,6 +18,9 @@ public final class MonumentalCliffDistricts {
         for(var p:small)if(large.contains(p))return true;return false;
     }
     public static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,CaveSurvey.Terrain terrain,long seed,int limit){
+        return enrich(base,terrain,seed,limit,false);
+    }
+    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,CaveSurvey.Terrain terrain,long seed,int limit,boolean flankPriority){
         if(limit<0||limit>16)throw new IllegalArgumentException("Invalid cliff district limit");
         if(limit==0)return base;
         var blocks=new HashMap<>(base.geometry().blocks());
@@ -62,13 +65,14 @@ public final class MonumentalCliffDistricts {
             }
         }
         options.addAll(cells.values());
-        options.sort(Comparator.comparingInt(Candidate::height).reversed().thenComparingLong(Candidate::rank)
+        options.sort(Comparator.<Candidate>comparingInt(c->flankPriority&&Math.abs(c.street.x()-palace.x())>=115?0:1)
+            .thenComparing(Comparator.comparingInt(Candidate::height).reversed()).thenComparingLong(Candidate::rank)
             .thenComparingInt(c->c.street.x()).thenComparingInt(c->c.street.y()).thenComparingInt(c->c.street.z())
             .thenComparingInt(Candidate::dx).thenComparingInt(Candidate::dz));
         java.util.function.Predicate<Pos> occupied=q->blocks.containsKey(q)||clear.contains(q)||anchors.contains(q)||cuts.contains(q)||shell.contains(q);
-        int added=0,attempted=0;
+        int added=0,attempted=0,flankAdded=0;
         outer:for(var c:options){
-            if(added>=limit||attempted++>=360)break;
+            if(added>=limit||attempted++>=(flankPriority?600:360))break;
             for(int setback:new int[]{2,6,12,16}){
                 int front=c.front+setback;if(front>40)continue;
                 for(var size:new int[][]{{14,28,4},{11,24,3},{9,20,2},{6,13,2}}){
@@ -98,13 +102,16 @@ public final class MonumentalCliffDistricts {
                     int id=districts.size();var p=m.landings().getFirst();
                     districts.add(new CityPlanner.District(new CityPlanner.Site(id,p.x(),p.y(),p.z(),size[0],size[2]*6+2,1,true),CityPlanner.Kind.CLIFF_HOMES));
                     routes.add(new CityPlanner.Route(nearest.site().id(),id,Math.max(1,front)));
-                    added++;continue outer;
+                    added++;
+                    if(Math.abs(c.street.x()-palace.x())>=115)flankAdded++;
+                    continue outer;
                 }
             }
         }
         var result=new CityBlueprint.SurveyedCity(districts,routes,new CityBlueprint.Piece(blocks,clear,anchors),
             new CityBlueprint.RockWorks(cuts,replaced,shell));
         if(!Walkability.audit(result,terrain).complete())return base;
+        if(flankPriority)System.out.println("REFERENCE_FLANK_CLIFFS added="+flankAdded+" total="+added);
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
             System.out.println("FROST_MONUMENTAL_CLIFFS added="+added+" attempts="+Math.min(360,attempted)+" excavations="+cuts.size());
         return result;
