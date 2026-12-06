@@ -38,10 +38,10 @@ RESULTS.mkdir(parents=True,exist_ok=True)
 (RUN/"eula.txt").write_text("eula=true\n")
 
 class Server:
-    def __init__(self,world,extra_properties=""):
+    def __init__(self,world,extra_properties="",seed=42):
         (RUN/"server.properties").write_text(
             "server-ip=127.0.0.1\nonline-mode=true\nview-distance=3\n"
-            "simulation-distance=3\nlevel-seed=42\npause-when-empty-seconds=-1\n"
+            f"simulation-distance=3\nlevel-seed={seed}\npause-when-empty-seconds=-1\n"
             "region-file-compression=deflate\nlevel-name="+world+"\n"+extra_properties)
         self.p=subprocess.Popen(["gradle","runServer","--console=plain"],stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
