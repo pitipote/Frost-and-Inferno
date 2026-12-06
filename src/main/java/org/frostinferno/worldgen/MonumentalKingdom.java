@@ -589,7 +589,7 @@ public final class MonumentalKingdom {
         var seen=new HashSet<Column>();
         int attempts=0;
         for(var q:infill){
-            if(b.districts.size()>=districtBudget+36||attempts>=260)break;
+            if(b.districts.size()>=districtBudget+24||attempts>=260)break;
             if(!seen.add(new Column(q[0],q[1])))continue;
             attempts++;
             if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
@@ -644,7 +644,7 @@ public final class MonumentalKingdom {
         stage("terraces",start);start=System.nanoTime();
         city=StreetFrontage.enrich(city,terrain,p.seed(),120);
         stage("frontage",start);start=System.nanoTime();
-        city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),10);
+        city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),14);
         stage("cliffs",start);start=System.nanoTime();
         city=AgedStoneDetail.enrich(city,terrain,p.seed());
         stage("stone-detail",start);start=System.nanoTime();
