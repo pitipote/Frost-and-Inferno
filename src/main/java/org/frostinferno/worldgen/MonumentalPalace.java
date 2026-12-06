@@ -110,7 +110,7 @@ public final class MonumentalPalace {
         }
         if(open)for(int y=16;y<=top;y+=16)for(int x=-r-1;x<=r+1;x++)for(int z=-r-1;z<=r+1;z++)
             if(x*x+z*z<= (r+1)*(r+1)&&x*x+z*z>=r*r)set(cx+x,y,cz+z,STONE_BRICKS);
-        int h=Math.min(pointed?r*2:r+4,s.height()-top-1);
+        int h=Math.min(pointed?r*2:r+4,s.height()-top-(open?8:1));
         for(int y=1;y<=h;y++){
             double t=(double)y/h;
             int rr=pointed?(int)Math.round(r*(1-t)):(int)Math.round(r*Math.sqrt(1-t*t));
@@ -119,6 +119,14 @@ public final class MonumentalPalace {
                 if(d<=rr*rr&&(rr<=2||d>=(rr-2)*(rr-2)||y==h))
                     set(cx+x,top+y,cz+z,x==0||z==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
             }
+        }
+        if(open&&h>=5&&top+h+6<s.height()){
+            int cap=top+h;
+            floor(cx,cz,2,2,cap,STONE_BRICKS);
+            for(int y=1;y<=4;y++)for(int x:new int[]{-1,1})for(int z:new int[]{-1,1})
+                set(cx+x,cap+y,cz+z,POLISHED_DEEPSLATE);
+            floor(cx,cz,2,2,cap+5,DEEPSLATE_TILES);
+            set(cx,cap+6,cz,CHISELED_STONE_BRICKS);
         }
     }
     /** Octagonal sanctuary, with a different footprint and silhouette
@@ -316,15 +324,17 @@ public final class MonumentalPalace {
         int wingX=w*65/100,wingR=w*23/100,wingD=d*48/100;
         int wingHeight=Math.max(16,hall-8);
         int variant=(int)Math.floorMod(s.seed(),3);
-        int frontZ=mainZ+(authentic?Math.min(7,d-mainZ-14):0);
-        int frontX=mainX-3+(authentic?(variant-1)*3:0);
+        int normalR=Math.max(5,Math.min(w/10,d/5));
+        int foregroundR=authentic?Math.min(d/4,Math.max(normalR+3,w/7)):normalR;
+        int frontZ=authentic?Math.min(mainZ+7,d-10-foregroundR):mainZ;
+        int frontX=authentic?mainX+foregroundR/2+(variant-1)*3:mainX-3;
         for(int side:new int[]{-1,1}){
             int wz=authentic?(variant==1?side*d/9:variant==2?-d/6:-d/12):-d/12;
             int wh=wingHeight+(authentic&&variant==2&&side>0?8:0);
             hall(side*wingX,wz,wingR,wingD,0,wh,true);
             roof(side*wingX,wz,wingR+1,wingD+1,wh+1,Math.min(15,Math.max(6,h/9)),variant!=1||side<0);
             int towerR=Math.max(5,Math.min(w/10,d/5));
-            int frontR=authentic?Math.min(d/4,Math.max(towerR+3,w/7)):towerR;
+            int frontR=foregroundR;
             int towerH=Math.min(upper-8,mid+(side==1?(int)Math.floorMod(s.seed(),3)*2:4));
             tower(side*(mainX-3),-mainZ+3,towerR,towerH,true);
             int frontTop=authentic?Math.min(upper-12,hall+16+(variant==2&&side>0?16:0)):Math.max(16,hall-6);
