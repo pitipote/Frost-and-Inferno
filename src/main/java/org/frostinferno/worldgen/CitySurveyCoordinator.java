@@ -58,12 +58,12 @@ public final class CitySurveyCoordinator {
     }
     private CitySurveyCoordinator(){}
     public static boolean enabled() {
-        return Boolean.getBoolean("frostinferno.surveyCities")&&!Boolean.getBoolean("frostinferno.disableCities")
+        return (MegacaveField.abyssal()||Boolean.getBoolean("frostinferno.surveyCities"))&&!Boolean.getBoolean("frostinferno.disableCities")
             &&!Boolean.getBoolean("frostinferno.disableMegacaves");
     }
     public static synchronized void record(ServerLevel level,MegacaveField.Cavern cave,
                                            int x0,int z0,int minY,int height,boolean[] protection) {
-        if(!enabled())return;
+        if(!enabled()||!MegacaveField.hasKingdom(cave))return;
         int cx=Math.floorDiv(x0,16),cz=Math.floorDiv(z0,16);
         if(Math.abs(cx-Math.floorDiv(cave.x(),16))>CHUNK_RADIUS||Math.abs(cz-Math.floorDiv(cave.z(),16))>CHUNK_RADIUS)return;
         var state=WORLDS.computeIfAbsent(level,l->new State());
@@ -95,7 +95,7 @@ public final class CitySurveyCoordinator {
         catch(java.io.IOException e){LOG.warn("Could not remove finished pending survey checkpoint",e);}
     }
     private static boolean persistentEnabled() {
-        return Boolean.getBoolean("frostinferno.persistentSurveys");
+        return MegacaveField.abyssal()||Boolean.getBoolean("frostinferno.persistentSurveys");
     }
     private static SurveyJournal journal(ServerLevel level) {
         return new SurveyJournal(level.getServer().getWorldPath(LevelResource.ROOT));
@@ -189,11 +189,17 @@ public final class CitySurveyCoordinator {
         var c=chunks.values().iterator().next();
         int y0=Math.max(c.getMinY()+8,p.cave.y()-p.cave.ry()-6);
         int y1=Math.min(c.getMinY()+c.getHeight()-9,p.cave.y()+p.cave.ry()+6);
+        if(MegacaveField.isAbyssal(p.cave)) {
+            // Bounded royal precinct survey: do not allocate a snapshot of the entire cavern.
+            int floor=MegacaveField.royalFloor(p.cave);
+            y0=Math.max(y0,floor-42);
+            y1=Math.min(y1,floor+150);
+        }
         return new CaveSurvey.Bounds(p.minCX*16,y0,p.minCZ*16,
             (p.minCX+SIDE)*16-1,y1,(p.minCZ+SIDE)*16-1);
     }
     private static boolean survivalEnabled() {
-        return Boolean.getBoolean("frostinferno.survivalCities");
+        return MegacaveField.abyssal()||Boolean.getBoolean("frostinferno.survivalCities");
     }
     private static boolean playerNear(ServerLevel level,Pending p) {
         for(var player:level.players()) {
@@ -355,7 +361,7 @@ public final class CitySurveyCoordinator {
         return core.map(city->RoyalPrecinct.enrich(city,snapshot,cave.seed(),3))
             .map(city->UrbanInfill.enrich(city,snapshot,cave.seed(),8))
             .map(city->CityBlueprint.addStreetLinks(city,snapshot,cave.seed(),4))
-            .map(city->Boolean.getBoolean("frostinferno.cliffCities")
+            .map(city->(MegacaveField.isAbyssal(cave)||Boolean.getBoolean("frostinferno.cliffCities"))
                 ?CliffInfill.enrich(city,snapshot,cave.seed(),6):city);
     }
     private static boolean matches(Map<ChunkKey,ChunkAccess> chunks,Predicate<BlockPos> protectedAt,Pos p,boolean rock) {
