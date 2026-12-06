@@ -89,14 +89,27 @@ public final class MonumentalPalace {
         }
     }
     private void tower(int cx,int cz,int r,int top,boolean pointed){
+        boolean open=s.height()>=136&&r>=7;
+        int storey=open?16:8;
         for(int y=0;y<=top;y++)for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
             int d=x*x+z*z;
             if(d>r*r)continue;
-            if(y%8==0||y==top){set(cx+x,y,cz+z,DEEPSLATE_TILES);continue;}
+            if(y%storey==0||y==top){set(cx+x,y,cz+z,DEEPSLATE_TILES);continue;}
             if(d<(r-1)*(r-1))continue;
-            if((Math.abs(x)<=1||Math.abs(z)<=1)&&y%8>=2&&y%8<=5)continue;
-            set(cx+x,y,cz+z,y%8==1||Math.abs(x)==Math.abs(z)?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+            int level=y%storey;
+            if(open){
+                double a=Math.atan2(z,x);
+                double bay=Math.abs(Math.IEEEremainder(a,Math.PI/4))/(Math.PI/8);
+                double aperture=level<=11?.70:level<=13?.43:.15;
+                if(level<=14&&bay<aperture)continue;
+                set(cx+x,y,cz+z,bay>.72?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+            }else{
+                if((Math.abs(x)<=1||Math.abs(z)<=1)&&level>=2&&level<=5)continue;
+                set(cx+x,y,cz+z,level==1||Math.abs(x)==Math.abs(z)?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+            }
         }
+        if(open)for(int y=16;y<=top;y+=16)for(int x=-r-1;x<=r+1;x++)for(int z=-r-1;z<=r+1;z++)
+            if(x*x+z*z<= (r+1)*(r+1)&&x*x+z*z>=r*r)set(cx+x,y,cz+z,STONE_BRICKS);
         int h=Math.min(pointed?r*2:r+4,s.height()-top-1);
         for(int y=1;y<=h;y++){
             double t=(double)y/h;
@@ -107,6 +120,35 @@ public final class MonumentalPalace {
                     set(cx+x,top+y,cz+z,x==0||z==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
             }
         }
+    }
+    // A ceremonial screen of paired domed towers and a two-storey
+    // colonnade, in front of (rather than buried inside) the royal core.
+    private void frontGallery(int left,int right,int z,int mainZ,int variant){
+        int lo=left+5,hi=right-5,top=variant==1?30:28;
+        for(int x=lo;x<=hi;x++){
+            int bay=Math.abs(Math.floorMod(x+6,12)-6);
+            for(int dz=-2;dz<=2;dz++){
+                set(x,16,z+dz,DEEPSLATE_TILES);
+                set(x,top,z+dz,DEEPSLATE_TILES);
+            }
+            for(int side:new int[]{-1,1})for(int y=1;y<top;y++){
+                if(y==16)continue;
+                int level=y<16?y:y-16,span=y<16?16:top-16;
+                int opening=level<=span-5?4:level<=span-3?3:level<=span-2?2:0;
+                if(bay<=opening&&level<span-1)continue;
+                // Keep all low axial routes and both portico stairways clear.
+                if(y<=12&&(Math.abs(x)<=3||Math.abs(Math.abs(x)-12)<=3))continue;
+                set(x,y,z+side*2,bay>=5?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+            }
+            if(bay>=5)set(x,top+1,z,CHISELED_STONE_BRICKS);
+        }
+        // Public elevated approach from the royal interior. Its floor is
+        // the existing sixteen-block hall storey, not a floating walkway.
+        for(int x=-2;x<=2;x++)for(int v=mainZ-2;v<=z;v++){
+            set(x,16,v,DEEPSLATE_TILES);
+            for(int y=17;y<=20;y++)erase(x,y,v);
+        }
+        landings.add(p(0,16,z));
     }
     private void arcade(int x0,int x1,int z,int height){
         for(int x=x0;x<=x1;x++){
@@ -217,14 +259,19 @@ public final class MonumentalPalace {
         hall(0,0,mainX,mainZ,0,hall,true);
         int wingX=w*65/100,wingR=w*23/100,wingD=d*48/100;
         int wingHeight=Math.max(16,hall-8);
+        int variant=(int)Math.floorMod(s.seed(),3);
+        int frontZ=mainZ+(authentic?Math.min(7,d-mainZ-14):0);
+        int frontX=mainX-3+(authentic?(variant-1)*3:0);
         for(int side:new int[]{-1,1}){
-            hall(side*wingX,-d/12,wingR,wingD,0,wingHeight,true);
-            roof(side*wingX,-d/12,wingR+1,wingD+1,wingHeight+1,Math.min(15,Math.max(6,h/9)),true);
+            int wz=authentic?(variant==1?side*d/9:variant==2?-d/6:-d/12):-d/12;
+            int wh=wingHeight+(authentic&&variant==2&&side>0?8:0);
+            hall(side*wingX,wz,wingR,wingD,0,wh,true);
+            roof(side*wingX,wz,wingR+1,wingD+1,wh+1,Math.min(15,Math.max(6,h/9)),variant!=1||side<0);
             int towerR=Math.max(5,Math.min(w/10,d/5));
             int towerH=Math.min(upper-8,mid+(side==1?(int)Math.floorMod(s.seed(),3)*2:4));
             tower(side*(mainX-3),-mainZ+3,towerR,towerH,true);
             int frontTop=authentic?Math.min(upper-12,hall+16+(side>0?8:0)):Math.max(16,hall-6);
-            tower(side*(mainX-3),mainZ-2,towerR,frontTop,false);
+            tower(side*frontX,authentic?frontZ:mainZ-2,towerR,frontTop,false);
             arcade(side<0?-w+6:mainX+2,side<0?-mainX-2:w-6,d*76/100,Math.max(8,hall/3));
         }
         // The tall authentic V6 columns replace the repetitive small-story
@@ -266,6 +313,7 @@ public final class MonumentalPalace {
         // Keep the ground axial streets open through intersecting volumes.
         for(int x=-w+4;x<=w-4;x++)for(int z=-2;z<=2;z++)for(int y=1;y<=5;y++)erase(x,y,z);
         for(int z=-d+3;z<=d-3;z++)for(int x=-2;x<=2;x++)for(int y=1;y<=5;y++)erase(x,y,z);
+        if(authentic)frontGallery(-frontX,frontX,frontZ,mainZ,variant);
         royalPortico(mainX,mainZ,d);
         if(w>=80&&d>=54&&h>=136){
             guardian(-w*38/100,d-6,-1);
