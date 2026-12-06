@@ -489,12 +489,13 @@ public final class MonumentalKingdom {
             }
             if(!valid)continue;
             var spec=new MonumentalPalace.Spec(p.x(),y,p.z(),size[0],size[1],size[2],p.seed());
-            var fit=MonumentalPalace.fit(spec,terrain,32);
+            var fit=FusedCapital.fit(spec,terrain,32);
             if(fit.isPresent()){chosen=spec;royal=fit.get();break;}
         }
         if(chosen==null)return Optional.empty();
         b.merge(royal);
         var spec=chosen;
+        System.out.println("FROST_FUSED_CAPITAL width="+(2*spec.halfWidth()+1)+" height="+spec.height()+" depth="+(2*spec.halfDepth()+1)+" masonry="+royal.blocks().size());
         // The palace entrance is the root of all audited urban movement.
         var root=new Pos(spec.x(),spec.y(),spec.z()+spec.halfDepth()-3);
         b.districts.add(new CityPlanner.District(new CityPlanner.Site(0,root.x(),root.y(),root.z(),spec.halfWidth(),spec.height(),1,false),CityPlanner.Kind.PALACE));
@@ -611,10 +612,11 @@ public final class MonumentalKingdom {
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
         if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
         stage("initial-audit",start);start=System.nanoTime();
-        city=VerticalDistricts.enrich(city,terrain,p.seed(),8);
-        stage("terraces",start);start=System.nanoTime();
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),16);
         stage("cliffs",start);start=System.nanoTime();
+        // Do not refill the core with isolated terrace houses.
+        city=VerticalDistricts.enrich(city,terrain,p.seed(),3);
+        stage("terraces",start);start=System.nanoTime();
         city=AgedStoneDetail.enrich(city,terrain,p.seed());
         stage("stone-detail",start);start=System.nanoTime();
         var plan=SeededKingdom.partition(p.cavern(),city);
