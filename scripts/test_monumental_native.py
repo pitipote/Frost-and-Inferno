@@ -2,17 +2,22 @@
 """Native sector smoke test in a deliberately simplified 2048-high world.
 This reproduces V4's vertical bounds, not its real terrain or biome settings."""
 import json
+import os
+import random
 import collections
 import pathlib
 import shutil
 import test_seeded_city as harness
 
-NAME="monumental-deep"
-CENTER=(-3023,1089)  # MonumentalCavern.candidate(42, ..., -1024, 2048)
+FULL=os.environ.get("FROST_FULL_AUDIT","false").lower()=="true"
+V4=os.environ.get("FROST_LIVING_GEOLOGY_ZIP")
+NAME="monumental-v4" if V4 else "monumental-deep-full" if FULL else "monumental-deep"
+CENTER=tuple(map(int,os.environ.get("FROST_CAVE_CENTER","-3023,1089").split(",")))  # MonumentalCavern.candidate(42, ..., -1024, 2048)
 WORLD=harness.RUN/NAME
 OUT=harness.RESULTS/NAME
 PACK=WORLD/"datapacks"/"frost-deep-fixture"
-EXTRA="initial-enabled-packs=vanilla,file/frost-deep-fixture\nlevel-type=minecraft:normal\n"
+EXTRA=("initial-enabled-packs=vanilla,file/living-geology.zip\nlevel-type=minecraft:amplified\n" if V4 else
+       "initial-enabled-packs=vanilla,file/frost-deep-fixture\nlevel-type=minecraft:normal\n")
 
 def write(name,value):
     p=PACK/name
@@ -21,6 +26,11 @@ def write(name,value):
 
 def fixture():
     if WORLD.exists():raise AssertionError("Refusing to overwrite an existing deep test world")
+    if V4:
+        destination=WORLD/"datapacks"/"living-geology.zip"
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(V4,destination)
+        return
     write("pack.mcmeta",{"pack":{"min_format":[101,1],"max_format":[101,1],"description":"Deep native sector test fixture"}})
     write("data/minecraft/dimension_type/overworld.json",{
         "ambient_light":0.0,"attributes":{
@@ -95,20 +105,25 @@ def main():
             members.sort(key=lambda t:(-len(t[1]),t[0]))
             samples.add(members[0][0])
             samples.add(max(members,key=lambda t:(abs(t[0][0]-start[0])+abs(t[0][1]-start[1]),t[0]))[0])
-        keys=sorted(samples)
-        for k in keys[:len(keys)//2]:
-            srv.load([k]);srv.unload([k])
+        keys=sorted(expected if FULL else samples)
+        if FULL:random.Random(42).shuffle(keys)
+        def visit(keys):
+            for i in range(0,len(keys),8 if FULL else 1):
+                batch=keys[i:i+(8 if FULL else 1)]
+                srv.load(batch);srv.unload(batch)
+                if FULL and i%80==0:print(f"MONUMENTAL_FULL_PROGRESS {i+len(batch)}/{len(keys)}",flush=True)
+        visit(keys[:len(keys)//2])
         srv.stop();srv.close()
         srv=harness.Server(NAME,EXTRA)
-        for k in reversed(keys[len(keys)//2:]):
-            srv.load([k]);srv.unload([k])
+        visit(list(reversed(keys[len(keys)//2:])))
         srv.stop()
         if path.read_bytes()!=plan_bytes:raise AssertionError("Deep plan changed after restart")
     finally:srv.close()
     if (WORLD/"frostinferno").exists():raise AssertionError("Unexpected persistent survey journal")
     verify_starts(expected)
-    counts=harness.audit(WORLD,{k:expected[k] for k in samples})
+    checked=expected if FULL else {k:expected[k] for k in samples}
+    counts=harness.audit(WORLD,checked)
     if counts["mismatch"]:raise AssertionError("Deep native sample differs from generated plan")
-    print(f"MONUMENTAL_NATIVE_SAMPLE_PASS districts={n} masonry={masonry} sampled_chunks={len(samples)} checked={counts['checked']}",flush=True)
+    print(f"MONUMENTAL_NATIVE_{\'FULL\' if FULL else \'SAMPLE\'}_PASS districts={n} masonry={masonry} checked_chunks={len(checked)} checked={counts['checked']}",flush=True)
 
 if __name__=="__main__":main()
