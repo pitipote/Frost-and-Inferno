@@ -10,10 +10,13 @@ import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
  * Windows span real storeys, not a grid of openings across a huge shell. */
 public final class ReferenceAcropolis {
     private ReferenceAcropolis(){}
-    public record Design(Map<Pos,Stone> blocks,Pos root,List<Pos> landings){}
+    public record Design(Map<Pos,Stone> blocks,Pos root,List<Pos> landings,Set<Pos> rooms,Set<Pos> foundations){}
     private static final class Builder{
         final Map<Pos,Stone> blocks=new HashMap<>();
         final List<Pos> landings=new ArrayList<>();
+        final Set<Pos> rooms=new HashSet<>(),foundations=new HashSet<>();
+        record Stair(int x,int z,int base,int levels){}
+        final List<Stair> stairs=new ArrayList<>();
         final int ox,oy,oz;
         Builder(int x,int y,int z){ox=x;oy=y;oz=z;}
         Pos p(int x,int y,int z){return new Pos(ox+x,oy+y,oz+z);}
@@ -27,7 +30,8 @@ public final class ReferenceAcropolis {
             for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)for(int k=1;k<=3;k++)clear(x,y+k,z);
         }
         void tread(int x,int y,int z){put(x,y,z,POLISHED_DEEPSLATE);for(int a=1;a<=3;a++)clear(x,y+a,z);}
-        void stair(int cx,int cz,int base,int levels){
+        void stair(int cx,int cz,int base,int levels){stairs.add(new Stair(cx,cz,base,levels));}
+        void buildStair(int cx,int cz,int base,int levels){
             for(int l=0;l<levels;l++){
                 int y=base+l*10;
                 for(int k=0;k<=5;k++){
@@ -44,6 +48,10 @@ public final class ReferenceAcropolis {
         }
         void hall(int x0,int x1,int z0,int z1,int base,int levels,int roofStyle){
             int cx=(x0+x1)/2,cz=(z0+z1)/2,top=base+levels*10;
+            for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                foundations.add(p(x,base,z));
+                if(x>x0&&x<x1&&z>z0&&z<z1)for(int y=base+1;y<top;y++)rooms.add(p(x,y,z));
+            }
             for(int l=0;l<=levels;l++){
                 int y=base+l*10;floor(x0,x1,z0,z1,y);
                 for(int x=x0-2;x<=x1+2;x++)for(int z=z0-2;z<=z1+2;z++){
@@ -94,6 +102,10 @@ public final class ReferenceAcropolis {
         }
         void pavilion(int cx,int cz,int r,int base,int levels,boolean pointed){
             int drum=base+levels*10,top=drum+14;
+            for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++)if(oct(x,z,r)){
+                foundations.add(p(cx+x,base,cz+z));
+                if(oct(x,z,r-1))for(int y=base+1;y<top;y++)rooms.add(p(cx+x,y,cz+z));
+            }
             for(int y=base;y<=top;y++){
                 int l=(y-base)%10;
                 if(y<=drum&&l==0||y==top){disk(cx,cz,y,r,DEEPSLATE_TILES);continue;}
@@ -180,14 +192,14 @@ public final class ReferenceAcropolis {
             // layered urban composition and Gondorian attached halls.
             // Each has a different roofline, width and use; no detached
             // houses at this scale. The central domes remain the highest.
-            hall(-81,-43,-43,-12,0,3,1);
-            pavilion(-65,-36,10,0,3,false);
-            hall(-78,-43,1,29,0,2,0);
-            pavilion(-62,20,9,0,3,true);
-            hall(43,83,-40,-10,0,4,0);
-            pavilion(70,-24,11,0,3,true);
-            hall(43,77,2,33,0,3,1);
-            pavilion(66,25,9,0,2,false);
+            hall(-81,-43,-43,-12,-10,4,1);
+            pavilion(-65,-36,10,-10,4,false);
+            hall(-78,-43,1,29,-10,3,0);
+            pavilion(-62,20,9,-10,3,true);
+            hall(43,83,-40,-10,-20,5,0);
+            pavilion(70,-24,11,-20,4,true);
+            hall(43,77,2,33,-20,4,1);
+            pavilion(66,25,9,-20,4,false);
             // Shared floors and inhabited connector wings, rather than
             // isolated structures linked by thin bridges.
             for(int y:new int[]{0,10,20}){
@@ -210,8 +222,39 @@ public final class ReferenceAcropolis {
             }
             // A wide lower approach, not a blank circular plinth.
             path(-4,4,26,34,0);
+            // The final circulation pass must run AFTER every overlapping
+            // pavilion, hall and connector has been assembled.
+            for(var st:stairs){
+                for(int l=0;l<=st.levels;l++){
+                    int y=st.base+10*l;
+                    path(st.x-4,st.x+5,st.z-4,st.z+4,y);
+                }
+                buildStair(st.x,st.z,st.base,st.levels);
+            }
+            // Short axial access between stair cores and shared corridors.
+            for(var st:stairs){
+                int y=Math.max(0,st.base);
+                int nearest=st.z<0?-2:14;
+                if(st.z<-40)nearest=-54;
+                path(st.x-2,st.x+2,Math.min(st.z+4,nearest),Math.max(st.z+4,nearest),y);
+            }
+            // Reapply flights after the access corridors.
+            for(var st:stairs)buildStair(st.x,st.z,st.base,st.levels);
+            // Lower-side streets and sheltered arch passages.
+            path(-65,-59,-44,35,-10);
+            path(63,69,-41,36,-20);
+            for(var st:stairs)if(st.base<0){
+                int street=st.x<0?-62:66;
+                path(Math.min(st.x,street),Math.max(st.x,street),st.z+3,st.z+5,st.base);
+            }
+            // Reserve real room volumes and all public walking headroom
+            // within the designed architecture, not the surrounding cliff.
+            for(var q:blocks.keySet())if(blocks.get(q).fullCube())
+                for(int k=1;k<=2;k++)rooms.add(new Pos(q.x(),q.y()+k,q.z()));
+            rooms.removeAll(blocks.keySet());
             Pos root=p(0,0,30);
-            return new Design(Map.copyOf(blocks),root,List.copyOf(landings));
+            return new Design(Map.copyOf(blocks),root,List.copyOf(new LinkedHashSet<>(landings)),
+                Set.copyOf(rooms),Set.copyOf(foundations));
         }
     }
     public static Design generate(int x,int y,int z,long seed){return new Builder(x,y,z).build(seed);}
@@ -220,7 +263,7 @@ public final class ReferenceAcropolis {
         int ox=profile.x(),oz=profile.z()+20;
         int y=Integer.MIN_VALUE;
         // Measure the actual crown beneath the compact composition.
-        for(int x=-86;x<=86;x++)for(int z=-68;z<=38;z++){
+        for(int x=-40;x<=40;x++)for(int z=-68;z<=38;z++){
             int f=terrain.floor(ox+x,oz+z);
             if(f==Integer.MAX_VALUE)throw new IllegalStateException("Missing acropolis rock");
             y=Math.max(y,f);
@@ -228,28 +271,35 @@ public final class ReferenceAcropolis {
         var design=generate(ox,y,oz,profile.seed());
         var blocks=new HashMap<>(design.blocks());
         var anchors=new HashSet<Pos>();
+        var cuts=new HashSet<Pos>();var replaced=new HashSet<Pos>();
         for(var q:design.blocks().keySet()){
-            if(terrain.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.AIR)
-                throw new IllegalStateException("Reference acropolis intersects rock "+q);
-            if(q.y()!=y)continue;
+            var material=terrain.at(q.x(),q.y(),q.z());
+            if(material==CaveSurvey.Material.BLOCKED)throw new IllegalStateException("Acropolis blocked "+q);
+            if(material==CaveSurvey.Material.ROCK)replaced.add(q);
+            if(!design.foundations().contains(q)&&q.y()!=y)continue;
             boolean rooted=false;
             for(int drop=1;drop<=24;drop++){
-                var below=new Pos(q.x(),y-drop,q.z());
+                var below=new Pos(q.x(),q.y()-drop,q.z());
                 var m=terrain.at(below.x(),below.y(),below.z());
                 if(m==CaveSurvey.Material.ROCK){anchors.add(below);rooted=true;break;}
                 if(m!=CaveSurvey.Material.AIR)break;
-                blocks.put(below,COBBLED_DEEPSLATE);
+                blocks.putIfAbsent(below,COBBLED_DEEPSLATE);
             }
             if(!rooted)throw new IllegalStateException("Unsupported acropolis floor "+q);
         }
-        var reached=Walkability.reachable(blocks,terrain,design.root());
+        for(var q:design.rooms())if(!blocks.containsKey(q)&&terrain.at(q.x(),q.y(),q.z())==CaveSurvey.Material.ROCK)
+            cuts.add(q);
+        anchors.removeAll(blocks.keySet());anchors.removeAll(cuts);
+        var finished=(CaveSurvey.Terrain)(x,yy,z)->cuts.contains(new Pos(x,yy,z))?CaveSurvey.Material.AIR:terrain.at(x,yy,z);
+        var reached=Walkability.reachable(blocks,finished,design.root());
         if(reached.size()<100)throw new IllegalStateException("Acropolis street disconnected");
         var clear=new HashSet<Pos>();
         for(var q:reached)for(int dy=1;dy<=2;dy++)clear.add(new Pos(q.x(),q.y()+dy,q.z()));
+        clear.removeAll(cuts);
         var root=design.root();
         var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),86,100,1,false);
         var city=new CityBlueprint.SurveyedCity(List.of(new CityPlanner.District(site,CityPlanner.Kind.PALACE)),List.of(),
-            new CityBlueprint.Piece(blocks,clear,anchors));
+            new CityBlueprint.Piece(blocks,clear,anchors),new CityBlueprint.RockWorks(cuts,replaced,Set.of()));
         System.out.println("REFERENCE_ACROPOLIS masonry="+blocks.size()+" reachable="+reached.size()+" auditedLandings="+design.landings().stream().filter(reached::contains).count()+"/"+design.landings().size());
         return SeededKingdom.partition(profile.cavern(),city);
     }
