@@ -3,6 +3,7 @@ package org.frostinferno.worldgen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.LevelHeightAccessor;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
@@ -36,6 +37,20 @@ public final class ArchitectureLab {
             player.teleportTo(site.x()+.5,site.y()+1.0,site.z()+.5);
         });
     }
+    private static BlockState material(LabRockPalette.Rock rock){
+        return switch(rock){
+            case DEEPSLATE -> Blocks.DEEPSLATE.defaultBlockState();
+            case COBBLED_DEEPSLATE -> Blocks.COBBLED_DEEPSLATE.defaultBlockState();
+            case TUFF -> Blocks.TUFF.defaultBlockState();
+            case BASALT -> Blocks.BASALT.defaultBlockState();
+            case SMOOTH_BASALT -> Blocks.SMOOTH_BASALT.defaultBlockState();
+            case ANDESITE -> Blocks.ANDESITE.defaultBlockState();
+            case STONE -> Blocks.STONE.defaultBlockState();
+        };
+    }
+    private static BlockState rockAt(int x,int y,int z){
+        return material(LabRockPalette.column(PROFILE.seed(),x,z).at(y));
+    }
     /** The outer solid body is bounded independently of the inner cave,
      * so all natural rock and excavated chambers remain genuine blocks,
      * and every distant chunk is genuinely empty. */
@@ -45,7 +60,6 @@ public final class ArchitectureLab {
            z0>PROFILE.rz()*1.25||z0+15<-PROFILE.rz()*1.25)return;
         var field=field();
         var pos=new BlockPos.MutableBlockPos();
-        var rock=Blocks.DEEPSLATE.defaultBlockState();
         var air=Blocks.AIR.defaultBlockState();
         for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
             double rho=Math.hypot(x/(PROFILE.rx()*1.22),z/(PROFILE.rz()*1.22));
@@ -56,17 +70,18 @@ public final class ArchitectureLab {
             for(var c:spans){
                 low=Math.min(low,c.floor()-18);high=Math.max(high,c.roof()+18);
             }
+            var palette=LabRockPalette.column(PROFILE.seed(),x,z);
             for(int y=low;y<=high;y++){
                 if(field.at(x,y,z)==CaveSurvey.Material.ROCK)
-                    chunk.setBlockState(pos.set(x,y,z),rock,0);
+                    chunk.setBlockState(pos.set(x,y,z),material(palette.at(y)),0);
             }
         }
         var fragment=Plan.CITY.fragments().get(new SeededKingdom.ChunkKey(Math.floorDiv(x0,16),Math.floorDiv(z0,16)));
         if(fragment==null)return;
         // Exact same chunk fragments as the survival architecture, including
         // excavation, preserved rock shells, and supported furnishings.
-        for(var p:fragment.geometry().anchors())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rock,0);
-        for(var p:fragment.rockWorks().retainedShell())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rock,0);
+        for(var p:fragment.geometry().anchors())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rockAt(p.x(),p.y(),p.z()),0);
+        for(var p:fragment.rockWorks().retainedShell())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rockAt(p.x(),p.y(),p.z()),0);
         for(var p:fragment.rockWorks().excavations())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),air,0);
         for(var p:fragment.geometry().clearance())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),air,0);
         fragment.geometry().blocks().forEach((p,m)->chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),CityPlacement.material(m),0));
