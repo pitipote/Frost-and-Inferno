@@ -63,7 +63,9 @@ public final class NativeKingdomStructure extends Structure {
         if(pieces==null||pieces.isEmpty())return Optional.empty();
         var keys=new ArrayList<>(pieces.keySet());
         keys.sort(Comparator.comparingInt(SeededKingdom.ChunkKey::x).thenComparingInt(SeededKingdom.ChunkKey::z));
-        var pivot=keys.stream().flatMap(k->pieces.get(k).geometry().blocks().keySet().stream())
+        // A sector can own only air reservations or retained rock at the
+        // edge of a bridge or excavated district. It still needs a start.
+        var pivot=keys.stream().flatMap(k->KingdomSectors.positions(pieces.get(k)))
             .min(Comparator.comparingInt(StoneArchitecture.Pos::x).thenComparingInt(StoneArchitecture.Pos::y).thenComparingInt(StoneArchitecture.Pos::z));
         if(pivot.isEmpty())return Optional.empty();
         var p=pivot.get();
