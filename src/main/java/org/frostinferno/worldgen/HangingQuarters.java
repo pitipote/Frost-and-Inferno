@@ -75,6 +75,47 @@ final class HangingQuarters {
             }
             return false;
         }
+        List<CliffRoomInterior.Use> furnish(List<Pos> required){
+            var installed=new ArrayList<CliffRoomInterior.Use>();
+            int f=site.distance,h=site.half,d=site.depth;
+            var uses=CliffRoomInterior.Use.values();
+            int variant=Math.floorMod(site.rank,uses.length);
+            for(int l=0;l<site.levels;l++){
+                int width=site.levels==3&&l==2?h-2:h;
+                var use=uses[(variant+l)%uses.length];
+                // Lower guard hall, upper shrine/archive/workshop etc.
+                // Retry a smaller rear bay if a stair occupies the first.
+                for(int depth:new int[]{d,d-1,d-2}){
+                    var furniture=CliffRoomInterior.design(p(0,l*7,f),site.dx,site.dz,width,depth,use);
+                    boolean fits=true;
+                    for(var q:furniture.keySet()){
+                        if(blocks.containsKey(q)||old.geometry().blocks().containsKey(q)||reserved(q)||
+                            old.geometry().clearance().contains(q)||old.rockWorks().excavations().contains(q)||
+                            !cuts.contains(q)&&!clear.contains(q)){fits=false;break;}
+                        var below=new Pos(q.x(),q.y()-1,q.z());
+                        var support=furniture.getOrDefault(below,blocks.get(below));
+                        if(support==null||!support.fullCube()){fits=false;break;}
+                    }
+                    if(!fits)continue;
+                    var removedCuts=new HashSet<Pos>();var removedClear=new HashSet<Pos>();
+                    furniture.forEach((q,m)->{
+                        if(cuts.remove(q)){removedCuts.add(q);replace.add(q);}
+                        if(clear.remove(q))removedClear.add(q);
+                        blocks.put(q,m);
+                    });
+                    CaveSurvey.Terrain finished=(x,y,z)->{
+                        var q=new Pos(x,y,z);
+                        return cuts.contains(q)||old.rockWorks().excavations().contains(q)?CaveSurvey.Material.AIR:t.at(x,y,z);
+                    };
+                    if(Walkability.reachable(blocks,finished,site.start).containsAll(required)){
+                        installed.add(use);break;
+                    }
+                    for(var q:furniture.keySet()){blocks.remove(q);replace.remove(q);}
+                    cuts.addAll(removedCuts);clear.addAll(removedClear);
+                }
+            }
+            return List.copyOf(installed);
+        }
         Optional<CityBlueprint.SurveyedCity> build(){
             int f=site.distance,h=site.half,d=site.depth,levels=site.levels,top=levels*7;
             // Keep a visible face and a substantial buried rear body.
@@ -238,6 +279,7 @@ final class HangingQuarters {
             if(!valid)return Optional.empty();
             var center=p(0,0,f+3);landings.add(center);
             for(int l=0;l<levels;l++)landings.add(p(0,l*7,tower&&l%2==1?f+3:f-2));
+            var furnished=furnish(landings);
             var allBlocks=new HashMap<>(old.geometry().blocks());allBlocks.putAll(blocks);
             var allCuts=new HashSet<>(old.rockWorks().excavations());allCuts.addAll(cuts);
             var allClear=new HashSet<>(old.geometry().clearance());allClear.addAll(clear);
@@ -256,7 +298,7 @@ final class HangingQuarters {
                 new CityBlueprint.RockWorks(allCuts,allReplace,old.rockWorks().retainedShell()));
             if(!Walkability.reachableCity(result,t).containsAll(landings)||!Walkability.audit(result,t).complete())return Optional.empty();
             System.out.println((tower?"EMBEDDED_TOWER_PASS center=":"HANGING_QUARTER_PASS center=")+center+" levels="+levels+" visible="+visible+"/"+n+
-                " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise);
+                " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise+" furnished="+furnished);
             return Optional.of(result);
         }
     }
