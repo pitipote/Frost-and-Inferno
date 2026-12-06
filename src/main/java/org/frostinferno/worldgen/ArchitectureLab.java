@@ -15,7 +15,7 @@ public final class ArchitectureLab {
     private ArchitectureLab(){}
     static final MonumentalCavern.Profile PROFILE=new MonumentalCavern.Profile(0,-470,0,400,170,325,42);
     static MonumentalCavern.Field field(){
-        return new MonumentalCavern.Field(PROFILE,-1024,1023,(x,z)->-160,(x,y,z)->false);
+        return new MonumentalCavern.Field(PROFILE,-1024,1023,(x,z)->-160,(x,y,z)->false,true);
     }
     static SeededKingdom.Plan city(MonumentalCavern.Field field){
         return MonumentalKingdom.referenceLowerCity(ReferenceAcropolis.plan(field),field);
