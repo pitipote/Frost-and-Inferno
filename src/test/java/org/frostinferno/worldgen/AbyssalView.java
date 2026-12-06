@@ -55,7 +55,16 @@ final class AbyssalView {
             if(m>0)return m;
         }
         int k=iz*w+ix;
+        // In the small region where geological columns have multiple air
+        // intervals, use the same exact skin predicate as the native planner.
+        if(floors[k]==Integer.MAX_VALUE)return field.at(x,y,z)==CaveSurvey.Material.AIR?-1:0;
         if(floors[k]==Integer.MIN_VALUE){
+            if(field.intervals(x,z).size()>1||
+               field.intervals(x+1,z).size()>1||field.intervals(x-1,z).size()>1||
+               field.intervals(x,z+1).size()>1||field.intervals(x,z-1).size()>1){
+                floors[k]=Integer.MAX_VALUE;
+                return field.at(x,y,z)==CaveSurvey.Material.AIR?-1:0;
+            }
             var c=field.column(x,z);
             int lo=c.floor()+2,hi=c.roof()-2;
             if(!c.open()){lo=1;hi=0;}
