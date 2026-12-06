@@ -22,12 +22,24 @@ public final class MonumentalKingdomPreview {
         if(MonumentalCavern.fitDepth(nominal,-1024,1023,(x,z)->-950).isPresent())
             throw new AssertionError("Cavern accepted insufficient rock");
         System.out.println("MONUMENTAL_DEPTH_PASS nominal="+nominal.y()+" lowered="+lowered.y());
+        var check=new MonumentalCavern.Field(nominal,-1024,1023,(x,z)->-160,(x,y,z)->false);
+        var random=new SplittableRandom(709);
+        for(int i=0;i<200000;i++){
+            int x=random.nextInt(-440,441),z=random.nextInt(-410,411),y=random.nextInt(-680,-159);
+            boolean old=check.inside(x,y,z)&&check.inside(x,y+1,z)&&check.inside(x,y-1,z)
+                &&check.inside(x+1,y,z)&&check.inside(x-1,y,z)&&check.inside(x,y,z+1)&&check.inside(x,y,z-1);
+            if((check.at(x,y,z)==CaveSurvey.Material.AIR)!=old)
+                throw new AssertionError("Cached skin differs from original at "+x+","+y+","+z);
+        }
+        System.out.println("MONUMENTAL_INTERVAL_PASS samples=200000");
         boolean success=true;
         for(int i=0;i<2;i++){
             int min=-1024,max=1023;
             var p=new MonumentalCavern.Profile(i==0?0:-1024,-470,i==0?0:2048,370+i*30,151+i*9,340+i*20,42L+i*35);
             var terrain=new MonumentalCavern.Field(p,min,max,(x,z)->-160,(x,y,z)->false);
+            long start=System.nanoTime();
             var result=MonumentalKingdom.plan(terrain);
+            System.out.println("MONUMENTAL_PLANNER_TIME ms="+(System.nanoTime()-start)/1000000);
             if(result.isEmpty()){System.out.println("MONUMENTAL_CITY_EMPTY "+i);success=false;continue;}
             var plan=result.get();var city=plan.city();
             var sectors=KingdomSectors.split(plan);
