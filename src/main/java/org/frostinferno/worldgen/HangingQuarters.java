@@ -33,9 +33,11 @@ final class HangingQuarters {
         final Set<Pos> cuts=new HashSet<>(),clear=new HashSet<>(),anchors=new HashSet<>(),replace=new HashSet<>();
         final List<Pos> landings=new ArrayList<>();
         boolean valid=true;
-        Proposal(Site s,CaveSurvey.Terrain t,CityBlueprint.SurveyedCity old){site=s;this.t=t;this.old=old;}
+        final boolean adaptive;
+        final Set<Pos> host=new HashSet<>();
+        Proposal(Site s,CaveSurvey.Terrain t,CityBlueprint.SurveyedCity old,boolean adaptive){site=s;this.t=t;this.old=old;this.adaptive=adaptive;}
         Pos p(int u,int y,int v){return pos(site,u,y,v);}
-        boolean reserved(Pos q){return old.geometry().anchors().contains(q)||old.rockWorks().retainedShell().contains(q);}
+        boolean reserved(Pos q){return old.geometry().anchors().contains(q)||old.rockWorks().retainedShell().contains(q)||host.contains(q);}
         void set(Pos q,Stone m,boolean reuse){
             if(!valid)return;
             Stone existing=old.geometry().blocks().get(q);
@@ -116,6 +118,48 @@ final class HangingQuarters {
             }
             return List.copyOf(installed);
         }
+        // Native shoulder follows the cliff, tapering away from the
+        // building. Only fill air connected to existing geological rock,
+        // outside every authored room, window and circulation envelope.
+        void blendHost(int f,int h,int d,int top,boolean tower){
+            var proposal=new HashSet<Pos>();var seeds=new ArrayDeque<Pos>();
+            for(int y=-22;y<=top+7;y++)for(int u=-h-8;u<=h+8;u++)for(int v=f-5;v<=f+d+5;v++){
+                double flank=Math.max(0,Math.abs(u)-h);
+                boolean below=y<0;
+                // Uneven shoulder under the balcony, broken side ridges,
+                // and a small overhanging crown above the roof.
+                double noise=OrganicCaveDensity.noise(site.rank,u/5.0,y/9.0,v/6.0);
+                double taper=below?Math.max(0,1+y/24.0):1;
+                boolean shoulder=below&&Math.abs(u)<h+4+noise*3&&v>=f-3+(1-taper)*4&&v<=f+d;
+                boolean side=flank>=1&&flank<5+noise*3&&v>=f-1+noise*3&&v<=f+d+3&&y>=-8&&y<=top+4;
+                boolean crown=y>top&&y<top+5+noise*3&&Math.abs(u)<h+2&&v>=f+2&&v<=f+d+2;
+                if(!shoulder&&!side&&!crown)continue;
+                var q=p(u,y,v);
+                if(!air(t,q)||blocks.containsKey(q)||cuts.contains(q)||clear.contains(q)||anchors.contains(q)||
+                    old.geometry().blocks().containsKey(q)||old.geometry().clearance().contains(q)||
+                    old.geometry().anchors().contains(q)||old.rockWorks().excavations().contains(q)||
+                    old.rockWorks().retainedShell().contains(q))continue;
+                // Do not fill the space immediately around old walls
+                // or floors, including unregistered three-block headroom.
+                boolean nearOld=false;
+                for(int yy=1;yy<=3;yy++)if(old.geometry().blocks().containsKey(new Pos(q.x(),q.y()-yy,q.z()))){nearOld=true;break;}
+                if(nearOld)continue;
+                proposal.add(q);
+            }
+            int[][] faces={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+            for(var q:proposal)for(var a:faces){
+                var n=new Pos(q.x()+a[0],q.y()+a[1],q.z()+a[2]);
+                if(rock(t,n)&&!cuts.contains(n)&&!blocks.containsKey(n)&&!old.rockWorks().excavations().contains(n)&&
+                   !old.geometry().blocks().containsKey(n)){host.add(q);seeds.add(q);break;}
+            }
+            while(!seeds.isEmpty()){
+                var q=seeds.removeFirst();
+                for(var a:faces){
+                    var n=new Pos(q.x()+a[0],q.y()+a[1],q.z()+a[2]);
+                    if(proposal.contains(n)&&host.add(n))seeds.add(n);
+                }
+            }
+        }
         Optional<CityBlueprint.SurveyedCity> build(){
             int f=site.distance,h=site.half,d=site.depth,levels=site.levels,top=levels*7;
             // Keep a visible face and a substantial buried rear body.
@@ -126,7 +170,7 @@ final class HangingQuarters {
                 if(rock(t,p(u,y,f+d-2)))buried++;
             }
             boolean tower=levels>=4;
-            if(visible*3<n||buried*2<n)return Optional.empty();
+            if(adaptive?(visible*5<n||buried*3<n):(visible*3<n||buried*2<n))return Optional.empty();
             if(tower){
                 int host=0,total=0;
                 for(int y=2;y<top;y+=3)for(int v=f+2;v<f+d;v+=3)
@@ -135,7 +179,7 @@ final class HangingQuarters {
                     }
                 // A tower is a stack of rock-cut rooms, not a narrow
                 // freestanding building placed next to a cliff.
-                if(host*3<total*2)return Optional.empty();
+                if(adaptive?host*2<total:host*3<total*2)return Optional.empty();
             }
             // Straight or gently broken elevated streets meet the wall.
             // Start with the one already reachable floor, expand width
@@ -231,7 +275,7 @@ final class HangingQuarters {
                     anchors.add(root);rooted++;
                 }
             }
-            if(rooted<2||!valid)return Optional.empty();
+            if((adaptive?rooted<1:rooted<2)||!valid)return Optional.empty();
             for(int u=-h;u<=h&&!tower;u++){
                 var q=p(u,top+1,f-3);
                 if(air(t,q))set(q,DEEPSLATE_BRICK_WALL,false);
@@ -277,6 +321,10 @@ final class HangingQuarters {
                 if(rock(t,q)&&!cuts.contains(q)&&!blocks.containsKey(q))anchors.add(q);
             }
             if(!valid)return Optional.empty();
+            // The new façade is sculpted into a localized native-rock
+            // shoulder. Preserve most of the host and connect any added
+            // rock to real rock; no isolated artificial boulders.
+            if(adaptive)blendHost(f,h,d,top,tower);
             var center=p(0,0,f+3);landings.add(center);
             for(int l=0;l<levels;l++)landings.add(p(0,l*7,tower&&l%2==1?f+3:f-2));
             var furnished=furnish(landings);
@@ -294,18 +342,22 @@ final class HangingQuarters {
             })).orElseThrow().site().id();
             ds.add(new CityPlanner.District(new CityPlanner.Site(id,center.x(),center.y(),center.z(),h,top,1,true),tower?CityPlanner.Kind.TOWER:CityPlanner.Kind.CLIFF_HOMES));
             rs.add(new CityPlanner.Route(nearest,id,Math.max(1,f)));
+            var shell=new HashSet<>(old.rockWorks().retainedShell());shell.addAll(host);
             var result=new CityBlueprint.SurveyedCity(ds,rs,new CityBlueprint.Piece(allBlocks,allClear,allAnchors),
-                new CityBlueprint.RockWorks(allCuts,allReplace,old.rockWorks().retainedShell()));
+                new CityBlueprint.RockWorks(allCuts,allReplace,shell));
             if(!Walkability.reachableCity(result,t).containsAll(landings)||!Walkability.audit(result,t).complete())return Optional.empty();
             System.out.println((tower?"EMBEDDED_TOWER_PASS center=":"HANGING_QUARTER_PASS center=")+center+" levels="+levels+" visible="+visible+"/"+n+
-                " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise+" furnished="+furnished);
+                " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise+" furnished="+furnished+" nativeShoulder="+host.size());
             return Optional.of(result);
         }
     }
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit){
-        return enrich(base,terrain,limit,false);
+        return enrich(base,terrain,limit,false,false);
     }
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit,boolean towers){
+        return enrich(base,terrain,limit,towers,false);
+    }
+    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit,boolean towers,boolean adaptive){
         var city=base;var profile=terrain.profile();
         var reached=Walkability.reachableCity(base,terrain);
         var origins=reached.stream().filter(q->Math.abs(q.x()-profile.x())>=45&&Math.floorMod(q.z(),4)==0)
@@ -316,17 +368,18 @@ final class HangingQuarters {
             int side=Integer.signum(q.x()-profile.x());
             // Only exposed exits, including the upper galleries and lower
             // terraces. A corridor through a whole existing house is rejected.
-            if(base.geometry().blocks().containsKey(new Pos(q.x()+side,q.y()+1,q.z())))continue;
-            String key=side+":"+Math.floorDiv(q.x(),7)+":"+Math.floorDiv(q.z(),9)+":"+Math.floorDiv(q.y(),7);
+            if(!adaptive&&base.geometry().blocks().containsKey(new Pos(q.x()+side,q.y()+1,q.z())))continue;
+            String key=side+":"+Math.floorDiv(q.x(),adaptive?5:7)+":"+Math.floorDiv(q.z(),adaptive?6:9)+":"+Math.floorDiv(q.y(),7);
             if(!seen.add(key))continue;
-            for(int dz:new int[]{0,-1,1}){
-                int dx=dz==0?side:0;
-                for(int distance=12;distance<=105;distance+=3){
+            for(int[] direction:adaptive?new int[][]{{side,0},{0,-1},{0,1},{-side,0}}:new int[][]{{side,0},{0,-1},{0,1}}){
+                int dx=direction[0],dz=direction[1];
+                if(adaptive&&base.geometry().blocks().containsKey(new Pos(q.x()+dx,q.y()+1,q.z()+dz)))continue;
+                for(int distance=adaptive?9:12;distance<=(adaptive?120:105);distance+=3){
                     for(int rise:new int[]{0,-8,8,-16,16,-24,24,-32,32}){
                         if(Math.abs(rise)*3>distance-5)continue;
                         var s=new Site(q,dx,dz,distance,8,11,2,rise,OrganicCaveDensity.hash(profile.seed()^q.x()*73428767L^q.y()*131071L^q.z()*912931L^distance^rise*73939L));
                         if(!air(terrain,pos(s,0,3,distance-3))||!rock(terrain,pos(s,0,4,distance+6)))continue;
-                        if(!air(terrain,pos(s,0,9,distance-3))||!rock(terrain,pos(s,0,9,distance+7)))continue;
+                        if(!adaptive&&(!air(terrain,pos(s,0,9,distance-3))||!rock(terrain,pos(s,0,9,distance+7))))continue;
                         if(towers&&(!rock(terrain,pos(s,0,24,distance+7))||
                             !rock(terrain,pos(s,0,17,distance+7))))continue;
                         // Reject a route running through an occupied room
@@ -366,9 +419,9 @@ final class HangingQuarters {
         var quotas=new HashMap<String,Integer>();
         for(var s:candidates){
             String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.altitude(),10);
-            if(quotas.merge(key,1,Integer::sum)<=90)pool.add(s);
+            if(quotas.merge(key,1,Integer::sum)<=(adaptive?160:90))pool.add(s);
         }
-        while(!pool.isEmpty()&&accepted.size()<limit&&attempts<(towers?850:640)){
+        while(!pool.isEmpty()&&accepted.size()<limit&&attempts<(adaptive?1800:towers?850:640)){
             int best=0;double score=Double.POSITIVE_INFINITY;
             for(int i=0;i<pool.size();i++){
                 var a=pool.get(i);
@@ -376,19 +429,19 @@ final class HangingQuarters {
                 var c=pos(a,0,0,a.distance+3);
                 for(var q:accepted){
                     int dy=Math.abs(q.y()-c.y());
-                    if(dy<12)cost+=95;
+                    if(dy<12)cost+=adaptive?40:95;
                     if(Integer.signum(q.x()-profile.x())==Integer.signum(c.x()-profile.x()))cost+=24;
-                    if(Math.hypot(q.x()-c.x(),q.z()-c.z())<27&&dy<19)cost+=10000;
+                    if(Math.hypot(q.x()-c.x(),q.z()-c.z())<(adaptive?18:27)&&dy<19)cost+=10000;
                 }
                 if(cost<score){score=cost;best=i;}
             }
             var s=pool.remove(best);
             var center=pos(s,0,0,s.distance+3);
-            if(accepted.stream().anyMatch(q->Math.hypot(q.x()-center.x(),q.z()-center.z())<27&&Math.abs(q.y()-center.y())<19))continue;
+            if(accepted.stream().anyMatch(q->Math.hypot(q.x()-center.x(),q.z()-center.z())<(adaptive?18:27)&&Math.abs(q.y()-center.y())<19))continue;
             attempts++;
-            for(int[] size:towers?new int[][]{{8,12,5},{7,11,4},{6,9,4}}:new int[][]{{10,13,3},{8,11,2},{6,9,2}}){
+            for(int[] size:towers?new int[][]{{8,12,5},{7,11,4},{6,9,4}}:adaptive?new int[][]{{8,12,3},{6,10,2},{5,9,2},{5,8,1}}:new int[][]{{10,13,3},{8,11,2},{6,9,2}}){
                 var v=new Site(s.start,s.dx,s.dz,s.distance,size[0],size[1],size[2],s.rise,s.rank);
-                var result=new Proposal(v,terrain,city).build();
+                var result=new Proposal(v,terrain,city,adaptive).build();
                 if(result.isPresent()){city=result.get();accepted.add(center);break;}
             }
         }
