@@ -59,6 +59,8 @@ public final class UrbanQuarter {
                     else if(t==rh||x==xa||x==xb||z==za||z==zb)set(x,h+t,z,DEEPSLATE_TILES);
                 }
             }
+            int half=Math.min((x1-x0)/2,(z1-z0)/2);
+            AncientInteriors.compact(blocks,pos(cx,0,cz),half,AncientInteriors.Program.RESIDENCE);
             // Interior stair to the second floor. A full block staircase,
             // not a decorative inaccessible balcony; headroom is reserved.
             if(h>=13&&x1-x0>=8){
