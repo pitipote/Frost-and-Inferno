@@ -52,4 +52,5 @@ jobs:
           path: |
             build/seeded-results/
             run/logs/latest.log
+            run/crash-reports/
           if-no-files-found: warn
