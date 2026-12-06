@@ -35,6 +35,20 @@ public final class MonumentalCavern {
         int y=minY+Math.min(height/3,560)+rng.nextInt(-30,31);
         return Optional.of(new Profile((int)xx,y,(int)zz,rng.nextInt(320,421),rng.nextInt(137,166),rng.nextInt(300,391),s));
     }
+    /** Lower the same rare cavern under the active terrain. The horizontal
+     * grid, radii and seed never change. The central massif requires a
+     * conservative roof budget; unsuitable shallow rock is rejected rather
+     * than generating a city in the open sky or at the bedrock boundary.
+     */
+    public static Optional<Profile> fitDepth(Profile nominal,int minY,int maxY,IntBinaryOperator ceiling){
+        int cap=Integer.MAX_VALUE;
+        for(int dx:new int[]{-80,-40,0,40,80})for(int dz:new int[]{-56,-28,0,28,56})
+            cap=Math.min(cap,ceiling.applyAsInt(nominal.x()+dx,nominal.z()+dz));
+        int target=Math.min(nominal.y(),cap-nominal.ry()-4);
+        int lowest=minY+nominal.ry()+24;
+        if(target<lowest||target+nominal.ry()>maxY-8)return Optional.empty();
+        return Optional.of(new Profile(nominal.x(),target,nominal.z(),nominal.rx(),nominal.ry(),nominal.rz(),nominal.seed()));
+    }
     private static double smooth(double t){t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);}
     private static double lerp(double a,double b,double t){return a+(b-a)*t;}
     private static double value(long seed,long x,long z){return ((hash(seed^hash(x*0x9E3779B97F4A7C15L)^hash(z*0xD1B54A32D192ED03L))>>>11)*0x1.0p-53)*2-1;}
@@ -118,7 +132,7 @@ public final class MonumentalCavern {
         }
         /** Exactly the same one-block skin used by the chunk carver. */
         @Override public CaveSurvey.Material at(int x,int y,int z){
-            if(y<min+8||y>max-8||reservation.blocked(x,y,z))return CaveSurvey.Material.BLOCKED;
+            if(y<min+8||y>max-8||y>ceiling.applyAsInt(x,z)||reservation.blocked(x,y,z))return CaveSurvey.Material.BLOCKED;
             var c=column(x,z);
             if(!c.open()||y<c.floor()+2||y>c.roof()-2)return CaveSurvey.Material.ROCK;
             if(!inside(x+1,y,z)||!inside(x-1,y,z)||!inside(x,y,z+1)||!inside(x,y,z-1))return CaveSurvey.Material.ROCK;
