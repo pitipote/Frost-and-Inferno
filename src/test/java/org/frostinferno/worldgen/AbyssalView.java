@@ -203,6 +203,25 @@ final class AbyssalView {
             var target=new Vec(profile.x()+.5,q.y()+Math.max(14,royal.clearance()*.16),profile.z()-streetLength*.5);
             scene.render(new Camera(eye,target,0),out.resolve("capital-street-"+(n++)+".png"));
         }
+        // Inspect both flanks from actual reachable positions on the
+        // central rock and the outer streets. Aim down the ravine, not
+        // back towards the royal palace in every picture.
+        for(int side:new int[]{-1,1}){
+            var target=new Vec(profile.x()+side*(side<0?169:182),royal.y()-15,profile.z()+(side<0?-42:64));
+            Camera best=null;
+            for(var q:walking){
+                if(Math.floorMod(q.x(),5)!=0||Math.floorMod(q.z(),5)!=0||
+                   side*(q.x()-profile.x())<45||side*(q.x()-profile.x())>105)continue;
+                var eye=new Vec(q.x()+.5,q.y()+2.62,q.z()+.5);
+                if(scene.cell(q.x(),q.y()+2,q.z())>=0||scene.cell(q.x(),q.y()+3,q.z())>=0)continue;
+                var hit=scene.ray(eye,target.sub(eye).unit(),400);
+                if(hit.distance<35)continue;
+                double score=Math.min(hit.distance,180)-Math.abs(q.z()-target.z)*.3+
+                    (hit.type>0?60:0);
+                if(best==null||score>best.score)best=new Camera(eye,target,score);
+            }
+            if(best!=null)scene.render(best,out.resolve("flank-"+(side<0?"west":"east")+".png"));
+        }
         int count=0;
         var districts=city.districts().stream().filter(d->d.kind()!=CityPlanner.Kind.PALACE&&d.site().radius()>=24)
             .sorted(Comparator.comparingInt((CityPlanner.District d)->d.site().radius()).reversed()).toList();
