@@ -73,7 +73,7 @@ final class AncientRelics {
         boolean installStatue(Pos center,int style){
             // A broad existing plaza supports a real pedestal. Keep
             // surrounding aisles and all named district roots accessible.
-            for(int x=-5;x<=5;x++)for(int z=-5;z<=5;z++)
+            for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)
                 if(!prior.contains(at(center,x,0,z)))return false;
             var proposal=statue(center,style);
             for(var q:proposal.keySet()){
@@ -96,14 +96,14 @@ final class AncientRelics {
         }
         Pos root(){var s=old.districts().getFirst().site();return new Pos(s.x(),s.y(),s.z());}
         int statues(){
-            var root=root();var candidates=prior.stream().filter(q->Math.floorMod(q.x(),6)==0&&Math.floorMod(q.z(),6)==0&&
-                Math.hypot(q.x()-root.x(),q.z()-root.z())>23&&Math.hypot(q.x()-root.x(),q.z()-root.z())<180&&
+            var root=root();var candidates=prior.stream().filter(q->Math.floorMod(q.x(),3)==0&&Math.floorMod(q.z(),3)==0&&
+                Math.hypot(q.x()-root.x(),q.z()-root.z())>12&&Math.hypot(q.x()-root.x(),q.z()-root.z())<180&&
                 q.y()<root.y()+15).sorted(Comparator.comparingDouble((Pos q)->Math.hypot(q.x()-root.x(),q.z()-root.z())+
                 Math.abs(q.y()-root.y())*.8).thenComparing(ORDER)).toList();
             var installed=new ArrayList<Pos>();
             int tries=0;
             for(var q:candidates){
-                if(tries++>=900||installed.size()>=4)break;
+                if(tries++>=4000||installed.size()>=4)break;
                 if(installed.stream().anyMatch(a->Math.hypot(a.x()-q.x(),a.z()-q.z())<30))continue;
                 if(installStatue(q,installed.size()%2))installed.add(q);
             }
@@ -132,7 +132,10 @@ final class AncientRelics {
         }
         boolean installChain(int x,int z,MonumentalCavern.Column span,int count,int phase,boolean floorAnchor){
             int roof=span.roof(),floor=span.floor();
-            var top=new Pos(x,roof,z);var proposal=links(top,count,phase);
+            // Hang the wide collar beneath the irregular actual ceiling;
+            // extend a central stone bolt up to the exact rock boundary.
+            var top=new Pos(x,roof-7,z);var proposal=links(top,count,phase);
+            for(int y=top.y()+1;y<=roof;y++)proposal.put(new Pos(x,y,z),POLISHED_BASALT);
             int lowest=proposal.keySet().stream().mapToInt(Pos::y).min().orElse(roof);
             if(lowest<floor+4)return false;
             if(floorAnchor){
@@ -193,10 +196,10 @@ final class AncientRelics {
             for(var site:sites){
                 if(installed.size()>=5)break;
                 if(installed.stream().anyMatch(a->Math.hypot(a.x()-site.x,a.z()-site.z)<45))continue;
-                for(var span:t.intervals(site.x,site.z).reversed()){
+                for(var span:t.airIntervals(site.x,site.z).reversed()){
                     int h=span.roof()-span.floor();
-                    if(h<45)continue;
-                    int count=Math.min(16,(h-5)/7);
+                    if(h<50)continue;
+                    int count=Math.min(16,(h-15)/7);
                     boolean ok=false;
                     // At least one full tether if the span is suitable;
                     // other chains hang in the void like broken ancient works.
