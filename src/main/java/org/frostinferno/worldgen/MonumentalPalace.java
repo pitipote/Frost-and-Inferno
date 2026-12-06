@@ -398,6 +398,14 @@ public final class MonumentalPalace {
             if(!reached.containsAll(landings)){blocks.clear();blocks.putAll(original);}
             else if(Boolean.getBoolean("frostinferno.worldgenDebug"))
                 System.out.println("FROST_ROYAL_INTERIORS rooms="+furnished);
+            // The entrance procession passes through a real ribbed stone
+            // gallery with carved shafts and restrained warm light.
+            var furnishedPlan=new HashMap<>(blocks);
+            int bays=VaultedHall.furnish(blocks,p(0,0,mainZ/2),0,1,11,8,8,true);
+            if(!Walkability.reachable(blocks,empty,p(0,0,d-3)).containsAll(landings)){
+                blocks.clear();blocks.putAll(furnishedPlan);
+            }else if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+                System.out.println("FROST_ROYAL_VAULTS bays="+bays);
         }
         return new Design(blocks,p(0,0,d-3),landings);
     }
