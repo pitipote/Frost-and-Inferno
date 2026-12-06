@@ -1,0 +1,254 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:is_overworld",
+    {
+      "id": "frost_inferno:black_glass_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:black_glass_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:black_glass_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:black_glass_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:black_glass_transition_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:black_glass_transition_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:black_glass_transition_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:black_glass_transition_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_transition_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_transition_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_transition_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:ember_vaults_transition_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_transition_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_transition_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_transition_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:first_heat_transition_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:glacial_caves",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_transition_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_transition_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_transition_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:gloom_transition_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:heart_of_earth_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:heart_of_earth_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:heart_of_earth_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:heart_of_earth_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:mineral_caves",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_transition_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_transition_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_transition_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:pressure_depths_transition_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_transition_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_transition_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_transition_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:red_abyss_transition_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_pressure",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_transition_fissures",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_transition_great_halls",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_transition_labyrinth",
+      "required": false
+    },
+    {
+      "id": "frost_inferno:silent_stone_transition_pressure",
+      "required": false
+    }
+  ]
+}
