@@ -16,12 +16,13 @@ final class AncientRelics {
         final Map<Pos,Stone> blocks;
         final Set<Pos> clear,anchors,prior,required=new HashSet<>(),occupiedFloors=new HashSet<>();
         final Set<Pos> cuts,retained;
-        Edit(CityBlueprint.SurveyedCity old,MonumentalCavern.Field t){
+        Edit(CityBlueprint.SurveyedCity old,MonumentalCavern.Field t,boolean reference){
             this.old=old;this.t=t;blocks=new HashMap<>(old.geometry().blocks());
             clear=new HashSet<>(old.geometry().clearance());anchors=new HashSet<>(old.geometry().anchors());
             cuts=old.rockWorks().excavations();retained=old.rockWorks().retainedShell();
             prior=Walkability.reachableCity(old,t);
             for(var d:old.districts()){var s=d.site();required.add(new Pos(s.x(),s.y(),s.z()));}
+            if(reference){var s=old.districts().getFirst().site();required.addAll(ReferenceAcropolis.generate(s.x(),s.y(),s.z()-30,t.profile().seed()).landings());}
         }
         CaveSurvey.Material rock(Pos q){
             return retained.contains(q)?CaveSurvey.Material.ROCK:cuts.contains(q)?CaveSurvey.Material.AIR:t.at(q.x(),q.y(),q.z());
@@ -215,12 +216,13 @@ final class AncientRelics {
                 new CityBlueprint.Piece(blocks,clear,anchors),old.rockWorks());
         }
     }
-    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity old,MonumentalCavern.Field terrain){
-        var e=new Edit(old,terrain);
+    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity old,MonumentalCavern.Field terrain,boolean reference){
+        var e=new Edit(old,terrain,reference);
         int statues=e.statues(),chains=e.chains();
         var result=e.result();
         var expected=new HashSet<>(e.prior);expected.removeAll(e.occupiedFloors);
-        if(!Walkability.reachableCity(result,terrain).containsAll(expected)||!Walkability.audit(result,terrain).complete()){
+        var reached=Walkability.reachableCity(result,terrain);
+        if(!reached.containsAll(expected)||!reached.containsAll(e.required)||!Walkability.audit(result,terrain).complete()){
             System.out.println("ANCIENT_RELICS_ROLLBACK");return old;
         }
         System.out.println("ANCIENT_RELICS_PASS statues="+statues+" chains="+chains);
