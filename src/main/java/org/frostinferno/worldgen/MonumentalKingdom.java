@@ -280,7 +280,7 @@ public final class MonumentalKingdom {
         // Determine the royal platform altitude using the actual local rock
         // crown and try several footprints, without assuming every site fits.
         MonumentalPalace.Spec chosen=null;CityBlueprint.Piece royal=null;
-        for(int[] size:new int[][]{{80,54,136},{68,44,112},{54,36,96},{42,30,80}}){
+        for(int[] size:new int[][]{{108,74,200},{98,66,184},{88,58,160},{80,54,136},{68,44,112},{54,36,96},{42,30,80}}){
             int y=Integer.MIN_VALUE;boolean valid=true;
             for(int x=-size[0];x<=size[0];x+=4)for(int z=-size[1];z<=size[1];z+=4){
                 int f=terrain.floor(p.x()+x,p.z()+z);
@@ -288,7 +288,7 @@ public final class MonumentalKingdom {
             }
             if(!valid)continue;
             var spec=new MonumentalPalace.Spec(p.x(),y,p.z(),size[0],size[1],size[2],p.seed());
-            var fit=MonumentalPalace.fit(spec,terrain,24);
+            var fit=MonumentalPalace.fit(spec,terrain,32);
             if(fit.isPresent()){chosen=spec;royal=fit.get();break;}
         }
         if(chosen==null)return Optional.empty();
