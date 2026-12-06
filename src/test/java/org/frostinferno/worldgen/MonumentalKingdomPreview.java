@@ -69,8 +69,16 @@ public final class MonumentalKingdomPreview {
             System.out.println(report);Files.writeString(out.resolve("city-"+i+".txt"),report);
             var palette=new EnumMap<StoneArchitecture.Stone,Integer>(StoneArchitecture.Stone.class);
             for(var material:blocks.values())palette.merge(material,1,Integer::sum);
-            for(var material:StoneArchitecture.Stone.values())if(i==1&&!palette.containsKey(material))
+            for(var material:StoneArchitecture.Stone.values())if(i==1&&material.ordinal()<=StoneArchitecture.Stone.DEEPSLATE_BRICK_WALL.ordinal()&&!palette.containsKey(material))
                 throw new AssertionError("Missing architectural palette material "+material);
+            int metal=0,lights=0;
+            for(var e:blocks.entrySet())if(e.getValue()==StoneArchitecture.Stone.ANVIL||e.getValue()==StoneArchitecture.Stone.CAULDRON||e.getValue()==StoneArchitecture.Stone.SOUL_LANTERN){
+                var q=e.getKey();var support=blocks.get(new Pos(q.x(),q.y()-1,q.z()));
+                if(support==null||!support.fullCube())throw new AssertionError("Unsupported ornament "+q);
+                if(e.getValue()==StoneArchitecture.Stone.SOUL_LANTERN)lights++;else metal++;
+            }
+            if(metal>96||lights>96)throw new AssertionError("Excessive metal salvage or lighting");
+            System.out.println("MONUMENTAL_ORNAMENTS metal="+metal+" lights="+lights);
             System.out.println("MONUMENTAL_STONE_PALETTE "+palette);
             Files.writeString(out.resolve("city-"+i+"-palette.txt"),palette.toString());
             PreviewExport.render(blocks,out.resolve("city-"+i+".png"),"Adaptive monumental city prototype "+i+" - "+city.districts().size()+" districts");
