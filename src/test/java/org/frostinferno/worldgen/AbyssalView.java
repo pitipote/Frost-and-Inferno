@@ -152,7 +152,8 @@ final class AbyssalView {
             long h=(hit.x*73428767L)^(hit.y*131071L)^(hit.z*912931L);
             shade*=.90+(h&15)*.01;
             double fog=1-Math.exp(-hit.distance/250.0);
-            image.setRGB(x,y,blend(rgb(hit.type),shade,hit.type<0?1:fog));
+            int color=hit.type==0?LabRockPalette.column(field.profile().seed(),hit.x,hit.z).at(hit.y).rgb:rgb(hit.type);
+            image.setRGB(x,y,blend(color,shade,hit.type<0?1:fog));
         }
         var g=image.createGraphics();g.setColor(new Color(10,15,20,180));g.fillRect(0,height-50,width,50);
         g.setColor(Color.WHITE);g.setFont(new Font("SansSerif",Font.PLAIN,16));
@@ -180,6 +181,49 @@ final class AbyssalView {
             if(best==null||score>best.score)best=new Camera(eye,target,score);
         }
         return best;
+    }
+    /** Uninhabited field views isolate geology and use actual generated
+     * air/rock occupancy and the same palette as ArchitectureLab.place. */
+    static void exportGeology(MonumentalCavern.Field field,Path out)throws Exception{
+        var empty=new CityBlueprint.SurveyedCity(java.util.List.of(),java.util.List.of(),
+            new CityBlueprint.Piece(Map.of(),Set.of(),Set.of()));
+        var scene=new AbyssalView(field,empty);var p=field.profile();
+        int n=0;
+        for(int[] direction:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+            Camera best=null;
+            for(int radius:new int[]{105,140,175,210})for(int offset:new int[]{-100,-50,0,50,100})
+                for(int height:new int[]{-210,-160,-110,-65}){
+                    var eye=new Vec(p.x()+direction[0]*radius-direction[1]*offset+.5,p.y()+height+.5,
+                        p.z()+direction[1]*radius+direction[0]*offset+.5);
+                    if(scene.cell((int)Math.floor(eye.x),(int)Math.floor(eye.y),(int)Math.floor(eye.z))>=0)continue;
+                    var target=new Vec(p.x()-direction[0]*55,p.y()-40,p.z()-direction[1]*55);
+                    var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();var up=right.cross(f).unit();
+                    double score=0;int distant=0,near=0;
+                    for(int u=-3;u<=3;u++)for(int v=-2;v<=2;v++){
+                        var hit=scene.ray(eye,f.add(right.scale(u*.19)).add(up.scale(v*.16)).unit(),450);
+                        if(hit.distance<12)near++;
+                        if(hit.distance>75)distant++;
+                        score+=Math.min(220,hit.distance)/35;
+                    }
+                    if(near>4||distant<10)continue;
+                    score+=distant*2-near*12;
+                    if(best==null||score>best.score)best=new Camera(eye,target,score);
+                }
+            if(best!=null)scene.render(best,out.resolve("geology-"+(n++)+".png"));
+        }
+        if(n<2)throw new AssertionError("Insufficient open geological vistas");
+        var counts=new EnumMap<LabRockPalette.Rock,Integer>(LabRockPalette.Rock.class);
+        int multi=0;
+        for(int x=-320;x<=320;x+=4)for(int z=-280;z<=280;z+=4){
+            if(field.intervals(x,z).size()>1)multi++;
+            var palette=LabRockPalette.column(p.seed(),x,z);
+            for(var c:field.intervals(x,z))for(int y:new int[]{c.floor(),c.roof()}){
+                counts.merge(palette.at(y),1,Integer::sum);
+            }
+        }
+        if(counts.size()!=LabRockPalette.Rock.values().length||multi==0)
+            throw new AssertionError("Geological diversity missing: "+counts+" multi="+multi);
+        System.out.println("LAB_GEOLOGY_PASS views="+n+" materials="+counts+" multiIntervalColumns="+multi);
     }
     static void export(MonumentalCavern.Field field,CityBlueprint.SurveyedCity city,Path out)throws Exception{
         var scene=new AbyssalView(field,city);
