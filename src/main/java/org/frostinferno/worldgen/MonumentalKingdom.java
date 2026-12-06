@@ -148,6 +148,51 @@ public final class MonumentalKingdom {
                 }
             }
         }
+        // Open-sided monumental loggia above a deep span. The existing
+        // bridge remains the load-bearing deck; side columns grow only
+        // from extensions attached to it, never from empty air.
+        void bridgeLoggia(Pos a,Pos b,int width,Map<Column,Integer> deck,
+                Map<Pos,Stone> masonry,Set<Pos> open){
+            int dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.max(Math.abs(dx),Math.abs(dz));
+            boolean alongX=Math.abs(dx)>=Math.abs(dz);
+            if(dist<34||Math.min(Math.abs(dx),Math.abs(dz))>dist/5)return;
+            for(int start=6;start+24<dist-5;start+=24){
+                int cx=a.x()+(int)Math.round(dx*(start+12)/(double)dist);
+                int cz=a.z()+(int)Math.round(dz*(start+12)/(double)dist);
+                Integer base=deck.get(new Column(cx,cz));
+                int floor=terrain.floor(cx,cz);
+                if(base==null||floor==Integer.MAX_VALUE||base-floor<32)continue;
+                Map<Pos,Stone> additions=new HashMap<>();
+                boolean valid=true;
+                for(int i=start;i<=start+24&&valid;i++){
+                    int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
+                    Integer y=deck.get(new Column(x,z));
+                    if(y==null||Math.abs(y-base)>2){valid=false;break;}
+                    int bay=(i-start)%8;
+                    // Taller openings with stepped arch shoulders.
+                    for(int side:new int[]{-1,1}){
+                        int w=side*(width+1),xx=x+(alongX?0:w),zz=z+(alongX?w:0);
+                        for(int h=0;h<=7;h++){
+                            boolean solid=h==0||h==7||bay==0||bay==1||
+                                (h>=5&&(bay==2||bay==7))||(h>=6&&(bay==3||bay==6));
+                            if(!solid)continue;
+                            additions.put(new Pos(xx,y+h,zz),
+                                h==0||h==7?DEEPSLATE_TILES:bay<=1?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                        }
+                    }
+                    // Shallow roof and raised spine above clear headroom.
+                    for(int w=-width;w<=width;w++)
+                        additions.put(new Pos(x+(alongX?0:w),y+7,z+(alongX?w:0)),DEEPSLATE_TILES);
+                    additions.put(new Pos(x,y+8,z),CHISELED_STONE_BRICKS);
+                }
+                if(valid)for(var q:additions.keySet()){
+                    if(!air(q)||open.contains(q)||clear.contains(q)||blocks.containsKey(q)||masonry.containsKey(q)||anchors.contains(q)){
+                        valid=false;break;
+                    }
+                }
+                if(valid){masonry.putAll(additions);return;}
+            }
+        }
         // Continuous, cardinally walkable three-wide route. Supports are
         // sampled every twelve blocks and must reach actual retained rock.
         Optional<CityBlueprint.Piece> street(Pos a,Pos b,int width){return street(a,b,width,false);}
@@ -202,6 +247,7 @@ public final class MonumentalKingdom {
             open.removeAll(masonry.keySet());
             if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
             bridgeDetails(a,b,width,deck,masonry,open,supports);
+            bridgeLoggia(a,b,width,deck,masonry,open);
             supports.removeAll(masonry.keySet());
             if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
             return Optional.of(new CityBlueprint.Piece(masonry,open,supports));
