@@ -26,6 +26,12 @@ def check(log: str) -> list[str]:
         errors.append("Final relic placement did not pass")
     elif int(relics[-1][0]) < 2 or int(relics[-1][1]) < 2:
         errors.append("Expected at least two accepted statues and two anchored chains")
+    spans = re.findall(r"GREAT_CHAIN_PASS .*?pillarHeights=(\d+),(\d+) links=(\d+) length=(\d+) sag=(\d+)", log)
+    if len(spans) < 2:
+        errors.append("Expected at least two accepted pylon-to-pylon chain spans")
+    for a, b, links, length, sag in spans:
+        if min(int(a), int(b)) < 30 or int(links) < 5 or int(length) < 45 or int(sag) < 10:
+            errors.append("A great chain span is insufficiently monumental")
     if "ANCIENT_RELICS_ROLLBACK" in log:
         errors.append("Relic transaction was rolled back")
     if "REFERENCE_ACROPOLIS_PREVIEW_PASS" not in log:
@@ -41,4 +47,4 @@ if __name__ == "__main__":
         for error in errors:
             print("V21_FEATURE_FAIL", error)
         raise SystemExit(1)
-    print("V21_FEATURE_PASS: seven civic types, forecourt fountain, relics, full preview")
+    print("V21_FEATURE_PASS: seven civic types, forecourt fountain, statues, suspended chain spans, full preview")
