@@ -156,7 +156,6 @@ public final class MonumentalPalace {
         hall(0,0,coreX,coreZ,hall,mid,false);
         hall(0,0,Math.max(9,coreX-5),Math.max(9,coreZ-4),mid,upper,false);
         int crownRadius=Math.max(5,Math.min(coreX-7,coreZ-5));
-        tower(0,0,crownRadius,0,false); // ground-level crown drum is replaced by the central hall interior below.
         // Crown sits above the top terrace; construct a tapered hollow roof.
         int crownTop=Math.min(h-1,upper+Math.max(8,h/7));
         int roofHeight=crownTop-upper;
@@ -175,4 +174,31 @@ public final class MonumentalPalace {
         return new Design(blocks,p(0,0,d-3),landings);
     }
     public static Design generate(Spec spec){return new MonumentalPalace(spec).build();}
+    /** Exact terrain fit: never write into host rock or unknown terrain. Every
+     * platform column is supported by natural rock or a stone foundation of
+     * bounded depth. Preserve all audited walking space as reserved air. */
+    public static Optional<CityBlueprint.Piece> fit(Spec spec,CaveSurvey.Terrain terrain,int maxFoundation) {
+        if(maxFoundation<0||maxFoundation>32)throw new IllegalArgumentException("Foundation depth");
+        var design=generate(spec);
+        var masonry=new HashMap<>(design.masonry());
+        var anchors=new HashSet<Pos>();
+        for(var p:design.masonry().keySet()) {
+            if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.AIR)return Optional.empty();
+            if(p.y()!=spec.y())continue;
+            boolean anchored=false;
+            for(int d=1;d<=maxFoundation+1;d++) {
+                var q=new Pos(p.x(),p.y()-d,p.z());
+                var material=terrain.at(q.x(),q.y(),q.z());
+                if(material==CaveSurvey.Material.ROCK){anchors.add(q);anchored=true;break;}
+                if(material!=CaveSurvey.Material.AIR||d>maxFoundation)return Optional.empty();
+                masonry.put(q,COBBLED_DEEPSLATE);
+            }
+            if(!anchored)return Optional.empty();
+        }
+        var reachable=Walkability.reachable(masonry,terrain,design.entrance());
+        if(!reachable.containsAll(design.landings()))return Optional.empty();
+        var clear=new HashSet<Pos>();
+        for(var p:reachable)for(int dy=1;dy<=2;dy++)clear.add(new Pos(p.x(),p.y()+dy,p.z()));
+        return Optional.of(new CityBlueprint.Piece(masonry,clear,anchors));
+    }
 }
