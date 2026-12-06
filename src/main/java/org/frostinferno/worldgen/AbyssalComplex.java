@@ -50,6 +50,22 @@ public final class AbyssalComplex {
                 set(sx*x,y,sz*z,corner||bay==3?POLISHED_DEEPSLATE:
                     story==1||story==9?STONE_BRICKS:DEEPSLATE_BRICKS);
             }
+            // Projecting cornices, vertical stone pilasters and deep window
+            // reveals produce a carved silhouette without filling the open bays.
+            for(int y=1;y<=roof;y++)for(int x=5;x<=end;x++)for(int z=5;z<=end;z++){
+                if(x!=5&&x!=end&&z!=5&&z!=end)continue;
+                int axis=(x==5||x==end)?z:x;
+                int bay=Math.abs(Math.floorMod(axis-mid+3,7)-3);
+                if(y%10==0||y%10==9){
+                    int xx=x==5?4:x==end?end+1:x,zz=z==5?4:z==end?end+1:z;
+                    if(y%10==0||blocks.containsKey(p(sx*x,y,sz*z)))
+                        set(sx*xx,y,sz*zz,y%10==0?STONE_BRICKS:POLISHED_DEEPSLATE);
+                }
+                if(bay==3&&Math.abs(axis-mid)>2&&y%10!=0&&blocks.containsKey(p(sx*x,y,sz*z))){
+                    int xx=x==5?4:x==end?end+1:x,zz=z==5?4:z==end?end+1:z;
+                    set(sx*xx,y,sz*zz,POLISHED_DEEPSLATE);
+                }
+            }
             // Stone cornices and recessed upper roof profiles, varying by wing.
             int style=rng.nextInt(3);
             int half=(end-5)/2;
