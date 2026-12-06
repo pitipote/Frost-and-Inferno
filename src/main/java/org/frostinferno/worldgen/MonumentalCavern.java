@@ -133,6 +133,25 @@ public final class MonumentalCavern {
                     if(Math.hypot(dx-px,dz-pz)<9+((s>>>24)&9)+3*fine)return new Column(1,0);
                 }
             }
+            // Sparse, irregularly spaced stalactites and stalagmites, rooted in
+            // the enclosing rock. Keep the entire royal skyline free of hanging stone.
+            // Single-valued roof/floor profiles preserve the cheap exact column query.
+            if(Math.hypot(dx,dz)>180 && section>0.35){
+                long sx=(long)Math.floor((dx+58)/116),sz=(long)Math.floor((dz+58)/116);
+                long h=hash(p.seed()^0x5354414c414354L^hash(sx*131)^hash(sz*173));
+                double px=sx*116+((h>>>8)&31)-15,pz=sz*116+((h>>>16)&31)-15;
+                double d=Math.hypot(dx-px,dz-pz);
+                double width=17+((h>>>24)&15)+3*fine;
+                if((h&3)!=0&&d<width){
+                    double taper=Math.pow(1-d/width,1.35);
+                    double drop=38+((h>>>32)&63);
+                    roof-=Math.min(drop,Math.max(0,roof-floor-26))*taper;
+                }
+                if((h&7)==0&&d<width*0.65){
+                    double taper=Math.pow(1-d/(width*0.65),1.5);
+                    floor+=Math.min(32+((h>>>40)&31),Math.max(0,roof-floor-26))*taper;
+                }
+            }
             int lo=Math.max(min+9,(int)Math.floor(floor));
             int hi=Math.min(Math.min(max-9,cap),(int)Math.ceil(roof));
             return new Column(lo,hi);
