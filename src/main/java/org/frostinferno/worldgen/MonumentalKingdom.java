@@ -261,7 +261,8 @@ public final class MonumentalKingdom {
             }
             int deep=0,samples=0;
             boolean candidate=terrain.profile().ry()>=170&&dist>=48&&
-                Math.min(Math.abs(dx),Math.abs(dz))<=dist/5&&Math.abs(a.y()-b.y())<=dist/8;
+                Math.min(Math.abs(dx),Math.abs(dz))<=(referenceStyle?dist/2:dist/5)&&
+                Math.abs(a.y()-b.y())<=(referenceStyle?dist/5:dist/8);
             if(candidate)for(int i=4;i<dist-4;i+=8){
                 int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
                 int floor=terrain.floor(x,z);samples++;
@@ -270,7 +271,7 @@ public final class MonumentalKingdom {
             // Preserve narrow supports on ordinary roads. A high, nearly
             // straight span gets a wider 24-block arcade only if every
             // complete arch and its foundation actually fits.
-            int[] spans=candidate&&samples>0&&deep*2>=samples?
+            int[] spans=candidate&&samples>0&&deep*(referenceStyle?3:2)>=samples?
                 (dist>=72?new int[]{36,24,12}:new int[]{24,12}):new int[]{12};
             for(int span:spans){
                 var built=new HashMap<>(masonry);
@@ -281,6 +282,33 @@ public final class MonumentalKingdom {
                     int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
                     Integer y=deck.get(new Column(x,z));
                     if(y==null||!pier(built,foot,x,y-1,z,terrain.profile().ry()>=170?180:100)){supported=false;break;}
+                    // Deep viaducts need articulated piers, not thin
+                    // unbroken cobbled shafts. Add a tapered stone jacket
+                    // only if all of it fits and remains anchored to rock.
+                    if(referenceStyle&&span>=24){
+                        int ground=terrain.floor(x,z);
+                        if(ground!=Integer.MAX_VALUE&&y-ground>28){
+                            var jacket=new HashMap<Pos,Stone>();var roots=new HashSet<Pos>();
+                            boolean valid=true;int drop=y-ground;
+                            for(int off=-2;off<=2&&valid;off++)for(int cross=-2;cross<=2&&valid;cross++){
+                                if(Math.abs(off)+Math.abs(cross)>3||off==0&&cross==0)continue;
+                                int xx=x+(Math.abs(dx)>=Math.abs(dz)?off:cross);
+                                int zz=z+(Math.abs(dx)>=Math.abs(dz)?cross:off);
+                                // Chamfered foot and capital, slender middle.
+                                for(int yy=y-1;yy>=ground-8;yy--){
+                                    int depth=y-yy;
+                                    int radius=depth<=5||yy-ground<=7?2:1;
+                                    if(Math.abs(off)>radius||Math.abs(cross)>radius)continue;
+                                    var q=new Pos(xx,yy,zz);var m=terrain.at(xx,yy,zz);
+                                    if(m==CaveSurvey.Material.ROCK){roots.add(q);break;}
+                                    if(m!=CaveSurvey.Material.AIR||open.contains(q)||clear.contains(q)||
+                                        blocks.containsKey(q)&&!built.containsKey(q)){valid=false;break;}
+                                    jacket.put(q,depth%16==0?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                                }
+                            }
+                            if(valid&&!roots.isEmpty()){jacket.forEach(built::putIfAbsent);foot.addAll(roots);}
+                        }
+                    }
                     if(i==dist)break;
                 }
                 if(!supported)continue;
