@@ -136,14 +136,22 @@ final class HangingQuarters {
             // the face. The corbel ends in natural cliff rock, not a pole.
             int rooted=0;
             for(int u=-h+1;u<h;u+=4){
-                boolean meets=false;
+                var corbel=new LinkedHashSet<Pos>();Pos root=null;
                 for(int k=0;k<8;k++){
                     var q=p(u,-1-k,f-2+k);
-                    if(rock(t,q)&&!cuts.contains(q)){anchors.add(q);meets=true;break;}
+                    if(rock(t,q)&&!cuts.contains(q)){root=q;break;}
                     if(!air(t,q))break;
-                    set(q,k<2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS,false);
+                    corbel.add(q);
+                    // Join consecutive steps by a face, not just a corner.
+                    var shoulder=p(u,-1-k,f-1+k);
+                    if(rock(t,shoulder)&&!cuts.contains(shoulder)){root=shoulder;break;}
+                    if(!air(t,shoulder))break;
+                    corbel.add(shoulder);
                 }
-                if(meets)rooted++;
+                if(root!=null){
+                    for(var q:corbel)set(q,DEEPSLATE_BRICKS,false);
+                    anchors.add(root);rooted++;
+                }
             }
             if(rooted<2||!valid)return Optional.empty();
             for(int u=-h;u<=h;u++){
@@ -210,6 +218,16 @@ final class HangingQuarters {
             }
         }
         candidates.sort(Comparator.comparingInt((Site s)->s.distance).thenComparingLong(Site::rank));
+        // Round-robin height bands and sides so the attempt budget is
+        // not exhausted on one particularly crowded upper terrace.
+        var bands=new TreeMap<String,ArrayDeque<Site>>();
+        for(var s:candidates){
+            String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.start.y(),15);
+            bands.computeIfAbsent(key,k->new ArrayDeque<>()).add(s);
+        }
+        candidates.clear();
+        while(bands.values().stream().anyMatch(q->!q.isEmpty()))
+            for(var queue:bands.values())if(!queue.isEmpty())candidates.add(queue.removeFirst());
         var accepted=new ArrayList<Pos>();int attempts=0;
         for(var s:candidates){
             if(accepted.size()>=limit||attempts>=420)break;
