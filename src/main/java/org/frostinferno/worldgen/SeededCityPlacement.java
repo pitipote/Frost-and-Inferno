@@ -127,7 +127,11 @@ public final class SeededCityPlacement {
             var p=e.getKey();
             if(!safe(chunk,p,protectedAt))return reject(chunk,p,"masonry "+unsafeReason(chunk,p,protectedAt));
             var s=chunk.getBlockState(pos(p));
-            if(s.equals(CityPlacement.material(e.getValue())))continue;
+            var intended=CityPlacement.material(e.getValue());
+            if(s.equals(intended))continue;
+            // During generation, neighboring stone can update the shape of
+            // a previously placed stair or wall. Do not reject its fragment.
+            if(!e.getValue().fullCube()&&s.is(intended.getBlock())){writes.put(p,intended);continue;}
             if(!excavatableOrVoid(s))return reject(chunk,p,"non-excavatable masonry "+s);
             writes.put(p,CityPlacement.material(e.getValue()));
         }
