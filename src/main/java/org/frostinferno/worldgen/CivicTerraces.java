@@ -130,12 +130,13 @@ final class CivicTerraces {
             return Optional.of(result);
         }
     }
-    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity initial,MonumentalCavern.Field terrain){
+    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity initial,MonumentalCavern.Field terrain,Set<CivicCore.Use> already){
         var city=initial;int count=0;
         for(var use:new CivicCore.Use[]{CivicCore.Use.ARENA,CivicCore.Use.FOUNTAIN_SQUARE,CivicCore.Use.MARKET,CivicCore.Use.COUNCIL,CivicCore.Use.ARCHIVE,CivicCore.Use.CISTERN,CivicCore.Use.GUARD}){
+            if(already.contains(use))continue;
             var survey=new Survey(city,terrain);boolean placed=false;
             int height=use==CivicCore.Use.COUNCIL?34:use==CivicCore.Use.ARCHIVE?30:26;
-            for(int radius:use==CivicCore.Use.ARENA?new int[]{24,20,18}:new int[]{20,18,16}){
+            for(int radius:use==CivicCore.Use.ARENA?new int[]{24,20,18}:new int[]{20,18,16,14}){
                 var options=survey.candidates(radius);int attempts=0;
                 for(var candidate:options){
                     if(attempts++>=160)break;
@@ -146,6 +147,6 @@ final class CivicTerraces {
                 if(placed)break;
             }
         }
-        System.out.println("CIVIC_TERRACE_SUMMARY accepted="+count+" planned=7");return city;
+        System.out.println("CIVIC_TERRACE_SUMMARY accepted="+count+" already="+already.size()+" total="+(count+already.size())+" planned=7");return city;
     }
 }
