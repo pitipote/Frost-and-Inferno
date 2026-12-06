@@ -88,6 +88,10 @@ public final class NativeDecorationGuard {
                 &&p.getZ()>=b.minZ()-3&&p.getZ()<=b.maxZ()+3)return true;
         return false;
     }
+    public static boolean permitsActive(BlockPos p,BlockState state){
+        var ctx=ACTIVE.get();
+        return ctx==null||!(ctx.level instanceof WorldGenRegion region)||permits(region,p,state);
+    }
     public static boolean permits(WorldGenRegion region,BlockPos p,BlockState state) {
         var ctx=ACTIVE.get();
         if(ctx==null||ctx.level!=region)return true;
