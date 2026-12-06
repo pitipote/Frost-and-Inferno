@@ -189,6 +189,20 @@ final class AbyssalView {
             scene.render(camera,out.resolve("player-view-"+(side<0?"west":"east")+".png"));
             System.out.println("ABYSSAL_PLAYER_VIEW eye="+camera.eye+" target="+camera.target+" score="+camera.score);
         }
+        // The reference is a street framed by monumental facades, not a
+        // distant view of a palace. Render that exact reachable perspective.
+        var royal=city.districts().getFirst().site();
+        var profile=field.profile();
+        var walking=Walkability.reachableCity(city,field);
+        int streetLength=royal.z()-profile.z();
+        int n=0;
+        for(int z:new int[]{royal.z(),royal.z()-streetLength/3,royal.z()-streetLength*2/3}){
+            var q=new Pos(royal.x(),royal.y(),z);
+            if(!walking.contains(q))continue;
+            var eye=new Vec(q.x()+.5,q.y()+2.62,q.z()+.5);
+            var target=new Vec(profile.x()+.5,q.y()+Math.max(14,royal.clearance()*.16),profile.z()-streetLength*.5);
+            scene.render(new Camera(eye,target,0),out.resolve("capital-street-"+(n++)+".png"));
+        }
         int count=0;
         var districts=city.districts().stream().filter(d->d.kind()!=CityPlanner.Kind.PALACE&&d.site().radius()>=24)
             .sorted(Comparator.comparingInt((CityPlanner.District d)->d.site().radius()).reversed()).toList();
