@@ -88,6 +88,7 @@ public final class MonumentalCavern {
     record Promontory(double x,double z,double ca,double sa,double width,double length,int elevation){}
     public static final class Field implements CaveSurvey.Terrain {
         private final Profile p;
+        private final boolean labRelief;
         private final int min,max;
         private final IntBinaryOperator ceiling;
         private final SeededKingdom.Reservation reservation;
@@ -109,7 +110,10 @@ public final class MonumentalCavern {
         private int lastX,lastZ;
         private Sample lastSample;
         public Field(Profile profile,int minY,int maxY,IntBinaryOperator ceiling,SeededKingdom.Reservation reservation){
-            p=profile;min=minY;max=maxY;this.ceiling=ceiling;this.reservation=reservation;
+            this(profile,minY,maxY,ceiling,reservation,false);
+        }
+        Field(Profile profile,int minY,int maxY,IntBinaryOperator ceiling,SeededKingdom.Reservation reservation,boolean labRelief){
+            p=profile;min=minY;max=maxY;this.ceiling=ceiling;this.reservation=reservation;this.labRelief=labRelief;
             var r=new SplittableRandom(p.seed()^0x75A385L);
             rotation=r.nextDouble(0,Math.PI*2);
             rotationCos=Math.cos(rotation);rotationSin=Math.sin(rotation);
@@ -295,6 +299,25 @@ public final class MonumentalCavern {
                 double fade=smooth((Math.hypot(dx,dz)-180)/35)*smooth((section-0.35)/0.15);
                 roof-=Math.min(hanging*fade,Math.max(0,roof-floor-26));
                 floor+=Math.min(rising*fade,Math.max(0,roof-floor-26));
+            }
+            // Reference Lab: separate the royal spine into stepped side
+            // buttresses. Deep ravines frame its outer faces, rather than
+            // leaving an enormous flat apron beneath the entire city.
+            if(labRelief){
+                double ax=Math.abs(dx),front=dz-20;
+                double shoulder=smooth((ax-39)/17)*(dx>0?20:10);
+                double outer=smooth((ax-88)/28)*smooth((144-ax)/22);
+                double fore=smooth((front-40)/24)*smooth((120-front)/26);
+                double rear=smooth((-front-69)/24)*smooth((135+front)/24);
+                double edge=Math.max(outer,Math.max(fore,rear));
+                floor-=shoulder*(1-smooth((ax-100)/38))*(1-smooth((Math.abs(front)-72)/45));
+                floor-=edge*(35+12*fractured+7*fine);
+                double hanging=0;
+                for(int sign:new int[]{-1,1}){
+                    double dist=Math.hypot((dx-sign*112)/35,(dz-56)/51);
+                    hanging=Math.max(hanging,Math.pow(Math.max(0,1-dist),1.2)*80);
+                }
+                roof-=Math.min(hanging,Math.max(0,roof-floor-70));
             }
             var main=bounded(floor,roof,cap);
             if(!side.open())return main;
