@@ -40,13 +40,16 @@ public abstract class MegacaveCarverMixin {
         // References also include distant/surface structures. Only protect starts intersecting
         // this chunk's underground carving interval; unrelated surface villages are harmless.
         int min=chunk.getMinY(), max=min+chunk.getHeight()-1;
+        boolean abyssal=MegacaveField.isAbyssal(cave);
+        // Never clip a deep profile into a shallow or incompatible dimension.
+        if(abyssal&&(min>cave.y()-cave.ry()-16||max<cave.y()+cave.ry()+16))return;
         int low=Math.max(min+8,cave.y()-(int)Math.ceil(cave.ry()*1.16));
         int high=Math.min(max-8,cave.y()+(int)Math.ceil(cave.ry()*1.16));
         // The bounding box of an entire mineshaft can span many empty chunks.
         // Protect each real structure piece (plus a two-block shell), not empty space
         // inside the aggregate bounding box. Keep the same mask for masonry placement.
         if(high<low)return;
-        boolean dry=CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
+        boolean dry=abyssal||(CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves"));
         var envelope=dry?new CaveEnvelope(x0,z0,low,high,
             (x,y,z)->MegacaveField.shouldCarve(cave,x,y,z,320,min,max)):null;
         boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
@@ -117,9 +120,11 @@ public abstract class MegacaveCarverMixin {
         if(dry&&(sealed>0||drained>0)&&Boolean.getBoolean("frostinferno.worldgenDebug"))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_DRY_CAVE chunk {},{} sealed={} drained={}",x0,z0,sealed,drained);
         boolean placed=false;
-        if(CitySurveyCoordinator.enabled())
-            CitySurveyCoordinator.record(region.getLevel(),cave,x0,z0,min,chunk.getHeight(),protectedBlocks);
-        else placed=CityPlacement.place(chunk,cave,protectedAt);
+        if(MegacaveField.hasKingdom(cave)) {
+            if(CitySurveyCoordinator.enabled())
+                CitySurveyCoordinator.record(region.getLevel(),cave,x0,z0,min,chunk.getHeight(),protectedBlocks);
+            else if(!abyssal) placed=CityPlacement.place(chunk,cave,protectedAt);
+        }
         if(Boolean.getBoolean("frostinferno.worldgenDebug")&&(carved>0||placed))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_WORLDGEN chunk {},{} carved={} city={}",x0,z0,carved,placed);
     }
