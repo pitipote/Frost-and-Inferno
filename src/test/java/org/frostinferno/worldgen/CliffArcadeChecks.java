@@ -43,7 +43,14 @@ public final class CliffArcadeChecks {
             var carved=(CaveSurvey.Terrain)(x,y,z)->tr.excavations().contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
             var floors=Walkability.reachable(tg.blocks(),carved,tall.root());
             if(!floors.containsAll(tall.landings()))throw new AssertionError("Multi-level stair disconnected");
-            if(tall.landings().size()!=levels*2)throw new AssertionError("Missing floor audit");
+            if(tall.landings().size()<levels*2)throw new AssertionError("Missing floor audit");
+            long balconies=tall.landings().stream().filter(q->q.x()<8&&q.y()>0).count();
+            if(balconies==0)throw new AssertionError("Missing connected cliff overlook");
+            for(var q:tall.landings())if(q.x()<8&&q.y()>0){
+                if(!tg.blocks().containsKey(q)||!floors.contains(q))
+                    throw new AssertionError("Disconnected balcony floor");
+            }
+            System.out.println("CLIFF_BALCONY_PASS levels="+levels+" balconies="+balconies);
             for(var p:tr.excavations())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Invalid cut");
             for(var p:tr.retainedShell())if(terrain.at(p.x(),p.y(),p.z())!=CaveSurvey.Material.ROCK)throw new AssertionError("Invalid shell");
             PreviewExport.render(tg.blocks(),out.resolve("arcade-"+levels+"-levels.png"),levels+"-storey excavated gallery");
