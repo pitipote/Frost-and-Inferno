@@ -55,7 +55,7 @@ public abstract class MegacaveCarverMixin {
         // References also include distant/surface structures. Only protect starts intersecting
         // this chunk's underground carving interval; unrelated surface villages are harmless.
         int min=chunk.getMinY(), max=min+chunk.getHeight()-1;
-        int extent=monumental.isPresent()?cave.ry()+44:(int)Math.ceil(cave.ry()*1.16);
+        int extent=monumental.isPresent()?cave.ry()+64:(int)Math.ceil(cave.ry()*1.16);
         int low=Math.max(min+8,cave.y()-extent);
         int high=Math.min(max-8,cave.y()+extent);
         // The bounding box of an entire mineshaft can span many empty chunks.
