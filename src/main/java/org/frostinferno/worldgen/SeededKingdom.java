@@ -37,9 +37,29 @@ public final class SeededKingdom {
         parts.forEach((k,p)->result.put(k,p.freeze()));
         return new Plan(cave,city,result);
     }
+    /** Generator-derived ceiling per 16x16 tile. Used on both sides of
+     * chunk borders during carving and planning; the extra 12 blocks of
+     * margin account for variation between base height and real surface. */
+    public static final class SurfaceCaps {
+        private final Surface surface;
+        private final Map<ChunkKey,Integer> caps=new HashMap<>();
+        public SurfaceCaps(Surface surface){this.surface=Objects.requireNonNull(surface);}
+        public int cap(int x,int z) {
+            var key=new ChunkKey(Math.floorDiv(x,16),Math.floorDiv(z,16));
+            return caps.computeIfAbsent(key,k->{
+                int top=Integer.MAX_VALUE;
+                for(int dz:new int[]{0,4,8,12,15})for(int dx:new int[]{0,4,8,12,15})
+                    top=Math.min(top,surface.height(k.x()*16+dx,k.z()*16+dz));
+                return top-36;
+            });
+        }
+        public boolean inside(MegacaveField.Cavern cave,int x,int y,int z,int minY,int maxY) {
+            return MegacaveField.shouldCarve(cave,x,y,z,cap(x,z)+24,minY,maxY);
+        }
+    }
     /** Forecast the same dry envelope used during carving. The surface height
      * is sampled from the active generator, not from chunks or player edits.
-     * Each 16x16 tile uses the minimum of nine samples plus a safety margin.
+     * Each 16x16 tile uses the minimum of 25 samples plus a safety margin.
      */
     public static TerrainSnapshot forecast(MegacaveField.Cavern cave,int minY,int maxY,Surface surface) {
         return forecast(cave,minY,maxY,surface,(x,y,z)->false);
@@ -49,21 +69,19 @@ public final class SeededKingdom {
         int low=Math.max(minY+8,cave.y()-cave.ry()-6),high=Math.min(maxY-8,cave.y()+cave.ry()+6);
         if(high-low<48)throw new IllegalArgumentException("Insufficient geological height");
         var bounds=new CaveSurvey.Bounds((cx-r)*16,low,(cz-r)*16,(cx+r+1)*16-1,high,(cz+r+1)*16-1);
+        var caps=new SurfaceCaps(surface);
         int[] tops=new int[225];
         CaveEnvelope[] envelopes=new CaveEnvelope[225];
         int i=0;
         for(int z=cz-r;z<=cz+r;z++)for(int x=cx-r;x<=cx+r;x++,i++) {
-            int top=Integer.MAX_VALUE;
-            for(int dz:new int[]{0,8,15})for(int dx:new int[]{0,8,15})
-                top=Math.min(top,surface.height(x*16+dx,z*16+dz));
-            tops[i]=top-28;
+            tops[i]=caps.cap(x*16,z*16);
             envelopes[i]=new CaveEnvelope(x*16,z*16,low,high,
-                (a,b,c)->MegacaveField.shouldCarve(cave,a,b,c,320,minY,maxY));
+                (a,b,c)->caps.inside(cave,a,b,c,minY,maxY));
         }
         return TerrainSnapshot.captureCells(bounds,(x,y,z)->{
             int k=(Math.floorDiv(z,16)-cz+r)*15+Math.floorDiv(x,16)-cx+r;
             if(y>tops[k]||reservation.blocked(x,y,z))return TerrainSnapshot.BLOCKED;
-            return envelopes[k].zone(x,y,z)==CaveEnvelope.Zone.INTERIOR&&y<tops[k]
+            return envelopes[k].zone(x,y,z)==CaveEnvelope.Zone.INTERIOR
                 ?TerrainSnapshot.AIR:TerrainSnapshot.PLAIN_ROCK;
         });
     }
