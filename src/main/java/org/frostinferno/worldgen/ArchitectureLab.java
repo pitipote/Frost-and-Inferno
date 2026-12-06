@@ -14,12 +14,11 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 public final class ArchitectureLab {
     private ArchitectureLab(){}
     static final MonumentalCavern.Profile PROFILE=new MonumentalCavern.Profile(0,-470,0,400,170,325,42);
-    private static MonumentalCavern.Field field(){
+    static MonumentalCavern.Field field(){
         return new MonumentalCavern.Field(PROFILE,-1024,1023,(x,z)->-160,(x,y,z)->false);
     }
     private static final class Plan {
-        static final SeededKingdom.Plan CITY=MonumentalKingdom.plan(field())
-            .orElseThrow(()->new IllegalStateException("Architecture Lab: current kingdom failed to fit the reference cave"));
+        static final SeededKingdom.Plan CITY=ReferenceAcropolis.plan(field());
     }
     public static boolean matches(ChunkGenerator generator,LevelHeightAccessor height){
         return generator instanceof FlatLevelSource&&height.getMinY()==-1024&&height.getHeight()==2048;
