@@ -35,6 +35,7 @@ jobs:
       - name: Run actual Living Geology amplified-world integration
         env:
           FROST_FULL_AUDIT: 'true'
+          FROST_CHUNK_TIMEOUT: '300'
           FROST_LIVING_GEOLOGY_ZIP: 'build/fixtures/living-geology-v4.zip'
           JAVA_TOOL_OPTIONS: '-Dfrostinferno.nativeCities=true -Dfrostinferno.monumentalCities=true -Dfrostinferno.worldgenDebug=true -Dfrostinferno.exportSeededPlan=true'
         run: |
