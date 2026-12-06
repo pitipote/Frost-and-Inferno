@@ -30,14 +30,22 @@ public final class VanillaReservations {
     public static SeededKingdom.Reservation predict(RegistryAccess registries,ChunkGeneratorStructureState state,
             StructureTemplateManager templates,NoiseBasedChunkGenerator generator,RandomState random,long seed,
             MegacaveField.Cavern cave,LevelHeightAccessor height) {
+        return predict(registries,state,templates,generator,random,seed,cave,height,7);
+    }
+    public static SeededKingdom.Reservation predict(RegistryAccess registries,ChunkGeneratorStructureState state,
+            StructureTemplateManager templates,NoiseBasedChunkGenerator generator,RandomState random,long seed,
+            MegacaveField.Cavern cave,LevelHeightAccessor height,int radius) {
+        if(radius<1||radius>36)throw new IllegalArgumentException("Invalid reservation radius");
         int cx=Math.floorDiv(cave.x(),16),cz=Math.floorDiv(cave.z(),16);
-        int x0=(cx-7)*16,z0=(cz-7)*16;
-        int y0=height.getMinY(),h=height.getHeight(),top=y0+h-1;
-        BitSet[] chunks=new BitSet[225];
+        int side=radius*2+1,extent=side*16;
+        int x0=(cx-radius)*16,z0=(cz-radius)*16;
+        int y0=Math.max(height.getMinY(),cave.y()-cave.ry()-24);
+        int top=Math.min(height.getMinY()+height.getHeight()-1,cave.y()+cave.ry()+24),h=top-y0+1;
+        BitSet[] chunks=new BitSet[side*side];
         int starts=0,pieces=0;
         for(var holder:state.possibleStructureSets()) {
             var set=holder.value();
-            for(int x=cx-15;x<=cx+15;x++)for(int z=cz-15;z<=cz+15;z++) {
+            for(int x=cx-radius-8;x<=cx+radius+8;x++)for(int z=cz-radius-8;z<=cz+radius+8;z++) {
                 if(!set.placement().isStructureChunk(state,x,z))continue;
                 var entries=new ArrayList<>(set.structures());
                 entries.removeIf(e->e.structure().value() instanceof NativeKingdomStructure);
@@ -61,13 +69,13 @@ public final class VanillaReservations {
                     starts++;
                     for(var piece:start.getPieces()) {
                         var b=piece.getBoundingBox();
-                        int bx0=Math.max(x0,b.minX()-3),bx1=Math.min(x0+239,b.maxX()+3);
-                        int bz0=Math.max(z0,b.minZ()-3),bz1=Math.min(z0+239,b.maxZ()+3);
+                        int bx0=Math.max(x0,b.minX()-3),bx1=Math.min(x0+extent-1,b.maxX()+3);
+                        int bz0=Math.max(z0,b.minZ()-3),bz1=Math.min(z0+extent-1,b.maxZ()+3);
                         int by0=Math.max(y0,b.minY()-3),by1=Math.min(top,b.maxY()+3);
                         if(bx1<bx0||bz1<bz0||by1<by0)continue;
                         pieces++;
                         for(int xx=bx0;xx<=bx1;xx++)for(int zz=bz0;zz<=bz1;zz++) {
-                            int k=((zz-z0)/16)*15+(xx-x0)/16;
+                            int k=((zz-z0)/16)*side+(xx-x0)/16;
                             var bits=chunks[k];if(bits==null){bits=new BitSet(h*256);chunks[k]=bits;}
                             int offset=Math.floorMod(zz,16)*16+Math.floorMod(xx,16);
                             for(int yy=by0;yy<=by1;yy++)bits.set((yy-y0)*256+offset);
@@ -79,8 +87,8 @@ public final class VanillaReservations {
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
             org.slf4j.LoggerFactory.getLogger("frostinferno").info("FROST_VANILLA_RESERVATIONS cave {},{} starts={} pieces={}",cave.x(),cave.z(),starts,pieces);
         return (x,y,z)->{
-            if(x<x0||x>=x0+240||z<z0||z>=z0+240||y<y0||y>top)return true;
-            var bits=chunks[((z-z0)/16)*15+(x-x0)/16];
+            if(x<x0||x>=x0+extent||z<z0||z>=z0+extent||y<y0||y>top)return true;
+            var bits=chunks[((z-z0)/16)*side+(x-x0)/16];
             return bits!=null&&bits.get((y-y0)*256+Math.floorMod(z,16)*16+Math.floorMod(x,16));
         };
     }
