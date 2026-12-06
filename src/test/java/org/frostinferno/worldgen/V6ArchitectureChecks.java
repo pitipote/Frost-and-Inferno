@@ -257,15 +257,30 @@ public final class V6ArchitectureChecks {
             PreviewExport.render(cutaway,out.resolve("vaulted-hall-"+direction[0]+".png"),"Actual carved rib vaults and recessed lights - cutaway");
             System.out.println("VAULTED_HALL_PASS bays="+bays+" lamps="+lamps);
         }
-        for(int size=0;size<2;size++){
-            var capitalSpec=size==0?new MonumentalPalace.Spec(0,-500,0,108,74,200,42):
-                new MonumentalPalace.Spec(0,-500,0,68,44,112,77);
+        var capitalProfiles=new HashSet<String>();
+        for(int size=0;size<4;size++){
+            var capitalSpec=size==1?new MonumentalPalace.Spec(0,-500,0,68,44,112,77):
+                new MonumentalPalace.Spec(0,-500,0,108,74,200,42+size);
+
             var capital=FusedCapital.generate(capitalSpec);
             var reachableCapital=Walkability.reachable(capital.blocks(),empty,capital.root());
             var missing=capital.landings().stream().filter(q->!reachableCapital.contains(q)).toList();
-            if(capital.wings()!=6||capital.galleries()<2||!missing.isEmpty())
+            if(capital.wings()<6||capital.wings()>8||capital.galleries()<2||!missing.isEmpty())
                 throw new AssertionError("Fused capital missing public levels: "+missing);
             if(!capital.equals(FusedCapital.generate(capitalSpec)))throw new AssertionError("Non-deterministic capital");
+            // Compare exterior volume profiles at multiple heights, not
+            // merely differences in stone texture or random props.
+            var profile=new StringBuilder();
+            for(int y=16;y<capitalSpec.height();y+=16)
+                for(int z=-capitalSpec.halfDepth();z<=capitalSpec.halfDepth();z+=8){
+                    int left=0,right=0;
+                    for(int x=8;x<=capitalSpec.halfWidth();x++){
+                        if(capital.blocks().containsKey(new Pos(-x,capitalSpec.y()+y,z)))left=x;
+                        if(capital.blocks().containsKey(new Pos(x,capitalSpec.y()+y,z)))right=x;
+                    }
+                    profile.append(left).append('/').append(right).append(';');
+                }
+            if(!capitalProfiles.add(profile.toString()))throw new AssertionError("Repeated capital massing");
             PreviewExport.render(capital.blocks(),out.resolve("fused-capital-"+size+".png"),
                 "Continuous monumental inhabited capital - actual block geometry");
             System.out.println("FUSED_CAPITAL_PASS wings="+capital.wings()+" galleries="+capital.galleries()+
