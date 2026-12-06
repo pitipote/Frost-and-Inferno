@@ -47,6 +47,7 @@ public final class MonumentalKingdom {
         final List<Hub> hubs=new ArrayList<>();
         boolean referenceStyle;
         CivicCore.Use civicUse;
+        final EnumSet<CivicCore.Use> civicPlaced=EnumSet.noneOf(CivicCore.Use.class);
         final Map<String,Integer> civicRejects=new TreeMap<>();
         boolean civicReject(String reason){if(civicUse!=null)civicRejects.merge(reason,1,Integer::sum);return false;}
         int civicFloor(int x,int z,int radius){
@@ -67,7 +68,7 @@ public final class MonumentalKingdom {
                 int y=civicFloor(x,z,radius);
                 if(y==Integer.MAX_VALUE)return civicReject("terrain");
                 boolean ok=addDistrictAt(x,z,y,radius,height,CityPlanner.Kind.HALL,true);
-                if(ok)System.out.println("CIVIC_CORE_PASS type="+use+" x="+x+" z="+z+" radius="+radius);
+                if(ok){civicPlaced.add(use);System.out.println("CIVIC_CORE_PASS type="+use+" x="+x+" z="+z+" radius="+radius);}
                 return ok;
             }finally{civicUse=null;}
         }
@@ -613,6 +614,33 @@ public final class MonumentalKingdom {
                 for(var q:edgeFloors)if(used.add(Math.floorDiv(q.z(),12)))
                     b.hubs.add(new Hub(q,0,2));
             }
+            // Public civic precincts form the intermediate-scale urban
+            // fabric around the palace, ahead of the residential infill.
+            var civicSites=new ArrayList<int[]>();
+            for(var q:options){
+                int y=terrain.floor(q.x(),q.z());
+                if(y!=Integer.MAX_VALUE&&Math.hypot(q.x()-p.x(),q.z()-p.z())<=255)
+                    civicSites.add(new int[]{q.x(),q.z(),y});
+            }
+            // Sample closer side courts and the forecourt, including
+            // positions missed by the sparse radial outer-city survey.
+            for(int x=-190;x<=190;x+=12)for(int z=-160;z<=185;z+=12){
+                if(Math.abs(x)<85&&z>-65&&z<60)continue;
+                int xx=p.x()+x,zz=p.z()+z,y=terrain.floor(xx,zz);
+                if(y!=Integer.MAX_VALUE)civicSites.add(new int[]{xx,zz,y});
+            }
+            // The low and upper rock shelves can be very uneven. Use
+            // actual reachable public floors as additional road junctions.
+            var civicHubCells=new HashSet<String>();
+            for(var q:reached.stream().sorted(ORDER.thenComparingInt(Pos::y)).toList()){
+                int dx=q.x()-p.x(),dz=q.z()-p.z();
+                if(Math.abs(dx)<63&&dz<50&&dz>-55)continue;
+                if(q.y()>root.y()+15||q.y()<root.y()-25)continue;
+                if(!blocksOnEdge(b,q,reached))continue;
+                String cell=Math.floorDiv(q.x(),9)+":"+Math.floorDiv(q.y(),10)+":"+Math.floorDiv(q.z(),9);
+                if(civicHubCells.add(cell))b.hubs.add(new Hub(q,0,1));
+            }
+            b.civicPrecincts(civicSites);
             int flankMonuments=0;
             for(int side:new int[]{-1,1}){
                 int cx=side*(side<0?169:182),cz=side<0?-42:64;
@@ -658,7 +686,7 @@ public final class MonumentalKingdom {
             var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors),base.rockWorks());
             if(!Walkability.audit(city,terrain).complete())city=base;
             int lower=city.districts().size()-1;
-            city=CivicTerraces.enrich(city,terrain);
+            city=CivicTerraces.enrich(city,terrain,city==base?Set.of():b.civicPlaced);
             city=HangingQuarters.enrich(city,terrain,8);
             city=HangingQuarters.enrich(city,terrain,3,true);
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
@@ -760,6 +788,9 @@ public final class MonumentalKingdom {
         }
         sites.sort(Comparator.comparingDouble((SiteOption q)->q.distance()-Math.min(70,q.relief())*.75)
             .thenComparingInt(SiteOption::x).thenComparingInt(SiteOption::z));
+        var civicSites=new ArrayList<int[]>();
+        for(var q:sites)if(q.distance()<235)civicSites.add(new int[]{q.x(),q.z(),q.floor()});
+        b.civicPrecincts(civicSites);
         int ensembleBudget=Math.max(10,Math.min(28,p.rx()*p.rz()/8500));
         int attempts=0,major=0;
         for(var q:sites){
@@ -828,7 +859,7 @@ public final class MonumentalKingdom {
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
         if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
         stage("initial-audit",start);start=System.nanoTime();
-        city=CivicTerraces.enrich(city,terrain);
+        city=CivicTerraces.enrich(city,terrain,b.civicPlaced);
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),16);
         stage("cliffs",start);start=System.nanoTime();
         // Do not refill the core with isolated terrace houses.
