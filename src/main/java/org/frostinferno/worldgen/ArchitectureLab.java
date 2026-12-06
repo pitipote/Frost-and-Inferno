@@ -17,8 +17,11 @@ public final class ArchitectureLab {
     static MonumentalCavern.Field field(){
         return new MonumentalCavern.Field(PROFILE,-1024,1023,(x,z)->-160,(x,y,z)->false);
     }
+    static SeededKingdom.Plan city(MonumentalCavern.Field field){
+        return MonumentalKingdom.referenceLowerCity(ReferenceAcropolis.plan(field),field);
+    }
     private static final class Plan {
-        static final SeededKingdom.Plan CITY=ReferenceAcropolis.plan(field());
+        static final SeededKingdom.Plan CITY=city(field());
     }
     public static boolean matches(ChunkGenerator generator,LevelHeightAccessor height){
         return generator instanceof FlatLevelSource&&height.getMinY()==-1024&&height.getHeight()==2048;
