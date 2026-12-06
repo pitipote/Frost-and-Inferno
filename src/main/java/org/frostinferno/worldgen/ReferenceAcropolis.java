@@ -1,0 +1,181 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** Reference-first composition: a narrow ascending street between two
+ * banks of interconnected, human-scaled arcaded halls and domed pavilions.
+ * Windows span real storeys, not a grid of openings across a huge shell. */
+public final class ReferenceAcropolis {
+    private ReferenceAcropolis(){}
+    public record Design(Map<Pos,Stone> blocks,Pos root,List<Pos> landings){}
+    private static final class Builder{
+        final Map<Pos,Stone> blocks=new HashMap<>();
+        final List<Pos> landings=new ArrayList<>();
+        final int ox,oy,oz;
+        Builder(int x,int y,int z){ox=x;oy=y;oz=z;}
+        Pos p(int x,int y,int z){return new Pos(ox+x,oy+y,oz+z);}
+        void put(int x,int y,int z,Stone m){blocks.put(p(x,y,z),m);}
+        void clear(int x,int y,int z){blocks.remove(p(x,y,z));}
+        void floor(int x0,int x1,int z0,int z1,int y){
+            for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)put(x,y,z,DEEPSLATE_TILES);
+        }
+        void path(int x0,int x1,int z0,int z1,int y){
+            floor(x0,x1,z0,z1,y);
+            for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)for(int k=1;k<=3;k++)clear(x,y+k,z);
+        }
+        void tread(int x,int y,int z){put(x,y,z,POLISHED_DEEPSLATE);for(int a=1;a<=3;a++)clear(x,y+a,z);}
+        void stair(int cx,int cz,int base,int levels){
+            for(int l=0;l<levels;l++){
+                int y=base+l*10;
+                for(int k=0;k<=5;k++){
+                    tread(cx-2+k,y+k,cz-2);
+                    tread(cx+3-k,y+5+k,cz+2);
+                }
+                for(int z=cz-2;z<=cz+2;z++){tread(cx+3,y+5,z);tread(cx-2,y+10,z);}
+                landings.add(p(cx-2,y+10,cz));
+            }
+        }
+        boolean window(int axis,int y,int pitch,int level){
+            int bay=Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2);
+            return y>=1&&y<=8&&bay<=(y<=6?1:y==7?1:0);
+        }
+        void hall(int x0,int x1,int z0,int z1,int base,int levels,int roofStyle){
+            int cx=(x0+x1)/2,cz=(z0+z1)/2,top=base+levels*10;
+            for(int l=0;l<=levels;l++){
+                int y=base+l*10;floor(x0,x1,z0,z1,y);
+                for(int x=x0-2;x<=x1+2;x++)for(int z=z0-2;z<=z1+2;z++){
+                    int dist=Math.max(Math.max(x0-x,x-x1),Math.max(z0-z,z-z1));
+                    if(dist==1){put(x,y,z,POLISHED_DEEPSLATE);if(l>0)put(x,y-1,z,DEEPSLATE_BRICKS);}
+                    if(dist==2&&l>0)put(x,y,z,DEEPSLATE_BRICK_SLAB);
+                }
+            }
+            for(int y=base+1;y<top;y++){
+                int local=(y-base)%10;if(local==0)continue;
+                for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                    boolean ex=x==x0||x==x1,ez=z==z0||z==z1;
+                    if(!ex&&!ez)continue;
+                    int axis=ex?z-cz:x-cx;
+                    int pitch=7;
+                    if(!(ex&&ez)&&window(axis,local,pitch,0))continue;
+                    put(x,y,z,DEEPSLATE_BRICKS);
+                    // Recessed windows between paired dressed shafts,
+                    // two-layer plinths and corbel capitals.
+                    if(Math.abs(Math.floorMod(axis+3,7)-3)>=2||ex&&ez){
+                        int dx=x==x0?-1:x==x1?1:0,dz=z==z0?-1:z==z1?1:0;
+                        put(x+dx,y,z+dz,local==1||local==8?CHISELED_TUFF:POLISHED_DEEPSLATE);
+                        if(local==1||local>=8)put(x+2*dx,y,z+2*dz,DEEPSLATE_BRICKS);
+                    }
+                }
+            }
+            if(roofStyle==1){
+                for(int i=1;i<=6;i++){
+                    int a=x0+i,b=x1-i,c=z0+i/2,d=z1-i/2;
+                    if(a>b||c>d)break;
+                    for(int x=a;x<=b;x++)for(int z=c;z<=d;z++)
+                        if(x==a||x==b||z==c||z==d||i==6)put(x,top+i,z,DEEPSLATE_TILES);
+                }
+            }else{
+                for(int x=x0;x<=x1;x++)for(int z:new int[]{z0,z1})put(x,top+1,z,DEEPSLATE_BRICK_WALL);
+                for(int z=z0+1;z<z1;z++)for(int x:new int[]{x0,x1})put(x,top+1,z,DEEPSLATE_BRICK_WALL);
+            }
+            stair(cx,cz,base,levels);
+            for(int l=0;l<levels;l++){
+                int y=base+l*10;
+                VaultedHall.furnish(blocks,p(cx,y,cz+5),0,1,Math.min(7,(x1-x0)/2-2),3,10,l==0);
+                AncientInteriors.compact(blocks,p(cx,y,cz-6),4,AncientInteriors.Program.RESIDENCE);
+            }
+        }
+        boolean oct(int x,int z,int r){return Math.max(Math.abs(x),Math.abs(z))<=r&&Math.abs(x)+Math.abs(z)<=r*3/2;}
+        void disk(int cx,int cz,int y,int r,Stone m){
+            for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++)if(oct(x,z,r))put(cx+x,y,cz+z,m);
+        }
+        void pavilion(int cx,int cz,int r,int base,int levels,boolean pointed){
+            int drum=base+levels*10,top=drum+14;
+            for(int y=base;y<=top;y++){
+                int l=(y-base)%10;
+                if(y<=drum&&l==0||y==top){disk(cx,cz,y,r,DEEPSLATE_TILES);continue;}
+                for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
+                    if(!oct(x,z,r)||oct(x,z,r-1))continue;
+                    double angle=Math.atan2(z,x);
+                    double bay=Math.abs(Math.IEEEremainder(angle,Math.PI/4))/(Math.PI/8);
+                    int level=y>drum?y-drum:l;
+                    int height=y>drum?14:10;
+                    double aperture=level<=height-4?.60:level<=height-2?.38:.10;
+                    if(bay<aperture&&level<height-1)continue;
+                    put(cx+x,y,cz+z,bay>.72?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                }
+            }
+            for(int y=base+10;y<=drum;y+=10)rim(cx,cz,y,r);
+            rim(cx,cz,top,r);
+            // Dome rises directly from the colonnaded drum, with thick eaves.
+            int height=r+4;
+            for(int y=1;y<=height;y++){
+                double t=y/(double)height;
+                int rr=(int)Math.round((r+1)*(pointed?Math.pow(1-t,.66):Math.sqrt(1-t*t)));
+                for(int x=-rr;x<=rr;x++)for(int z=-rr;z<=rr;z++)
+                    if(oct(x,z,rr)&&(!oct(x,z,rr-2)||y==height))put(cx+x,top+y,cz+z,DEEPSLATE_TILES);
+            }
+            int cap=top+height;
+            disk(cx,cz,cap,2,POLISHED_DEEPSLATE);
+            for(int y=1;y<=4;y++)for(int x:new int[]{-1,1})for(int z:new int[]{-1,1})put(cx+x,cap+y,cz+z,POLISHED_DEEPSLATE);
+            disk(cx,cz,cap+5,2,DEEPSLATE_TILES);put(cx,cap+6,cz,CHISELED_TUFF);
+            stair(cx,cz,base,levels);
+        }
+        void rim(int cx,int cz,int y,int r){
+            for(int x=-r-2;x<=r+2;x++)for(int z=-r-2;z<=r+2;z++){
+                if(oct(x,z,r+1)&&!oct(x,z,r-1))put(cx+x,y-1,cz+z,POLISHED_DEEPSLATE);
+                if(oct(x,z,r+2)&&!oct(x,z,r))put(cx+x,y,cz+z,DEEPSLATE_BRICKS);
+            }
+        }
+        void gallery(int x0,int x1,int z,int y){
+            path(x0,x1,z-3,z+3,y);
+            for(int x=x0;x<=x1;x++){
+                int bay=Math.abs(Math.floorMod(x+3,7)-3);
+                for(int zz=z-3;zz<=z+3;zz++)put(x,y+9,zz,DEEPSLATE_TILES);
+                for(int zz:new int[]{z-3,z+3})for(int k=1;k<=8;k++)
+                    if(bay>=2||k>=8||k==7&&bay>=1)put(x,y+k,zz,POLISHED_DEEPSLATE);
+            }
+            landings.add(p((x0+x1)/2,y,z));
+        }
+        Design build(long seed){
+            var rng=new SplittableRandom(seed);
+            // Foreground twin buildings are related, not mirrored:
+            // a tall domed corner and long hall on each side of the street.
+            hall(-39,-8,-8,24,0,3,1);
+            pavilion(-29,21,10,0,4,true);
+            hall(-38,-8,-42,-8,0,2,0);
+            pavilion(-28,-37,11,0,3,false);
+            hall(8,38,-5,25,0,3,0);
+            pavilion(24,22,12,0,3,false);
+            hall(8,41,-43,-5,0,4,1);
+            pavilion(31,-35,9,0,4,true);
+            // The higher rear silhouette is a cluster of halls and towers,
+            // not a solitary square shaft. It shares the urban street.
+            hall(-14,14,-63,-39,0,6,1);
+            pavilion(-15,-54,10,0,6,false);
+            pavilion(15,-55,9,0,5,true);
+            // Open street framed by close monumental facades.
+            path(-4,4,-66,32,0);
+            path(-43,44,-2,2,0);
+            path(-32,32,12,16,0);
+            // Axial connections through shared walls at several elevations.
+            for(int y:new int[]{0,10,20}){
+                path(-32,-26,-13,-3,y);path(22,28,-10,1,y);
+                path(-30,-24,15,23,y);path(22,28,16,24,y);
+                path(-29,-23,-42,-34,y);path(27,33,-40,-30,y);
+                path(-16,16,-56,-52,y);
+                path(-12,12,-45,-40,y);
+            }
+            gallery(-12,12,-19,20);
+            gallery(-12,12,-42,30);
+            // A wide lower approach, not a blank circular plinth.
+            path(-4,4,26,34,0);
+            Pos root=p(0,0,30);
+            return new Design(Map.copyOf(blocks),root,List.copyOf(landings));
+        }
+    }
+    public static Design generate(int x,int y,int z,long seed){return new Builder(x,y,z).build(seed);}
+}
