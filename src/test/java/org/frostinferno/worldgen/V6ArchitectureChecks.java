@@ -190,6 +190,19 @@ public final class V6ArchitectureChecks {
                 System.out.println("ABYSSAL_COMPLEX_PASS radius="+radius+" masonry="+complex.blocks().size()+" accessibleLandings="+complex.landings().size());
             }
         }
+        for(int radius:new int[]{24,32,48})for(long seed:new long[]{42L,77L}){
+            int height=radius==24?44:radius==32?54:64;
+            var site=new CityPlanner.Site(1,0,-500,0,radius,height,1,false);
+            var citadel=CrownedCitadel.generate(site,seed).orElseThrow(()->new AssertionError("Paired citadel stairs or elevated gallery disconnected"));
+            if(!citadel.equals(CrownedCitadel.generate(site,seed).orElseThrow()))
+                throw new AssertionError("Non-deterministic paired citadel");
+            var reached=Walkability.reachable(citadel.blocks(),empty,new Pos(0,-500,0));
+            if(citadel.landings().size()!=7||!reached.containsAll(citadel.landings()))
+                throw new AssertionError("Missing citadel landing");
+            if(citadel.blocks().size()<3000)throw new AssertionError("Insufficient citadel masonry");
+            if(seed==42)PreviewExport.render(citadel.blocks(),out.resolve("crowned-citadel-"+radius+".png"),"Paired domed towers and elevated arcaded gallery");
+            System.out.println("CROWNED_CITADEL_PASS radius="+radius+" masonry="+citadel.blocks().size()+" landings="+citadel.landings().size());
+        }
         var keep=V6UpperKeep.geometry(0,-500,0);
         if(keep.size()!=26602)throw new AssertionError("Wrong original V6 keep");
         PreviewExport.render(keep,out.resolve("v6-upper-keep.png"),"Original V6 tall colonnaded keep");
