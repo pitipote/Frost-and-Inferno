@@ -75,3 +75,16 @@ tasks.register('monumentalCityPreview', JavaExec) {
     mainClass = 'org.frostinferno.worldgen.MonumentalKingdomPreview'
     jvmArgs '-Djava.awt.headless=true', '-Xmx3g'
 }
+
+
+tasks.register('fragmentEncodingChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.FragmentEncodingChecks'
+}
+tasks.register('urbanQuarterChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.UrbanQuarterChecks'
+    jvmArgs '-Djava.awt.headless=true', '-Xmx1g'
+}
