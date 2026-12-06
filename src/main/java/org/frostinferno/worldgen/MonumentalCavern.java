@@ -638,6 +638,15 @@ public final class MonumentalCavern {
                 if(y>=span.floor()&&y<=span.roof())return CaveSurvey.Material.AIR;
             return CaveSurvey.Material.ROCK;
         }
+        /** Exact inclusive air spans, after the rock skin and formations.
+         * Raw geological intervals are not valid attachment coordinates. */
+        List<Column> airIntervals(int x,int z){
+            var s=sample(x,z);var upper=interior(s,x,z);
+            var spans=new ArrayList<Column>();
+            if(s.lowerInterior!=null)spans.addAll(s.lowerInterior);
+            if(upper.floor()<=upper.roof())spans.add(upper);
+            return List.copyOf(spans);
+        }
         public int floor(int x,int z){
             var c=interior(sample(x,z),x,z);
             return c.floor()<=c.roof()?c.floor():Integer.MAX_VALUE;
