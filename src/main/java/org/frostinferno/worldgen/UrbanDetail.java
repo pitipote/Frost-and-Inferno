@@ -89,7 +89,7 @@ final class UrbanDetail {
             for(int y=1;y<=top;y++){
                 var backing=at(b,0,y,1);
                 Stone trim=y==1?POLISHED_BLACKSTONE_BRICKS:y==top?CHISELED_TUFF_BRICKS:
-                    pier?POLISHED_DEEPSLATE:POLISHED_BLACKSTONE_BRICKS;
+                    pier?POLISHED_DEEPSLATE:y==2?POLISHED_ANDESITE:POLISHED_BLACKSTONE_BRICKS;
                 recolor(backing,trim);
                 if(y==top||pier&&y>=Math.max(3,top-2)){
                     // Upper projections are keyed to the existing wall.
@@ -103,7 +103,10 @@ final class UrbanDetail {
                 if(put(fixtures,at(b,0,1,0),POLISHED_BLACKSTONE_BRICKS)){
                     if(phase==0&&h>=6&&Math.floorMod(along,12)==0){
                         if(put(fixtures,at(b,0,2,0),SOUL_LANTERN)){lamps++;lampBases.add(b.floor);}
-                    }else if(h>=6)put(fixtures,at(b,0,2,0),POLISHED_DEEPSLATE);
+                    }else if(h>=6){
+                        for(int y=2;y<top-1;y++)
+                            if(!put(fixtures,at(b,0,y,0),y==2?CHISELED_POLISHED_BLACKSTONE:POLISHED_DEEPSLATE))break;
+                    }
                 }
             }
             if(phase==2||phase==3){
