@@ -14,7 +14,8 @@ public final class FusedCapital {
     public record Design(Map<Pos,Stone> blocks,Pos root,List<Pos> landings,int wings,int galleries){
         public Design{blocks=Map.copyOf(blocks);landings=List.copyOf(landings);}
     }
-    private record Wing(int side,int inner,int outer,int z0,int z1,int top,boolean dome){}
+    private enum Form { BELVEDERE, LONG_HALL, TERRACED_COURT }
+    private record Wing(int side,int inner,int outer,int z0,int z1,int top,Form form){}
     public static Design generate(MonumentalPalace.Spec s){return new Builder(s).build();}
     private static final class Builder{
         final MonumentalPalace.Spec s;
@@ -56,24 +57,30 @@ public final class FusedCapital {
         // Setbacks expose real roof terraces and break the continuous
         // rectangular envelope, without interrupting the lower shared floor.
         int outerAt(Wing q,int y){
-            int shrink=(y/32)*(q.dome?5:3);
+            int shrink=(y/24)*(q.form==Form.BELVEDERE?7:q.form==Form.TERRACED_COURT?5:2);
             return Math.max(stairX+7,q.outer-shrink);
         }
         int endInset(Wing q,int y){
-            return Math.min((y/32)*4,Math.max(0,(q.z1-q.z0)/2-9));
+            return Math.min((y/24)*(q.form==Form.BELVEDERE?5:q.form==Form.TERRACED_COURT?3:1),Math.max(0,(q.z1-q.z0)/2-9));
+        }
+        int innerAt(Wing q,int y){
+            // Towers narrow on both sides; long halls keep their full nave.
+            return Math.min(stairX-7,q.inner+(y/32)*(q.form==Form.BELVEDERE?4:q.form==Form.TERRACED_COURT?2:0));
         }
         void wing(Wing q){
             int cz=(q.z0+q.z1)/2;
             for(int y=0;y<=q.top;y++){
                 int level=y%16;
                 int outer=outerAt(q,y),inset=endInset(q,y);
-                int x0=q.side>0?q.inner:-outer,x1=q.side>0?outer:-q.inner;
+                int in=innerAt(q,y);
+                int x0=q.side>0?in:-outer,x1=q.side>0?outer:-in;
                 int z0=q.z0+inset,z1=q.z1-inset,center=(x0+x1)/2;
                 if(y%8==0){
                     // A change of envelope leaves the previous section's
                     // roof as a real occupied terrace, not floating bands.
                     int lastOuter=outerAt(q,Math.max(0,y-1)),lastInset=endInset(q,Math.max(0,y-1));
-                    int a=q.side>0?q.inner:-lastOuter,c=q.side>0?lastOuter:-q.inner;
+                    int lastInner=innerAt(q,Math.max(0,y-1));
+                    int a=q.side>0?lastInner:-lastOuter,c=q.side>0?lastOuter:-lastInner;
                     int recess=level==8&&y!=q.top?2:0;
                     floor(a+recess,c-recess,q.z0+lastInset+recess,q.z1-lastInset-recess,y,DEEPSLATE_TILES);
                 }
@@ -82,13 +89,14 @@ public final class FusedCapital {
                     boolean ex=x==x0||x==x1,ez=z==z0||z==z1;
                     if(!ex&&!ez)continue;
                     int axis=ex?z-cz:x-center;
-                    int bay=Math.abs(Math.floorMod(axis+6,12)-6);
-                    int aperture=level<=10?4:level<=12?3:level<=14?1:0;
+                    int pitch=q.form==Form.BELVEDERE?8:q.form==Form.LONG_HALL?14:10;
+                    int bay=Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2);
+                    int aperture=level<=10?pitch/2-2:level<=12?pitch/2-3:level<=14?1:0;
                     if(!(ex&&ez)&&bay<=aperture&&level<=14)continue;
-                    set(x,y,z,bay>=5?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    set(x,y,z,bay>=pitch/2-1?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                     // Real deep piers and moulded shoulders in a unified
                     // dark palette. Don't lighten every structural band.
-                    if(bay>=5){
+                    if(bay>=pitch/2-1){
                         int dx=x==x0?-1:x==x1?1:0,dz=z==z0?-1:z==z1?1:0;
                         for(int depth=1;depth<=(level<=2||level>=13?2:1);depth++){
                             int xx=x+dx*depth,zz=z+dz*depth;
@@ -100,7 +108,8 @@ public final class FusedCapital {
             }
             for(int y=16;y<=q.top;y+=16){
                 int outer=outerAt(q,y-1),inset=endInset(q,y-1);
-                int x0=q.side>0?q.inner:-outer,x1=q.side>0?outer:-q.inner;
+                int in=innerAt(q,y-1);
+                int x0=q.side>0?in:-outer,x1=q.side>0?outer:-in;
                 int z0=q.z0+inset,z1=q.z1-inset;
                 for(int x=x0-2;x<=x1+2;x++)for(int z:new int[]{z0-2,z0-1,z1+1,z1+2})
                     if(Math.abs(x)<=w&&Math.abs(z)<=d)set(x,y,z,POLISHED_DEEPSLATE);
@@ -108,12 +117,13 @@ public final class FusedCapital {
                     if(Math.abs(x)<=w)set(x,y,z,POLISHED_DEEPSLATE);
             }
             int outer=outerAt(q,q.top-1),inset=endInset(q,q.top-1);
-            int x0=q.side>0?q.inner:-outer,x1=q.side>0?outer:-q.inner;
+            int in=innerAt(q,q.top-1);
+            int x0=q.side>0?in:-outer,x1=q.side>0?outer:-in;
             int center=(x0+x1)/2,z0=q.z0+inset,z1=q.z1-inset;
             // Pavilions are now substantial upper storeys, not small
             // decorative cupolas sitting on a large empty roof.
             int r=Math.min(Math.min((x1-x0)/2-1,(z1-z0)/2-1),Math.max(7,w/5));
-            if(q.dome&&r>=5){
+            if(q.form==Form.BELVEDERE&&r>=5){
                 int drum=Math.min(24,h-q.top-r-5);
                 if(drum>=7){
                     for(int y=1;y<=drum;y++)for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++){
@@ -127,7 +137,7 @@ public final class FusedCapital {
                 }
             }else{
                 // Elongated hipped stone hall roof, with stepped eaves.
-                int height=Math.min(14,h-q.top-2);
+                int height=Math.min(q.form==Form.LONG_HALL?14:6,h-q.top-2);
                 for(int y=1;y<=height;y++){
                     int xs=Math.min((x1-x0)/2,y),zs=Math.min((z1-z0)/2,y/2);
                     for(int x=x0+xs;x<=x1-xs;x++)for(int z=z0+zs;z<=z1-zs;z++)
@@ -162,7 +172,7 @@ public final class FusedCapital {
         void gallery(int z,int y){
             // Ten-block-deep inhabited connector with an open ground street
             // below and tall pointed exterior arches. Shares both wing floors.
-            int end=inner+5;
+            int end=stairX;
             passage(-end,end,z-5,z+5,y);
             for(int x=-inner+1;x<inner;x++)for(int zz=z-5;zz<=z+5;zz++){
                 if(y+8<h)set(x,y+8,zz,DEEPSLATE_TILES);
@@ -175,13 +185,26 @@ public final class FusedCapital {
             landings.add(p(0,y,z));galleries++;
         }
         Design build(){
-            int[] edges={-d+5,-d/3,d/3,d-5};
             int common=Math.max(24,(h*26/100)/8*8);
-            for(int side:new int[]{-1,1})for(int i=0;i<3;i++){
-                int outer=Math.max(stairX+10,w-4-rng.nextInt(0,Math.max(2,w/7)));
-                int top=Math.min((h-28)/8*8,common+8*rng.nextInt(1,4)+(i==2?h/32*8:i==0?h/48*8:0));
-                var q=new Wing(side,inner,outer,edges[i],edges[i+1],top,i!=1||side<0);
-                wings.add(q);wing(q);
+            // Compose the banks independently. Each contains a hall, a
+            // tower and a terrace, but their sequence, proportions and
+            // street setbacks differ. No paired rectangular template.
+            for(int side:new int[]{-1,1}){
+                int j=Math.max(1,d/9);
+                int[] edges={-d+5,-d/3+rng.nextInt(-j,j+1),d/3+rng.nextInt(-j,j+1),d-5};
+                var forms=new ArrayList<>(List.of(Form.values()));
+                for(int i=2;i>0;i--)Collections.swap(forms,i,rng.nextInt(i+1));
+                for(int i=0;i<3;i++){
+                    var form=forms.get(i);
+                    int outer=Math.max(stairX+10,w-4-rng.nextInt(0,Math.max(2,w/5))
+                        -(form==Form.BELVEDERE?w/8:0));
+                    int top=Math.min((h-28)/8*8,common+8*rng.nextInt(1,3)
+                        +(form==Form.BELVEDERE?h/32*8:form==Form.LONG_HALL?h/64*8:0));
+                    int in=Math.min(stairX-8,inner+rng.nextInt(0,6));
+                    int gap=i==0?0:rng.nextInt(0,3);
+                    var q=new Wing(side,in,outer,edges[i]+gap,edges[i+1],top,form);
+                    wings.add(q);wing(q);
+                }
             }
             // Rear sanctuary grows directly into both residential/civic banks.
             // Unlike the old isolated central tower, it does not occupy the
@@ -210,7 +233,7 @@ public final class FusedCapital {
                     var a=wings.get((side<0?0:3)+i);var c=wings.get((side<0?0:3)+i+1);
                     for(int y=0;y<=Math.min(common,Math.min(a.top,c.top));y+=8){
                         int reach=3+Math.max(endInset(a,y),endInset(c,y));
-                        passage(side*stairX-2,side*stairX+2,edges[i+1]-reach,edges[i+1]+reach,y);
+                        passage(side*stairX-2,side*stairX+2,a.z1-reach,c.z0+reach,y);
                     }
                 }
             }
@@ -226,7 +249,7 @@ public final class FusedCapital {
             for(int y=16;y<common;y+=16){
                 gallery(d/2,y);gallery(0,y);
                 // Rear link connects the sanctuary and both banks.
-                passage(-inner-5,inner+5,rearZ-2,rearZ+2,y);
+                passage(-stairX,stairX,rearZ-2,rearZ+2,y);
                 landings.add(p(0,y,rearZ));
             }
             for(var q:wings){
