@@ -84,7 +84,18 @@ final class HangingQuarters {
                 if(air(t,p(u,y,f-2)))visible++;
                 if(rock(t,p(u,y,f+d-2)))buried++;
             }
+            boolean tower=levels>=4;
             if(visible*3<n||buried*2<n)return Optional.empty();
+            if(tower){
+                int host=0,total=0;
+                for(int y=2;y<top;y+=3)for(int v=f+2;v<f+d;v+=3)
+                    for(int u:new int[]{-h,h}){
+                        total++;if(rock(t,p(u,y,v)))host++;
+                    }
+                // A tower is a stack of rock-cut rooms, not a narrow
+                // freestanding building placed next to a cliff.
+                if(host*3<total*2)return Optional.empty();
+            }
             // Straight or gently broken elevated streets meet the wall.
             // Start with the one already reachable floor, expand width
             // outside the old architecture to avoid blocking its rooms.
@@ -112,6 +123,8 @@ final class HangingQuarters {
                 if(Math.abs(u)>localHalf)continue;
                 boolean balcony=v<f,facade=v==f;
                 if(balcony){
+                    if(tower&&y>=7&&y<top&&y/7%2==1)continue;
+                    if(tower&&y==top)continue;
                     if(y%7==0)set(p(u,y,v),y==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES,false);
                     else if(v==f-3&&Math.abs(u)==h&&y%7==1)set(p(u,y,v),DEEPSLATE_BRICK_WALL,false);
                     else open(p(u,y,v));
@@ -124,8 +137,18 @@ final class HangingQuarters {
                     int pitch=levels==3?7:5;
                     int bay=Math.abs(Math.floorMod(u+pitch/2,pitch)-pitch/2);
                     int aperture=level<=3?(pitch==7?2:1):level==4?1:level==5?0:-1;
-                    if(!side&&bay<=aperture)open(p(u,y,v));
-                    else set(p(u,y,v),bay>=pitch/2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS,false);
+                    if(!side&&bay<=aperture){
+                        // Narrow deeply recessed windows in the host rock.
+                        // Only open a shaft if it reaches existing cave air.
+                        if(tower&&y>=7&&y/7%2==1){
+                            int mouth=f-1;
+                            while(mouth>=f-8&&rock(t,p(u,y,mouth)))mouth--;
+                            if(mouth>=f-8&&air(t,p(u,y,mouth))){
+                                for(int vv=mouth+1;vv<=f;vv++)open(p(u,y,vv));
+                            }else if(!rock(t,p(u,y,v)))set(p(u,y,v),DEEPSLATE_BRICKS,false);
+                        }else open(p(u,y,v));
+                    }else if(!tower||!rock(t,p(u,y,v))||bay==pitch/2)
+                        set(p(u,y,v),bay>=pitch/2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS,false);
                 }else if(side||back){
                     // Keep the host rock on unexposed walls instead of
                     // lining every buried block with manufactured stone.
@@ -134,8 +157,9 @@ final class HangingQuarters {
             }
             if(!valid)return Optional.empty();
             // Carved doorway connects the bridge and all internal floors.
-            for(int l=0;l<levels;l++)for(int u=-1;u<=1;u++)for(int v=f-3;v<=f+2;v++)
-                path(u,v,l*7,false);
+            for(int l=0;l<levels;l++)for(int u=-1;u<=1;u++)
+                for(int v=tower&&l%2==1?f+1:f-3;v<=f+2;v++)
+                    path(u,v,l*7,false);
             // Upper rooms are reachable by alternating straight stairs.
             for(int l=0;l<levels-1;l++){
                 int z=f+4+(l%2)*3;
@@ -167,18 +191,20 @@ final class HangingQuarters {
                 }
             }
             if(rooted<2||!valid)return Optional.empty();
-            for(int u=-h;u<=h;u++){
+            for(int u=-h;u<=h&&!tower;u++){
                 var q=p(u,top+1,f-3);
                 if(air(t,q))set(q,DEEPSLATE_BRICK_WALL,false);
             }
             // A pair of facade columns with moulded feet and capitals.
             for(int u:new int[]{-h+1,h-1})for(int y=1;y<top;y++){
-                if(y%7==0)continue;
+                if(y%7==0||tower&&y/7%2==1)continue;
+                if(tower&&rock(t,p(u,y,f-1)))continue;
                 set(p(u,y,f-1),y%7==1||y%7==6?CHISELED_TUFF:POLISHED_DEEPSLATE,false);
             }
             // Build actual projecting floor ledges and carved jambs,
             // not contrasting colored stripes on otherwise flat walls.
             for(int l=0;l<levels;l++){
+                if(tower&&l%2==1)continue;
                 int width=levels==3&&l==2?h-2:h;
                 for(int u=-width;u<=width;u++){
                     if(Math.abs(u)>2||l>0){
@@ -211,7 +237,7 @@ final class HangingQuarters {
             }
             if(!valid)return Optional.empty();
             var center=p(0,0,f+3);landings.add(center);
-            for(int l=0;l<levels;l++)landings.add(p(0,l*7,f-2));
+            for(int l=0;l<levels;l++)landings.add(p(0,l*7,tower&&l%2==1?f+3:f-2));
             var allBlocks=new HashMap<>(old.geometry().blocks());allBlocks.putAll(blocks);
             var allCuts=new HashSet<>(old.rockWorks().excavations());allCuts.addAll(cuts);
             var allClear=new HashSet<>(old.geometry().clearance());allClear.addAll(clear);
@@ -224,17 +250,20 @@ final class HangingQuarters {
             int nearest=old.districts().stream().min(Comparator.comparingDouble(e->{
                 var a=e.site();return Math.hypot(a.x()-site.start.x(),a.z()-site.start.z())+Math.abs(a.y()-site.start.y());
             })).orElseThrow().site().id();
-            ds.add(new CityPlanner.District(new CityPlanner.Site(id,center.x(),center.y(),center.z(),h,top,1,true),CityPlanner.Kind.CLIFF_HOMES));
+            ds.add(new CityPlanner.District(new CityPlanner.Site(id,center.x(),center.y(),center.z(),h,top,1,true),tower?CityPlanner.Kind.TOWER:CityPlanner.Kind.CLIFF_HOMES));
             rs.add(new CityPlanner.Route(nearest,id,Math.max(1,f)));
             var result=new CityBlueprint.SurveyedCity(ds,rs,new CityBlueprint.Piece(allBlocks,allClear,allAnchors),
                 new CityBlueprint.RockWorks(allCuts,allReplace,old.rockWorks().retainedShell()));
             if(!Walkability.reachableCity(result,t).containsAll(landings)||!Walkability.audit(result,t).complete())return Optional.empty();
-            System.out.println("HANGING_QUARTER_PASS center="+center+" levels="+levels+" visible="+visible+"/"+n+
+            System.out.println((tower?"EMBEDDED_TOWER_PASS center=":"HANGING_QUARTER_PASS center=")+center+" levels="+levels+" visible="+visible+"/"+n+
                 " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise);
             return Optional.of(result);
         }
     }
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit){
+        return enrich(base,terrain,limit,false);
+    }
+    static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit,boolean towers){
         var city=base;var profile=terrain.profile();
         var reached=Walkability.reachableCity(base,terrain);
         var origins=reached.stream().filter(q->Math.abs(q.x()-profile.x())>=45&&Math.floorMod(q.z(),4)==0)
@@ -256,6 +285,8 @@ final class HangingQuarters {
                         var s=new Site(q,dx,dz,distance,8,11,2,rise,OrganicCaveDensity.hash(profile.seed()^q.x()*73428767L^q.y()*131071L^q.z()*912931L^distance^rise*73939L));
                         if(!air(terrain,pos(s,0,3,distance-3))||!rock(terrain,pos(s,0,4,distance+6)))continue;
                         if(!air(terrain,pos(s,0,9,distance-3))||!rock(terrain,pos(s,0,9,distance+7)))continue;
+                        if(towers&&(!rock(terrain,pos(s,0,24,distance+7))||
+                            !rock(terrain,pos(s,0,17,distance+7))))continue;
                         // Reject a route running through an occupied room
                         // before expensive rock and masonry validation.
                         boolean obstructed=false;int open=0;
@@ -295,7 +326,7 @@ final class HangingQuarters {
             String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.altitude(),10);
             if(quotas.merge(key,1,Integer::sum)<=90)pool.add(s);
         }
-        while(!pool.isEmpty()&&accepted.size()<limit&&attempts<640){
+        while(!pool.isEmpty()&&accepted.size()<limit&&attempts<(towers?850:640)){
             int best=0;double score=Double.POSITIVE_INFINITY;
             for(int i=0;i<pool.size();i++){
                 var a=pool.get(i);
@@ -313,13 +344,13 @@ final class HangingQuarters {
             var center=pos(s,0,0,s.distance+3);
             if(accepted.stream().anyMatch(q->Math.hypot(q.x()-center.x(),q.z()-center.z())<27&&Math.abs(q.y()-center.y())<19))continue;
             attempts++;
-            for(int[] size:new int[][]{{10,13,3},{8,11,2},{6,9,2}}){
+            for(int[] size:towers?new int[][]{{8,12,5},{7,11,4},{6,9,4}}:new int[][]{{10,13,3},{8,11,2},{6,9,2}}){
                 var v=new Site(s.start,s.dx,s.dz,s.distance,size[0],size[1],size[2],s.rise,s.rank);
                 var result=new Proposal(v,terrain,city).build();
                 if(result.isPresent()){city=result.get();accepted.add(center);break;}
             }
         }
-        System.out.println("HANGING_QUARTERS accepted="+accepted.size()+" candidates="+candidates.size()+" attempts="+attempts+
+        System.out.println((towers?"EMBEDDED_TOWERS accepted=":"HANGING_QUARTERS accepted=")+accepted.size()+" candidates="+candidates.size()+" attempts="+attempts+
             " elevations="+accepted.stream().map(Pos::y).distinct().sorted().toList());
         return city;
     }
