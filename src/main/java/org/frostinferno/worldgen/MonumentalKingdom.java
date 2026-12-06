@@ -179,6 +179,32 @@ public final class MonumentalKingdom {
             }
             return Optional.empty();
         }
+        /** Secondary streets make the city a network, not a single tree. */
+        void addLoops(int limit){
+            record Pair(Hub a,Hub b,double distance){}
+            List<Pair> pairs=new ArrayList<>();
+            Set<Long> linked=new HashSet<>();
+            for(var r:routes)linked.add(((long)Math.min(r.from(),r.to())<<32)|(Math.max(r.from(),r.to())&0xffffffffL));
+            for(int i=0;i<hubs.size();i++)for(int j=i+1;j<hubs.size();j++){
+                var a=hubs.get(i);var b=hubs.get(j);
+                if(a.id()==b.id()||linked.contains(((long)Math.min(a.id(),b.id())<<32)|(Math.max(a.id(),b.id())&0xffffffffL)))continue;
+                double d=Math.hypot(a.pos().x()-b.pos().x(),a.pos().z()-b.pos().z());
+                if(d<18||d>95||Math.abs(a.pos().y()-b.pos().y())>d/3)continue;
+                pairs.add(new Pair(a,b,d));
+            }
+            pairs.sort(Comparator.comparingDouble(Pair::distance).thenComparingInt(p->p.a.id()).thenComparingInt(p->p.b.id()));
+            int added=0,tried=0;
+            for(var p:pairs){
+                if(added>=limit||tried++>=180)break;
+                long key=((long)Math.min(p.a.id(),p.b.id())<<32)|(Math.max(p.a.id(),p.b.id())&0xffffffffL);
+                if(linked.contains(key))continue;
+                var road=street(p.a.pos(),p.b.pos(),1);
+                if(road.isEmpty()||!canMerge(road.get()))continue;
+                merge(road.get());
+                routes.add(new CityPlanner.Route(p.a.id(),p.b.id(),p.distance));
+                linked.add(key);added++;
+            }
+        }
         int foundationFloor(int x,int z,int radius){
             int max=Integer.MIN_VALUE,min=Integer.MAX_VALUE;
             for(int dz=-radius;dz<=radius;dz+=Math.max(1,radius/3))for(int dx=-radius;dx<=radius;dx+=Math.max(1,radius/3)){
@@ -315,9 +341,11 @@ public final class MonumentalKingdom {
             if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],11,23,CityPlanner.Kind.RESIDENCES);
         }
+        b.addLoops(16);
         b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
         if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
+        city=StreetFrontage.enrich(city,terrain,p.seed(),80);
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),10);
         return Optional.of(SeededKingdom.partition(p.cavern(),city));
     }
