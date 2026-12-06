@@ -53,7 +53,7 @@ public final class NativeKingdomStructure extends Structure {
         var h=context.heightAccessor();
         int x=context.chunkPos().getMinBlockX(),z=context.chunkPos().getMinBlockZ();
         var profile=MonumentalCavern.candidate(context.seed(),x,z,h.getMinY(),h.getHeight());
-        if(profile.isEmpty())return Optional.empty();
+        if(profile.isEmpty()||!MonumentalCavern.hasKingdom(profile.get()))return Optional.empty();
         var key=new SeededKingdom.ChunkKey(Math.floorDiv(x,16),Math.floorDiv(z,16));
         var sector=KingdomSectors.owner(profile.get().cavern(),key);
         if(!sector.start().equals(key)||Math.abs(sector.offsetX())>2||Math.abs(sector.offsetZ())>2)return Optional.empty();
