@@ -382,9 +382,42 @@ final class AbyssalView {
         }
         // Inspect the actual small side neighborhoods, not only the
         // main acropolis. Spectator viewpoints include the exposed rock.
+        // Interior cameras must stand on actual reachable floors, with a
+        // roof and a view of nearby functional furniture, not a cutaway.
+        int interiorViews=0;
+        var objects=city.geometry().blocks().entrySet().stream().filter(e->
+            e.getValue()==Stone.ANVIL||e.getValue()==Stone.CAULDRON||
+            e.getValue()==Stone.LANTERN||e.getValue()==Stone.SOUL_LANTERN)
+            .map(Map.Entry::getKey).sorted(ORDER).toList();
+        var usedRooms=new HashSet<String>();
+        for(var object:objects){
+            if(Math.abs(object.x()-profile.x())<95&&Math.abs(object.z()-profile.z())<85)continue;
+            String key=Math.floorDiv(object.x(),16)+":"+Math.floorDiv(object.y(),7)+":"+Math.floorDiv(object.z(),16);
+            if(usedRooms.contains(key))continue;
+            Camera best=null;
+            for(int dx=-7;dx<=7;dx++)for(int dz=-7;dz<=7;dz++)for(int dy=-2;dy<=0;dy++){
+                var q=new Pos(object.x()+dx,object.y()+dy,object.z()+dz);
+                if(!walking.contains(q))continue;
+                double dist=Math.hypot(dx,dz);
+                if(dist<3||dist>8||scene.cell(q.x(),q.y()+2,q.z())>=0)continue;
+                if(scene.cell(q.x(),q.y()+6,q.z())<0&&scene.cell(q.x(),q.y()+7,q.z())<0)continue;
+                var eye=new Vec(q.x()+.5,q.y()+2.62,q.z()+.5);
+                var target=new Vec(object.x()+.5,object.y()+.5,object.z()+.5);
+                var hit=scene.ray(eye,target.sub(eye).unit(),20);
+                if(hit.x!=object.x()||hit.y!=object.y()||hit.z!=object.z())continue;
+                double score=dist;
+                if(best==null||score>best.score)best=new Camera(eye,target,score);
+            }
+            if(best!=null){
+                scene.render(best,out.resolve("interior-"+interiorViews+".png"));
+                usedRooms.add(key);
+                if(++interiorViews>=6)break;
+            }
+        }
+        System.out.println("LAB_INTERIOR_VIEWS count="+interiorViews);
         int hangingViews=0;
         for(var district:city.districts()){
-            if(district.kind()!=CityPlanner.Kind.CLIFF_HOMES)continue;
+            if(district.kind()!=CityPlanner.Kind.CLIFF_HOMES&&!(district.kind()==CityPlanner.Kind.TOWER&&district.site().cliff()))continue;
             var site=district.site();
             var target=new Vec(site.x()+.5,site.y()+site.clearance()*.40,site.z()+.5);
             Camera best=null;
@@ -405,8 +438,8 @@ final class AbyssalView {
                 if(best==null||score>best.score)best=new Camera(eye,target,score);
             }
             if(best!=null){
-                scene.render(best,out.resolve("hanging-quarter-"+site.id()+".png"));
-                if(++hangingViews>=4)break;
+                scene.render(best,out.resolve((district.kind()==CityPlanner.Kind.TOWER?"embedded-tower-":"hanging-quarter-")+site.id()+".png"));
+                if(++hangingViews>=8)break;
             }
         }
         System.out.println("HANGING_QUARTER_VIEWS count="+hangingViews);
