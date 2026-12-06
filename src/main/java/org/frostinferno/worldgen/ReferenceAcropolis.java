@@ -292,6 +292,7 @@ public final class ReferenceAcropolis {
                 int street=st.x<0?-62:66;
                 path(Math.min(st.x,street),Math.max(st.x,street),st.z+3,st.z+5,st.base);
             }
+            CivicCore.referenceCourt(blocks,p(0,0,30),landings,seed);
             // Reserve real room volumes and all public walking headroom
             // within the designed architecture, not the surrounding cliff.
             for(var q:blocks.keySet())if(blocks.get(q).fullCube())
