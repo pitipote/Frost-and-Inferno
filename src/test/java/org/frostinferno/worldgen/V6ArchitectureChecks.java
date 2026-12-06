@@ -198,6 +198,14 @@ public final class V6ArchitectureChecks {
         PreviewExport.render(crown,out.resolve("v6-royal-crown.png"),"Actual original V6 central palace crown");
         var spec=new MonumentalPalace.Spec(0,-500,0,108,74,200,42);
         var palace=MonumentalPalace.generate(spec);
+        int facade=spec.halfDepth()*59/100;
+        for(int y=1;y<=14;y++){
+            if(palace.masonry().containsKey(new Pos(24,spec.y()+y,facade)))
+                throw new AssertionError("Double-height royal arcade obstructed at "+y);
+        }
+        if(!palace.masonry().containsKey(new Pos(24,spec.y()+8,0)))
+            throw new AssertionError("Recessed interior mezzanine missing");
+        System.out.println("ROYAL_ARCADE_PASS clearHeight=14 recessedMezzanine=true");
         for(int side:new int[]{-1,1}){
             int x=side*spec.halfWidth()*38/100,z=spec.halfDepth()-6;
             if(palace.masonry().get(new Pos(x,spec.y()+18,z))!=StoneArchitecture.Stone.CHISELED_STONE_BRICKS)
