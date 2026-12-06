@@ -246,14 +246,27 @@ public final class MonumentalCavern {
                 double edge=smooth((radius-0.42)/0.37)*smooth((broad-0.25)/0.55);
                 floor=Math.max(floor,lerp(floor,p.y()-37+8*fine,edge));
             }
-            // Sparse full-height rock ribs preserve visual separation.
-            long gx=(long)Math.floor((dx+65)/130),gz=(long)Math.floor((dz+65)/130);
-            if(Math.abs(dx)>160||Math.abs(dz)>135){
-                long s=hash(p.seed()^hash(gx)^hash(gz*137));
-                if((s&7)==0){
-                    double px=gx*130+((s>>>8)&31)-15,pz=gz*130+((s>>>16)&31)-15;
-                    if(Math.hypot(dx-px,dz-pz)<9+((s>>>24)&9)+3*fine)return side;
+            // Never omit an entire vertical column to simulate a pillar:
+            // that creates perfectly vertical rock tubes. Sculpt split,
+            // asymmetric floor-rooted spurs instead, with a separate ceiling
+            // shoulder and an air gap between them.
+            if(Math.hypot(dx,dz)>185&&section>.35){
+                long gx=(long)Math.floor((dx+65)/130),gz=(long)Math.floor((dz+65)/130);
+                double spur=0;
+                for(long ax=gx-1;ax<=gx+1;ax++)for(long az=gz-1;az<=gz+1;az++){
+                    if(Math.abs(dx-ax*130)>65||Math.abs(dz-az*130)>65)continue;
+                    long h=hash(p.seed()^hash(ax)^hash(az*137));
+                    if((h&7)!=0)continue;
+                    double px=ax*130+((h>>>8)&31)-15,pz=az*130+((h>>>16)&31)-15;
+                    double angle2=((h>>>32)&255)*Math.PI*2/256;
+                    double u=(dx-px)*Math.cos(angle2)+(dz-pz)*Math.sin(angle2);
+                    double v=-(dx-px)*Math.sin(angle2)+(dz-pz)*Math.cos(angle2);
+                    double jag=1+.22*fine+.12*fractured;
+                    double d=Math.hypot((u+6*fine)/(34*jag),(v+4*broad)/(19*jag));
+                    double split=1-.36*smooth((7-Math.abs(v-4*Math.sin(u/9)))/7);
+                    spur=Math.max(spur,(1-smooth(d))*split*Math.min(125,p.ry()*.62));
                 }
+                floor+=Math.min(spur*smooth((Math.hypot(dx,dz)-185)/35),Math.max(0,roof-floor-34));
             }
             // Sparse, irregularly spaced stalactites and stalagmites, rooted in
             // the enclosing rock. Keep the entire royal skyline free of hanging stone.
