@@ -55,8 +55,9 @@ public abstract class MegacaveCarverMixin {
         // References also include distant/surface structures. Only protect starts intersecting
         // this chunk's underground carving interval; unrelated surface villages are harmless.
         int min=chunk.getMinY(), max=min+chunk.getHeight()-1;
-        int low=Math.max(min+8,cave.y()-(int)Math.ceil(cave.ry()*1.16));
-        int high=Math.min(max-8,cave.y()+(int)Math.ceil(cave.ry()*1.16));
+        int extent=monumental.isPresent()?cave.ry()+44:(int)Math.ceil(cave.ry()*1.16);
+        int low=Math.max(min+8,cave.y()-extent);
+        int high=Math.min(max-8,cave.y()+extent);
         // The bounding box of an entire mineshaft can span many empty chunks.
         // Protect each real structure piece (plus a two-block shell), not empty space
         // inside the aggregate bounding box. Keep the same mask for masonry placement.
@@ -66,10 +67,10 @@ public abstract class MegacaveCarverMixin {
         boolean dry=monumental.isPresent()||nativeCities||seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
         final var fittedCave=cave;
         var deepField=monumental.isPresent()?new MonumentalCavern.Field(monumental.get(),min,max,caps::cap,(x,y,z)->false):null;
-        var envelope=dry?new CaveEnvelope(x0,z0,low,high,
-            (x,y,z)->deepField!=null?deepField.inside(x,y,z):
-                caps==null?MegacaveField.shouldCarve(fittedCave,x,y,z,320,min,max):
-                caps.inside(fittedCave,x,y,z,min,max)):null;
+        var envelope=!dry?null:deepField!=null?new CaveEnvelope(x0,z0,low,high,deepField):
+            new CaveEnvelope(x0,z0,low,high,(x,y,z)->caps==null?
+                MegacaveField.shouldCarve(fittedCave,x,y,z,320,min,max):
+                caps.inside(fittedCave,x,y,z,min,max));
         boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
         boolean[] structureSkin=dry?new boolean[protectedBlocks.length]:null;
         int protectedCount=0;
