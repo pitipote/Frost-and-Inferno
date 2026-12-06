@@ -158,6 +158,13 @@ public final class CrownedCitadel {
             if(!reached.containsAll(landings))return Optional.empty();
             for(var q:List.of(p(r,0,0),p(-r,0,0),p(0,0,r),p(0,0,-r)))
                 if(!reached.contains(q))return Optional.empty();
+            var original=new HashMap<>(blocks);
+            for(int side:new int[]{-1,1})for(int y:new int[]{0,12,24})
+                AncientInteriors.furnish(blocks,p(side*c,y,0),rr-1,
+                    y==0?AncientInteriors.Program.GUARD:AncientInteriors.Program.SHRINE,false);
+            if(!Walkability.reachable(blocks,empty,p(0,0,0)).containsAll(landings)){
+                blocks.clear();blocks.putAll(original);
+            }
             return Optional.of(new Design(blocks,landings));
         }
     }
