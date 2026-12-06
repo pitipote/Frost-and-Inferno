@@ -96,6 +96,53 @@ public final class CliffArcade {
                 masonry.putAll(facade);anchors.addAll(footing);return;
             }
         }
+        /** Carve windows from the occupied chamber to the actual uneven
+         * outer rock face. Each bay is a complete tapered aperture with
+         * a carved jamb, never a freestanding facade pasted onto a shelf. */
+        int cliffWindows(){
+            int windows=0;
+            for(int story=0;story<levels;story++)for(int u=-half+4;u<=half-4;u+=6){
+                if(Math.abs(u)<4)continue; // main doorway and stair axis
+                int base=story*6;
+                var opening=new HashSet<Pos>();var lining=new HashMap<Pos,Stone>();
+                var outside=new HashSet<Pos>();var retained=new HashSet<Pos>();
+                boolean valid=true;
+                for(int y=2;y<=4&&valid;y++)for(int w=-(y==4?0:1);w<=(y==4?0:1);w++){
+                    boolean emerged=false;
+                    for(int v=front;v>=Math.max(1,front-14);v--){
+                        var q=p(u+w,base+y,v);
+                        if(occupied.test(q)||anchors.contains(q)||at(q)==CaveSurvey.Material.BLOCKED){valid=false;break;}
+                        if(at(q)==CaveSurvey.Material.AIR){outside.add(q);emerged=true;break;}
+                        if(v<front&&masonry.containsKey(q)){valid=false;break;}
+                        opening.add(q);
+                    }
+                    if(!emerged)valid=false;
+                }
+                if(!valid)continue;
+                // Carve polished jambs at the varying depth of the rock face.
+                for(int side:new int[]{-1,1})for(int y=1;y<=4;y++){
+                    for(int v=Math.max(1,front-14);v<=front;v++){
+                        var q=p(u+side*2,base+y,v);
+                        if(at(q)!=CaveSurvey.Material.ROCK)continue;
+                        if(occupied.test(q)||anchors.contains(q)||cut.contains(q)||opening.contains(q)){valid=false;break;}
+                        lining.put(q,y==1?CHISELED_STONE_BRICKS:POLISHED_DEEPSLATE);break;
+                    }
+                }
+                if(!valid)continue;
+                for(var q:opening)for(int x=-2;x<=2&&valid;x++)for(int y=-2;y<=2&&valid;y++)for(int z=-2;z<=2;z++){
+                    var n=new Pos(q.x()+x,q.y()+y,q.z()+z);
+                    if(opening.contains(n)||lining.containsKey(n)||masonry.containsKey(n)||cut.contains(n))continue;
+                    var m=at(n);
+                    if(m==CaveSurvey.Material.BLOCKED||occupied.test(n)){valid=false;break;}
+                    if(m==CaveSurvey.Material.ROCK)retained.add(n);
+                }
+                if(!valid)continue;
+                for(var q:opening){masonry.remove(q);replace.remove(q);cut.add(q);}
+                masonry.putAll(lining);replace.addAll(lining.keySet());
+                clear.addAll(outside);shell.addAll(retained);windows++;
+            }
+            return windows;
+        }
         Optional<Complex> build(){
             int back=front+depth-1;
             // Reject invalid room interiors with cheap exact subset samples before
@@ -164,6 +211,25 @@ public final class CliffArcade {
                     else return Optional.empty();
                 }
             }
+            // Furnish rooms deep inside the cliff, retaining the central
+            // stair and door axes. Restore the original geometry if any
+            // furnishing impedes access to an existing landing.
+            if(half>=9){
+                var original=new HashMap<>(masonry);
+                for(int story=0;story<levels;story++)
+                    AncientInteriors.furnish(masonry,p(0,story*6,back-7),7,
+                        story%2==0?AncientInteriors.Program.RESIDENCE:AncientInteriors.Program.ARCHIVE,false);
+                CaveSurvey.Terrain finished=(x,y,z)->{
+                    int v=(x-origin.x())*dx+(z-origin.z())*dz;
+                    int u=-(x-origin.x())*dz+(z-origin.z())*dx;
+                    int h=y-origin.y();
+                    return v>=front&&v<=back&&Math.abs(u)<=half&&h>=0&&h<=height||
+                        cut.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+                };
+                if(!Walkability.reachable(masonry,finished,origin).containsAll(landings)){
+                    masonry.clear();masonry.putAll(original);
+                }
+            }
             // Exact interior classification after stair/headroom edits.
             for(int v=front;v<=back;v++)for(int u=-half;u<=half;u++)for(int y=0;y<=height;y++){
                 var q=p(u,y,v);
@@ -183,6 +249,9 @@ public final class CliffArcade {
                     else return Optional.empty();
                 }
             }
+            int windows=cliffWindows();
+            if(windows>0&&Boolean.getBoolean("frostinferno.worldgenDebug"))
+                System.out.println("FROST_CLIFF_WINDOWS count="+windows);
             exposedPortal();
             shell.removeAll(cut);shell.removeAll(masonry.keySet());
             anchors.removeAll(masonry.keySet());anchors.removeAll(cut);
