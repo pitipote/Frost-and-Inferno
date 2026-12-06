@@ -292,9 +292,13 @@ public final class ReferenceAcropolis {
             // with masonry piers. Only the lowest authored floors root
             // into natural rock; upper floors belong to the building.
             if(q.y()!=lowest.get(new Column(q.x(),q.z())))continue;
-            if(!design.foundations().contains(q)&&q.y()!=y&&q.y()!=y-10&&q.y()!=y-20)continue;
+            boolean foundation=design.foundations().contains(q);
+            if(!foundation&&q.y()!=y)continue;
+            // Small projecting floors and upper streets are connected to
+            // the inhabited structure. Do not root their every voxel.
+            if(!foundation&&Math.abs(q.x()-ox)>42)continue;
             boolean rooted=false;
-            for(int drop=1;drop<=24;drop++){
+            for(int drop=1;drop<=42;drop++){
                 var below=new Pos(q.x(),q.y()-drop,q.z());
                 var m=terrain.at(below.x(),below.y(),below.z());
                 if(m==CaveSurvey.Material.ROCK){anchors.add(below);rooted=true;break;}
@@ -302,7 +306,7 @@ public final class ReferenceAcropolis {
                 if(m!=CaveSurvey.Material.AIR)break;
                 blocks.putIfAbsent(below,COBBLED_DEEPSLATE);
             }
-            if(!rooted)throw new IllegalStateException("Unsupported acropolis floor "+q);
+            if(!rooted)throw new IllegalStateException("Unsupported acropolis floor "+q+" datum="+y+" terrainFloor="+terrain.floor(q.x(),q.z()));
         }
         for(var q:design.rooms())if(!blocks.containsKey(q)&&terrain.at(q.x(),q.y(),q.z())==CaveSurvey.Material.ROCK)
             cuts.add(q);
