@@ -344,6 +344,15 @@ public final class MonumentalCavern {
                         roof-=Math.min(drop,Math.max(0,roof-floor-42));
                     }
                 }
+                // Deepen the visible abyss beyond the occupied crown.
+                double cliffEdge=1-smooth((Math.abs(ax-109+6*fine)-7)/23);
+                double frontal=1-smooth((Math.abs(front-85+7*fractured)-8)/32);
+                double flank=smooth((ax-94)/22)*smooth((Math.abs(dz)-80)/75);
+                double basinDrop=Math.max(cliffEdge,Math.max(frontal,flank*.8));
+                double protectedCrown=(1-smooth((ax-86)/13))*(1-smooth((front-38)/20))*
+                    (1-smooth((-front-69)/20));
+                floor=Math.max(p.y()-255,floor-65*basinDrop*(1-protectedCrown));
+                roof+=42*smooth((Math.hypot(dx,dz)-75)/70)*smooth((section-.18)/.5);
                 // The two flanks must read as separate mountain silhouettes
                 // across a deep void. Cut winding slots BETWEEN the crowns,
                 // leaving the existing inhabited rock surfaces intact.
