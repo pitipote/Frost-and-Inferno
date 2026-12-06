@@ -469,6 +469,55 @@ public final class MonumentalKingdom {
             return false;
         }
     }
+    /** Reference Lab only: grow a lower city from reachable edges of the
+     * authored acropolis. Use the same audited terrain-aware street and
+     * house generator as survival, but never replace the central study. */
+    static SeededKingdom.Plan referenceLowerCity(SeededKingdom.Plan core,MonumentalCavern.Field terrain){
+        try(var audit=Walkability.session()){
+            var base=core.city();var b=new Builder(terrain);
+            b.merge(base.geometry());b.districts.addAll(base.districts());b.routes.addAll(base.routes());
+            var root=base.districts().getFirst().site();
+            var reached=Walkability.reachableCity(base,terrain);
+            // Real reachable edge exits, not imaginary connection points.
+            for(int[] edge:new int[][]{{-84,-30},{86,-30},{0,0},{-62,-74},{66,-71},{-62,5},{66,6}}){
+                var q=new Pos(root.x()+edge[0],root.y(),root.z()+edge[1]);
+                if(reached.contains(q))b.hubs.add(new Hub(q,0,3));
+            }
+            if(b.hubs.isEmpty())b.hubs.add(new Hub(new Pos(root.x(),root.y(),root.z()),0,3));
+            var rng=new SplittableRandom(terrain.profile().seed()^0x4c4f574552L);
+            record Option(int x,int z,double rank){}
+            var options=new ArrayList<Option>();
+            var p=terrain.profile();
+            for(int radius:new int[]{108,135,162,190,224,255}){
+                int n=radius/7;
+                double offset=rng.nextDouble(0,6.283185307);
+                for(int i=0;i<n;i++){
+                    double a=offset+i*6.283185307/n;
+                    int x=p.x()+(int)Math.round(radius*Math.cos(a)),z=p.z()+(int)Math.round(radius*.77*Math.sin(a));
+                    if(Math.abs(x-p.x())<95&&z-p.z()>-59&&z-p.z()<65)continue;
+                    int y=terrain.floor(x,z);
+                    if(y==Integer.MAX_VALUE||y>=root.y()+3)continue;
+                    options.add(new Option(x,z,Math.abs(y-root.y()+15)+radius*.15+rng.nextDouble(0,15)));
+                }
+            }
+            options.sort(Comparator.comparingDouble(Option::rank));
+            int houses=0,attempt=0;
+            for(var q:options){
+                if(houses>=30||attempt++>=170)break;
+                int radius=houses%4==0?13:houses%3==0?10:8;
+                var kind=houses%6==5?CityPlanner.Kind.HALL:CityPlanner.Kind.RESIDENCES;
+                if(b.addDistrict(q.x(),q.z(),radius,kind==CityPlanner.Kind.HALL?27:23,kind))houses++;
+            }
+            b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
+            var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
+            if(!Walkability.audit(city,terrain).complete())city=base;
+            int lower=city.districts().size()-1;
+            city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
+            city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),8);
+            System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
+            return SeededKingdom.partition(p.cavern(),city);
+        }
+    }
     public static Optional<SeededKingdom.Plan> plan(MonumentalCavern.Field terrain){
         try(var audit=Walkability.session()){return planInternal(terrain);}
     }
