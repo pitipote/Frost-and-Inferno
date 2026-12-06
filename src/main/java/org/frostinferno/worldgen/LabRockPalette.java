@@ -7,7 +7,7 @@ final class LabRockPalette {
     enum Rock {
         DEEPSLATE(0x505159), COBBLED_DEEPSLATE(0x53545c),
         TUFF(0x666a60), BASALT(0x505057), SMOOTH_BASALT(0x494950),
-        ANDESITE(0x858585), STONE(0x777777);
+        ANDESITE(0x858585), STONE(0x777777), BLACKSTONE(0x39343c);
         final int rgb;
         Rock(int rgb){this.rgb=rgb;}
     }
@@ -31,21 +31,29 @@ final class LabRockPalette {
     record Column(long seed,int x,int z,double fold,double fracture,double province){
         Rock at(int y){
             double h=y+fold;
-            double band=h-44*Math.floor(h/44);
-            // Narrow folded tuff and andesite horizons, separated by
-            // broad dark deepslate beds. Dark basalt intrusions are local.
+            // Non-periodic beds have independent thickness and mineral
+            // content, with local pinch-out and oblique fault boundaries.
+            // Nearby columns sample the same bed, not a random block mix.
+            int bed=(int)Math.floor(h/53);
+            long layer=hash(seed^bed*0x9E3779B97F4A7C15L);
+            double band=h-53*bed;
+            double offset=5+((layer>>>12)&15);
+            double thickness=3+((layer>>>22)&7);
+            double lens=province+.38*fracture;
             long n=hash(seed^x*73428767L^y*131071L^z*912931L);
-            double edge=((n>>>57)&7)*.14;
-            if(fracture>.55&&province<.25)return band<19?Rock.BASALT:Rock.SMOOTH_BASALT;
-            if(band<6+edge)return Rock.TUFF;
-            if(band>31&&band<35+edge&&province>.05)return Rock.ANDESITE;
-            if(band>39&&province>.48)return Rock.STONE;
-            if(fracture>.10&&band>11&&band<23)return Rock.COBBLED_DEEPSLATE;
+            double edge=((n>>>57)&7)*.13;
+            if(fracture>.58&&province<-.12)return band<offset+12?Rock.BASALT:Rock.SMOOTH_BASALT;
+            if(fracture<-.49&&province<.12&&band<offset+22)return Rock.BLACKSTONE;
+            if(band>offset&&band<offset+thickness+edge&&lens>-.4)return Rock.TUFF;
+            if(band>36&&band<40+edge&&lens>.18&&(layer&3)!=0)return Rock.ANDESITE;
+            if(band>42&&province>.43&&(layer&1)==0)return Rock.STONE;
+            if(fracture>.12&&band>offset+thickness&&band<offset+thickness+13)return Rock.COBBLED_DEEPSLATE;
+            if(province>.54&&band<offset*.65)return Rock.TUFF;
             return Rock.DEEPSLATE;
         }
     }
     static Column column(long seed,int x,int z){
-        double fold=22*noise(seed^0x42454453L,x,z,85)+7*noise(seed^0x464f4c44L,x,z,23)+x*.065+z*.035;
+        double fold=34*noise(seed^0x42454453L,x,z,85)+11*noise(seed^0x464f4c44L,x,z,23)+x*.14+z*.06;
         double fracture=noise(seed^0x4641554c54L,x,z,31)+.35*noise(seed^0x425245414bL,x,z,9);
         return new Column(seed,x,z,fold,fracture,noise(seed^0x4d494e4552414cL,x,z,110));
     }
