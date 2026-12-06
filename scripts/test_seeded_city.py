@@ -37,11 +37,11 @@ RESULTS.mkdir(parents=True,exist_ok=True)
 (RUN/"eula.txt").write_text("eula=true\n")
 
 class Server:
-    def __init__(self,world):
+    def __init__(self,world,extra_properties=""):
         (RUN/"server.properties").write_text(
             "server-ip=127.0.0.1\nonline-mode=true\nview-distance=3\n"
             "simulation-distance=3\nlevel-seed=42\npause-when-empty-seconds=-1\n"
-            "region-file-compression=deflate\nlevel-name="+world+"\n")
+            "region-file-compression=deflate\nlevel-name="+world+"\n"+extra_properties)
         self.p=subprocess.Popen(["gradle","runServer","--console=plain"],stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,bufsize=1)
         self.q=queue.Queue()
@@ -290,14 +290,15 @@ def generate(name,reverse=False):
     if os.environ.get("FROST_REQUIRE_NATIVE")=="true":audit_native(world,out)
     return districts,counts
 
-first,first_counts=generate("seeded-a")
-second,second_counts=generate("seeded-b",reverse=True)
-for x,z in CAVES:
-    f=f"cave-{x}_{z}.tsv"
-    if (RESULTS/"seeded-a"/f).read_bytes()!=(RESULTS/"seeded-b"/f).read_bytes():
-        raise AssertionError("Kingdom plan depends on generation order")
-if first_counts["mismatch"] or second_counts["mismatch"]:
-    raise AssertionError("Saved city geometry differs from the deterministic plan")
-if min(first+second)<18 or first_counts["masonry"]<24533 or first_counts["excavations"]<22:
-    raise AssertionError("Seeded city falls below measured architecture baseline")
-print("SEEDED PASS: matching complete plans and saved geometry in two generation orders")
+if __name__=="__main__":
+    first,first_counts=generate("seeded-a")
+    second,second_counts=generate("seeded-b",reverse=True)
+    for x,z in CAVES:
+        f=f"cave-{x}_{z}.tsv"
+        if (RESULTS/"seeded-a"/f).read_bytes()!=(RESULTS/"seeded-b"/f).read_bytes():
+            raise AssertionError("Kingdom plan depends on generation order")
+    if first_counts["mismatch"] or second_counts["mismatch"]:
+        raise AssertionError("Saved city geometry differs from the deterministic plan")
+    if min(first+second)<18 or first_counts["masonry"]<24533 or first_counts["excavations"]<22:
+        raise AssertionError("Seeded city falls below measured architecture baseline")
+    print("SEEDED PASS: matching complete plans and saved geometry in two generation orders")
