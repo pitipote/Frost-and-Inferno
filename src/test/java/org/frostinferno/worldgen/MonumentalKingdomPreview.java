@@ -1,0 +1,61 @@
+package org.frostinferno.worldgen;
+
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.nio.file.*;
+import java.util.*;
+import javax.imageio.ImageIO;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+
+/** Audits the actual architectural block plan against its analytical cave
+ * geometry. This is not yet a Minecraft save-world integration test. */
+public final class MonumentalKingdomPreview {
+    public static void main(String[] args)throws Exception{
+        Path out=Path.of("build/seeded-results/monumental-city");
+        Files.createDirectories(out);
+        boolean success=true;
+        for(int i=0;i<2;i++){
+            int min=-1024,max=1023;
+            var p=new MonumentalCavern.Profile(i==0?0:-1024,-470,i==0?0:2048,370+i*30,151+i*9,340+i*20,42L+i*35);
+            var terrain=new MonumentalCavern.Field(p,min,max,(x,z)->-160,(x,y,z)->false);
+            var result=MonumentalKingdom.plan(terrain);
+            if(result.isEmpty()){System.out.println("MONUMENTAL_CITY_EMPTY "+i);success=false;continue;}
+            var plan=result.get();var city=plan.city();
+            var sectors=KingdomSectors.split(plan);
+            var reachable=Walkability.audit(city,terrain);
+            int bad=0;
+            for(var pos:city.geometry().blocks().keySet())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.AIR)bad++;
+            for(var pos:city.geometry().clearance())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.AIR)bad++;
+            for(var pos:city.geometry().anchors())if(terrain.at(pos.x(),pos.y(),pos.z())!=CaveSurvey.Material.ROCK)bad++;
+            var blocks=city.geometry().blocks();
+            int low=blocks.keySet().stream().mapToInt(Pos::y).min().orElseThrow(),high=blocks.keySet().stream().mapToInt(Pos::y).max().orElseThrow();
+            int xmin=blocks.keySet().stream().mapToInt(Pos::x).min().orElseThrow(),xmax=blocks.keySet().stream().mapToInt(Pos::x).max().orElseThrow();
+            int zmin=blocks.keySet().stream().mapToInt(Pos::z).min().orElseThrow(),zmax=blocks.keySet().stream().mapToInt(Pos::z).max().orElseThrow();
+            String report="MONUMENTAL_CITY "+i+" cavern="+(p.rx()*2)+"x"+(p.ry()*2)+"x"+(p.rz()*2)
+                +" city="+(xmax-xmin+1)+"x"+(high-low+1)+"x"+(zmax-zmin+1)+" masonry="+blocks.size()
+                +" districts="+city.districts().size()+" routes="+city.routes().size()+" sectors="+sectors.size()
+                +" reachable="+reachable.reachableDistricts()+"/"+reachable.totalDistricts()+" invalidCells="+bad;
+            System.out.println(report);Files.writeString(out.resolve("city-"+i+".txt"),report);
+            PreviewExport.render(blocks,out.resolve("city-"+i+".png"),"Adaptive monumental city prototype "+i+" - "+city.districts().size()+" districts");
+            // Actual analytical floor geometry, with every masonry column
+            // highlighted in contrasting stone. Orthographic, not invented art.
+            int w=2*p.rx()+1,h=2*p.rz()+1;
+            var img=new BufferedImage(w,h,BufferedImage.TYPE_INT_RGB);
+            var occupied=new HashSet<Long>();
+            for(var q:blocks.keySet())occupied.add(((long)q.x()<<32)^(q.z()&0xffffffffL));
+            for(int dz=0;dz<h;dz++)for(int dx=0;dx<w;dx++){
+                int x=p.x()-p.rx()+dx,z=p.z()-p.rz()+dz;
+                var c=terrain.column(x,z);int color=0x141920;
+                if(c.open()){
+                    int shade=Math.max(32,Math.min(190,85+(c.floor()-p.y()+p.ry())*2/3));
+                    color=new Color(shade,shade,Math.min(255,shade+10)).getRGB();
+                }
+                if(occupied.contains(((long)x<<32)^(z&0xffffffffL)))color=0xc9bb9a;
+                img.setRGB(dx,dz,color);
+            }
+            ImageIO.write(img,"png",out.resolve("city-"+i+"-geological-plan.png").toFile());
+            if(!reachable.complete()||bad!=0||city.districts().size()<8||blocks.size()<100000||sectors.size()<2)success=false;
+        }
+        if(!success)throw new AssertionError("Monumental city prototype has not reached minimum integration quality");
+    }
+}
