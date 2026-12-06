@@ -7,7 +7,7 @@ import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 public final class ReferenceAcropolisPreview {
     public static void main(String[] args)throws Exception{
         var field=ArchitectureLab.field();
-        var plan=ReferenceAcropolis.plan(field);
+        var plan=ArchitectureLab.city(field);
         var city=plan.city();
         var blocks=city.geometry().blocks();
         Path out=Path.of("build/reference-acropolis");Files.createDirectories(out);
