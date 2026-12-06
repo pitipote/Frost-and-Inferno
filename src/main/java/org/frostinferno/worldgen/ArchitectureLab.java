@@ -29,10 +29,9 @@ public final class ArchitectureLab {
             var world=server.overworld();
             if(!matches(world.getChunkSource().getGenerator(),world))return;
             var player=handler.player;
-            if(player.getTags().contains("frostinferno_lab_arrived"))return;
+            if(!player.addTag("frostinferno_lab_arrived"))return;
             var site=Plan.CITY.city().districts().getFirst().site();
             player.teleportTo(site.x()+.5,site.y()+1.0,site.z()+.5);
-            player.addTag("frostinferno_lab_arrived");
         });
     }
     /** The outer solid body is bounded independently of the inner cave,
