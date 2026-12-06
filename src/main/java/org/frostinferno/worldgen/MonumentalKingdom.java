@@ -72,14 +72,16 @@ public final class MonumentalKingdom {
                     if(fit.isPresent()&&canMerge(fit.get()))return fit;
                 }
             }
-            if(terrain.profile().ry()>=170&&d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28
-                &&Math.floorMod(terrain.profile().seed()^s.x()*17L^s.z()*31L,3)!=0){
+            if(d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28){
                 var complex=AbyssalComplex.generate(s,terrain.profile().seed());
                 if(complex.isPresent()){
                     var fit=fitGeometry(s,complex.get().blocks(),complex.get().landings());
                     if(fit.isPresent()&&canMerge(fit.get()))return fit;
                 }
             }
+            // A failed monumental residential ensemble must not turn
+            // into a collection of small detached houses.
+            if(d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28)return Optional.empty();
             var original=d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28?
                 V6Quarter.generate(s,terrain.profile().seed()):Optional.<V6Quarter.Design>empty();
             if(original.isEmpty()&&s.radius()>32)return Optional.empty();
@@ -502,113 +504,68 @@ public final class MonumentalKingdom {
                 new Pos(spec.x()-spec.halfWidth()+4,spec.y(),spec.z()),
                 new Pos(spec.x()+spec.halfWidth()-4,spec.y(),spec.z())))
             b.hubs.add(new Hub(q,0,4));
+        // Composition first: large inhabited monuments linked across rock
+        // masses, not radial village infill. Reserve the low valleys as
+        // negative space. Candidate spacing varies with local geology.
         var rng=new SplittableRandom(p.seed()^0xDD61A8L);
-        List<int[]> sites=new ArrayList<>();
+        record SiteOption(int x,int z,int floor,int relief,double distance){}
+        var sites=new ArrayList<SiteOption>();
+        var seen=new HashSet<Column>();
         int rings=Math.max(4,Math.min(9,(Math.min(p.rx(),p.rz())-30)/32));
         for(int ring=0;ring<rings;ring++){
-            int distance=88+ring*36,count=12+ring*7;
+            int distance=110+ring*39,count=12+ring*3;
             double offset=rng.nextDouble(0,Math.PI*2);
             for(int j=0;j<count;j++){
                 double angle=offset+j*2*Math.PI/count;
-                // Outer neighborhoods follow the cave's asymmetry rather than
-                // repeating concentric streets on a fixed circular template.
-                double phase=(p.seed()>>>11)*0x1.0p-53*Math.PI*2;
-                double warp=1+0.12*Math.sin(angle*(2+p.shapeFamily())+phase)
-                    +0.06*Math.cos(angle*5-phase);
-                double aspect=Math.max(0.82,Math.min(1.18,Math.sqrt(p.rx()/(double)p.rz())));
-                double radial=distance*(ring<2?1:warp);
+                double aspect=Math.max(.82,Math.min(1.18,Math.sqrt(p.rx()/(double)p.rz())));
+                double radial=distance*(1+.10*Math.sin(angle*(2+p.shapeFamily())));
                 int x=p.x()+(int)Math.round(Math.cos(angle)*radial*aspect)+rng.nextInt(-8,9);
                 int z=p.z()+(int)Math.round(Math.sin(angle)*radial/aspect)+rng.nextInt(-8,9);
                 if(Math.abs(x-spec.x())<=spec.halfWidth()+20&&Math.abs(z-spec.z())<=spec.halfDepth()+20)continue;
-                sites.add(new int[]{x,z,ring});
+                int y=terrain.floor(x,z);
+                if(y==Integer.MAX_VALUE||!seen.add(new Column(x,z)))continue;
+                int relief=0;
+                for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+                    int f=terrain.floor(x+d[0]*40,z+d[1]*40);
+                    if(f!=Integer.MAX_VALUE)relief=Math.max(relief,y-f);
+                }
+                sites.add(new SiteOption(x,z,y,relief,Math.hypot(x-p.x(),z-p.z())));
             }
         }
-        int districtBudget=Math.max(32,Math.min(104,p.rx()*p.rz()/1250));
-        for(var q:sites){
-            if(b.districts.size()>=districtBudget)break;
-            int n=b.districts.size();
-            var kind=switch(n%7){case 1->CityPlanner.Kind.GATE;case 2,5->CityPlanner.Kind.HALL;case 3->CityPlanner.Kind.TOWER;default->CityPlanner.Kind.RESIDENCES;};
-            int radius=kind==CityPlanner.Kind.HALL?24:kind==CityPlanner.Kind.TOWER?15:kind==CityPlanner.Kind.RESIDENCES?28:20;
-            int height=kind==CityPlanner.Kind.TOWER?44:kind==CityPlanner.Kind.HALL?36:40;
-            if(kind==CityPlanner.Kind.RESIDENCES){
-                // Try an entire source-derived neighborhood, not a single
-                // generic building, wherever the natural site supports it.
-                if(b.addDistrict(q[0],q[1],48,54,kind)||b.addDistrict(q[0],q[1],38,50,kind))continue;
-            }
-            if(!b.addDistrict(q[0],q[1],radius,height,kind)&&!b.addDistrict(q[0],q[1],20,24,CityPlanner.Kind.RESIDENCES))
-                b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
-        }
-        // Give natural rock summits their own skyline landmarks. Unlike
-        // ordinary radial infill these sites originate from the geology.
-        // Each candidate still uses the normal support and connected-road
-        // checks; no isolated buildings are forced onto a summit.
-        int summitLandmarks=0;
+        // Give natural mountain crowns first-class candidate status.
         for(var mountain:terrain.promontories()){
             int cx=p.x()+(int)Math.round(mountain.x()),cz=p.z()+(int)Math.round(mountain.z());
-            var candidates=new ArrayList<int[]>();
-            for(int dx:new int[]{-12,0,12})for(int dz:new int[]{-12,0,12}){
-                int y=terrain.floor(cx+dx,cz+dz);
-                if(y!=Integer.MAX_VALUE)candidates.add(new int[]{cx+dx,cz+dz,y,dx*dx+dz*dz});
-            }
-            candidates.sort(Comparator.comparingInt((int[] q)->q[2]).reversed().thenComparingInt(q->q[3])
-                .thenComparingInt(q->q[0]).thenComparingInt(q->q[1]));
-            for(var q:candidates){
-                if(b.addDistrict(q[0],q[1],32,56,CityPlanner.Kind.HALL)||
-                   b.addDistrict(q[0],q[1],24,46,CityPlanner.Kind.HALL)||
-                   b.addDistrict(q[0],q[1],15,49,CityPlanner.Kind.TOWER)){
-                    summitLandmarks++;break;
-                }
+            for(int dx:new int[]{-20,0,20})for(int dz:new int[]{-20,0,20}){
+                int x=cx+dx,z=cz+dz,y=terrain.floor(x,z);
+                if(y!=Integer.MAX_VALUE&&seen.add(new Column(x,z)))
+                    sites.add(new SiteOption(x,z,y,70,Math.hypot(x-p.x(),z-p.z())));
             }
         }
-        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
-            System.out.println("FROST_SUMMIT_LANDMARKS accepted="+summitLandmarks+" candidates="+terrain.promontories().size());
-        // A second outward pass grows around successful frontier districts.
-        // Bounded attempts and deterministic ordering avoid an unbounded search.
-        if(p.ry()>=170){
-            var frontier=new ArrayList<>(b.hubs);
-            frontier.sort(Comparator.comparingDouble((Hub h)->Math.hypot(h.pos().x()-p.x(),h.pos().z()-p.z())).reversed()
-                .thenComparingInt(Hub::id));
-            int tried=0;
-            for(var h:frontier){
-                if(h.id()==0||b.districts.size()>=districtBudget+12||tried>=180)break;
-                double angle=Math.atan2(h.pos().z()-p.z(),h.pos().x()-p.x());
-                for(double turn:new double[]{0,0.65,-0.65,1.3,-1.3})for(int distance:new int[]{50,78}){
-                    if(b.districts.size()>=districtBudget+12||tried>=180)break;
-                    int x=h.pos().x()+(int)Math.round(Math.cos(angle+turn)*distance);
-                    int z=h.pos().z()+(int)Math.round(Math.sin(angle+turn)*distance);
-                    if(Math.hypot((x-p.x())/(double)p.rx(),(z-p.z())/(double)p.rz())>0.94)continue;
-                    if(terrain.floor(x,z)==Integer.MAX_VALUE)continue;
-                    tried++;
-                    if(!b.addDistrict(x,z,38,50,CityPlanner.Kind.RESIDENCES)&&!b.addDistrict(x,z,20,28,CityPlanner.Kind.RESIDENCES))
-                        b.addDistrict(x,z,11,23,CityPlanner.Kind.RESIDENCES);
-                }
-            }
+        sites.sort(Comparator.comparingDouble((SiteOption q)->q.distance()-Math.min(70,q.relief())*.75)
+            .thenComparingInt(SiteOption::x).thenComparingInt(SiteOption::z));
+        int ensembleBudget=Math.max(10,Math.min(28,p.rx()*p.rz()/8500));
+        int attempts=0,major=0;
+        for(var q:sites){
+            if(major>=ensembleBudget||attempts++>=200)break;
+            // Each accepted district is a substantial connected complex
+            // or a major civic monument. No 10-block house fallback.
+            boolean added=false;
+            if(p.ry()>=170&&q.relief()>=22)
+                added=b.addDistrict(q.x(),q.z(),48,64,CityPlanner.Kind.RESIDENCES)||
+                      b.addDistrict(q.x(),q.z(),38,60,CityPlanner.Kind.RESIDENCES);
+            if(!added)added=b.addDistrict(q.x(),q.z(),38,54,CityPlanner.Kind.RESIDENCES)||
+                b.addDistrict(q.x(),q.z(),28,48,CityPlanner.Kind.RESIDENCES)||
+                b.addDistrict(q.x(),q.z(),24,48,CityPlanner.Kind.HALL);
+            if(added)major++;
         }
-        // Grow from existing streets, not from another fixed radial pattern.
-        // Favor connected frontage and fill the gaps between large districts.
-        var existing=List.copyOf(b.hubs);
-        var infill=new ArrayList<int[]>();
-        for(var hub:existing){
-            if(hub.id()==0)continue;
-            for(int[] d:new int[][]{{1,0},{0,1},{-1,0},{0,-1}})for(int distance:new int[]{23,34}){
-                int x=hub.pos().x()+d[0]*distance,z=hub.pos().z()+d[1]*distance;
-                if(Math.abs(x-spec.x())<=spec.halfWidth()+12&&Math.abs(z-spec.z())<=spec.halfDepth()+12)continue;
-                int ground=terrain.floor(x,z);
-                if(ground==Integer.MAX_VALUE||Math.abs(ground-hub.pos().y())>20)continue;
-                infill.add(new int[]{x,z,distance,Math.abs(ground-hub.pos().y())});
-            }
+        // Secondary approaches should be monumental gateways rather
+        // than a new residential suburb. Bound their number strictly.
+        int gateways=0;
+        if(major<8)for(var q:sites){
+            if(gateways>=6||major+gateways>=10)break;
+            if(b.addDistrict(q.x(),q.z(),20,40,CityPlanner.Kind.GATE))gateways++;
         }
-        infill.sort(Comparator.comparingInt((int[] q)->q[3]).thenComparingInt(q->q[2])
-            .thenComparingInt(q->q[0]).thenComparingInt(q->q[1]));
-        var seen=new HashSet<Column>();
-        int attempts=0;
-        for(var q:infill){
-            if(b.districts.size()>=districtBudget+24||attempts>=260)break;
-            if(!seen.add(new Column(q[0],q[1])))continue;
-            attempts++;
-            if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
-                b.addDistrict(q[0],q[1],11,23,CityPlanner.Kind.RESIDENCES);
-        }
+        System.out.println("FROST_MONUMENTAL_COMPOSITION ensembles="+major+" gateways="+gateways+" attempts="+attempts);
         // In the layered caves, select a few genuinely lower sites beneath
         // an intact upper rock surface. Small sanctuaries and gatehouses
         // are preferable to filling every natural hollow with masonry.
@@ -654,11 +611,9 @@ public final class MonumentalKingdom {
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
         if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
         stage("initial-audit",start);start=System.nanoTime();
-        city=VerticalDistricts.enrich(city,terrain,p.seed(),12);
+        city=VerticalDistricts.enrich(city,terrain,p.seed(),8);
         stage("terraces",start);start=System.nanoTime();
-        city=StreetFrontage.enrich(city,terrain,p.seed(),120);
-        stage("frontage",start);start=System.nanoTime();
-        city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),14);
+        city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),16);
         stage("cliffs",start);start=System.nanoTime();
         city=AgedStoneDetail.enrich(city,terrain,p.seed());
         stage("stone-detail",start);start=System.nanoTime();
