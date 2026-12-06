@@ -38,6 +38,7 @@ public final class PreviewExport {
             case ANVIL -> 0x36393b;
             case CAULDRON -> 0x43494b;
             case SOUL_LANTERN -> 0x5c9ca3;
+            case LANTERN -> 0xd5a36a;
         };
     }
     private record Face(Pos p,int axis,double depth) {}
