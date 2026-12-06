@@ -64,13 +64,8 @@ public final class AgedStoneDetail {
                 &&!original.containsKey(at(above,0,0,1))&&!original.containsKey(at(above,0,0,-1))
                 &&(m==POLISHED_DEEPSLATE||m==CHISELED_STONE_BRICKS||m==DEEPSLATE_TILES)){
                 Stone cap=(h&64)==0?DEEPSLATE_BRICK_SLAB:DEEPSLATE_BRICK_WALL;
-                // Restrict functional metal objects to carved plinths or
-                // isolated polished stone pedestals, never random floor tiles.
-                if(m==CHISELED_STONE_BRICKS){
-                    if((h&0x300)==0)cap=ANVIL;
-                    else if((h&0x300)==0x100)cap=CAULDRON;
-                    else if((h&0x700)==0x200)cap=SOUL_LANTERN;
-                }else if(m==POLISHED_DEEPSLATE&&(h&0x700)==0x300)cap=SOUL_LANTERN;
+                // Functional objects are authored only in building-specific
+                // interior compositions, never in the surface noise pass.
                 ornaments.add(new Ornament(above,cap));
             }
             // Default north-facing stair bracket under an exposed stone
