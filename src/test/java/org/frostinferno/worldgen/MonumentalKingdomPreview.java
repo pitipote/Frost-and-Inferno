@@ -81,6 +81,32 @@ public final class MonumentalKingdomPreview {
                 img.setRGB(dx,dz,color);
             }
             ImageIO.write(img,"png",out.resolve("city-"+i+"-geological-plan.png").toFile());
+            // Exact vertical slices through the palace and surrounding abyss.
+            // Unlike an isolated architecture render, these show the rock floor,
+            // ceiling, pillars, built floors and open drops on one block scale.
+            int lowest=Integer.MAX_VALUE,highest=Integer.MIN_VALUE,steep=0;
+            for(int z=p.z()-p.rz();z<=p.z()+p.rz();z+=8)
+                for(int x=p.x()-p.rx();x<=p.x()+p.rx();x+=8){
+                    var c=terrain.column(x,z);if(!c.open())continue;
+                    lowest=Math.min(lowest,c.floor());highest=Math.max(highest,c.floor());
+                    var n=terrain.column(x+16,z);
+                    if(n.open()&&Math.abs(n.floor()-c.floor())>=32)steep++;
+                }
+            System.out.println("MONUMENTAL_RELIEF "+i+" floorRange="+(highest-lowest)+" steep16BlockSections="+steep);
+            if(highest-lowest<100||steep==0)success=false;
+            for(int axis=0;axis<2;axis++){
+                int radius=axis==0?p.rx():p.rz(),extent=p.ry()+64;
+                int sw=2*radius+1,sh=2*extent+1;
+                var slice=new BufferedImage(sw*2,sh*2,BufferedImage.TYPE_INT_RGB);
+                for(int j=0;j<sh;j++)for(int k=0;k<sw;k++){
+                    int x=p.x()+(axis==0?k-radius:0),z=p.z()+(axis==1?k-radius:0),y=p.y()+extent-j;
+                    var q=new Pos(x,y,z);
+                    boolean air=terrain.at(x,y,z)==CaveSurvey.Material.AIR||city.rockWorks().excavations().contains(q);
+                    int rgb=blocks.containsKey(q)?0xc5b49b:air?0x182a3a:0x57595e;
+                    for(int dy=0;dy<2;dy++)for(int dx=0;dx<2;dx++)slice.setRGB(k*2+dx,j*2+dy,rgb);
+                }
+                ImageIO.write(slice,"png",out.resolve("city-"+i+"-vertical-section-"+axis+".png").toFile());
+            }
             if(!reachable.complete()||bad!=0||city.districts().size()<8||blocks.size()<100000||sectors.size()<2)success=false;
         }
         if(!success)throw new AssertionError("Monumental city prototype has not reached minimum integration quality");
