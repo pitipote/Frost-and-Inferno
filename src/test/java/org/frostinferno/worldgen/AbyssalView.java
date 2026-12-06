@@ -342,6 +342,36 @@ final class AbyssalView {
                 }
             if(best!=null)scene.render(best,out.resolve("spectator-abyss-"+(side<0?"west":"east")+".png"));
         }
+        // Inspect the actual small side neighborhoods, not only the
+        // main acropolis. Spectator viewpoints include the exposed rock.
+        int hangingViews=0;
+        for(var district:city.districts()){
+            if(district.kind()!=CityPlanner.Kind.CLIFF_HOMES)continue;
+            var site=district.site();
+            var target=new Vec(site.x()+.5,site.y()+site.clearance()*.40,site.z()+.5);
+            Camera best=null;
+            for(int radius:new int[]{22,34,48,65})for(int angle=0;angle<16;angle++)for(int dy:new int[]{-18,-7,4,15}){
+                double a=angle*Math.PI/8;
+                var eye=new Vec(site.x()+Math.cos(a)*radius,site.y()+dy+.5,site.z()+Math.sin(a)*radius);
+                if(scene.cell((int)Math.floor(eye.x),(int)Math.floor(eye.y),(int)Math.floor(eye.z))>=0)continue;
+                var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();var up=right.cross(f).unit();
+                int masonry=0,rock=0,near=0;
+                for(int u=-3;u<=3;u++)for(int v=-2;v<=2;v++){
+                    var hit=scene.ray(eye,f.add(right.scale(u*.15)).add(up.scale(v*.14)).unit(),180);
+                    if(hit.distance<8)near++;
+                    else if(hit.type>0&&Math.hypot(hit.x-site.x(),hit.z-site.z())<25)masonry++;
+                    else if(hit.type==0)rock++;
+                }
+                if(masonry<3||rock<4||near>3)continue;
+                double score=masonry*4+Math.min(rock,15)-near*10;
+                if(best==null||score>best.score)best=new Camera(eye,target,score);
+            }
+            if(best!=null){
+                scene.render(best,out.resolve("hanging-quarter-"+site.id()+".png"));
+                if(++hangingViews>=4)break;
+            }
+        }
+        System.out.println("HANGING_QUARTER_VIEWS count="+hangingViews);
         int count=0;
         var districts=city.districts().stream().filter(d->d.kind()!=CityPlanner.Kind.PALACE&&d.site().radius()>=24)
             .sorted(Comparator.comparingInt((CityPlanner.District d)->d.site().radius()).reversed()).toList();
