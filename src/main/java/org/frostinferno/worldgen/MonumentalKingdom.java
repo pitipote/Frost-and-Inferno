@@ -612,6 +612,7 @@ public final class MonumentalKingdom {
             System.out.println("V16_EXPANSION baseline="+baseline+" total="+city.districts().size()+
                 " added="+(city.districts().size()-baseline)+" nativeRockAdded="+addedRock);
 
+            city=UrbanDetail.enrich(city,terrain);
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
             return SeededKingdom.partition(p.cavern(),city);
         }
