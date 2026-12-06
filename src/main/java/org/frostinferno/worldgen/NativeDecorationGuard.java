@@ -23,8 +23,14 @@ public final class NativeDecorationGuard {
     private static final class Context {
         final WorldGenLevel level;
         final StructureManager structures;
+        final MegacaveField.Cavern cave;
+        final int cx,cz,minY,maxY;
         final Map<SeededKingdom.ChunkKey,Protection> cache=new HashMap<>();
-        Context(WorldGenLevel l,StructureManager s){level=l;structures=s;}
+        Context(WorldGenLevel l,ChunkAccess chunk,StructureManager s,MegacaveField.Cavern cave){
+            level=l;structures=s;this.cave=cave;
+            cx=Math.floorDiv(chunk.getPos().getMinBlockX(),16);cz=Math.floorDiv(chunk.getPos().getMinBlockZ(),16);
+            minY=chunk.getMinY();maxY=minY+chunk.getHeight()-1;
+        }
         Protection forChunk(SeededKingdom.ChunkKey key) {
             return cache.computeIfAbsent(key,k->{
                 var pos=new ChunkPos(k.x(),k.z());
@@ -47,11 +53,14 @@ public final class NativeDecorationGuard {
             });
         }
     }
-    public static void begin(WorldGenLevel level,StructureManager structures) {
+    public static void begin(WorldGenLevel level,ChunkAccess chunk,StructureManager structures) {
         ACTIVE.remove();
         if(NativeKingdomStructure.enabled()&&level instanceof WorldGenRegion region
                 &&region.getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD))
-            ACTIVE.set(new Context(level,structures));
+            MegacaveField.candidateAt(region.getLevel().getSeed(),chunk.getPos().getMinBlockX(),chunk.getPos().getMinBlockZ())
+                .filter(c->Math.abs((long)chunk.getPos().getMinBlockX()+8-c.x())<=c.rx()*1.16+32
+                    &&Math.abs((long)chunk.getPos().getMinBlockZ()+8-c.z())<=c.rz()*1.16+32)
+                .ifPresent(c->ACTIVE.set(new Context(level,chunk,structures,c)));
     }
     private static boolean protectedVanilla(Protection protection,BlockPos p) {
         for(var b:protection.vanilla)
@@ -64,9 +73,9 @@ public final class NativeDecorationGuard {
         if(ctx==null||ctx.level!=region)return true;
         // Only consult structure references in the normal writable generation
         // neighborhood; leave out-of-range handling to Minecraft itself.
-        var cave=MegacaveField.candidateAt(region.getLevel().getSeed(),p.getX(),p.getZ());
-        if(cave.isEmpty())return true;
-        var c=cave.get();
+        var c=ctx.cave;
+        int cx=Math.floorDiv(p.getX(),16),cz=Math.floorDiv(p.getZ(),16);
+        if(Math.abs(cx-ctx.cx)>1||Math.abs(cz-ctx.cz)>1)return true;
         if(Math.abs((long)p.getX()-c.x())>c.rx()*1.16+4||Math.abs((long)p.getZ()-c.z())>c.rz()*1.16+4
                 ||Math.abs((long)p.getY()-c.y())>c.ry()*1.16+4)return true;
         var q=new Pos(p.getX(),p.getY(),p.getZ());
@@ -79,7 +88,7 @@ public final class NativeDecorationGuard {
         // Vanilla springs and fluid-bearing features must not refill the dry
         // megacave. Do not prohibit fluids outside its deterministic envelope.
         if(!state.getFluidState().isEmpty()&&MegacaveField.shouldCarve(c,p.getX(),p.getY(),p.getZ(),
-                320,region.getLevel().getMinY(),region.getLevel().getMinY()+region.getLevel().getHeight()-1))return false;
+                320,ctx.minY,ctx.maxY))return false;
         return true;
     }
     public static void finish(WorldGenLevel level,ChunkAccess chunk) {
