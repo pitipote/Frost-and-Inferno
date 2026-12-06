@@ -113,10 +113,10 @@ public final class MonumentalKingdomPreview {
             for(var material:StoneArchitecture.Stone.values())if(i==1&&material.ordinal()<=StoneArchitecture.Stone.DEEPSLATE_BRICK_WALL.ordinal()&&!palette.containsKey(material))
                 throw new AssertionError("Missing architectural palette material "+material);
             int metal=0,lights=0;
-            for(var e:blocks.entrySet())if(e.getValue()==StoneArchitecture.Stone.ANVIL||e.getValue()==StoneArchitecture.Stone.CAULDRON||e.getValue()==StoneArchitecture.Stone.SOUL_LANTERN){
+            for(var e:blocks.entrySet())if(e.getValue()==StoneArchitecture.Stone.ANVIL||e.getValue()==StoneArchitecture.Stone.CAULDRON||(e.getValue()==StoneArchitecture.Stone.SOUL_LANTERN||e.getValue()==StoneArchitecture.Stone.LANTERN)){
                 var q=e.getKey();var support=blocks.get(new Pos(q.x(),q.y()-1,q.z()));
                 if(support==null||!support.fullCube())throw new AssertionError("Unsupported ornament "+q);
-                if(e.getValue()==StoneArchitecture.Stone.SOUL_LANTERN)lights++;else metal++;
+                if(e.getValue()==StoneArchitecture.Stone.SOUL_LANTERN||e.getValue()==StoneArchitecture.Stone.LANTERN)lights++;else metal++;
             }
             if(metal>96||lights>96)throw new AssertionError("Excessive metal salvage or lighting");
             System.out.println("MONUMENTAL_ORNAMENTS metal="+metal+" lights="+lights);
