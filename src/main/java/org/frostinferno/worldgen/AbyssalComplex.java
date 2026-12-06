@@ -146,6 +146,17 @@ public final class AbyssalComplex {
             var reached=Walkability.reachable(blocks,empty,p(0,0,0));
             if(!reached.containsAll(landings))return Optional.empty();
             for(int sign:new int[]{-1,1})if(!reached.contains(p(sign*r,0,0))||!reached.contains(p(0,0,sign*r)))return Optional.empty();
+            // Furnish the actual wings, not random city floor positions.
+            // Try complete stone residential and archive compositions on
+            // each storey; a constrained room is simply left untouched.
+            var original=new HashMap<>(blocks);
+            int half=(r-7)/2;
+            if(half>=5)for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1})
+                for(int y=0;y<roof;y+=10)
+                    AncientInteriors.furnish(blocks,p(sx*mid,y,sz*mid),half,
+                        y==0?AncientInteriors.Program.RESIDENCE:AncientInteriors.Program.ARCHIVE,false);
+            var finished=Walkability.reachable(blocks,empty,p(0,0,0));
+            if(!finished.containsAll(landings)) {blocks.clear();blocks.putAll(original);}
             return Optional.of(new Design(blocks,landings));
         }
     }
