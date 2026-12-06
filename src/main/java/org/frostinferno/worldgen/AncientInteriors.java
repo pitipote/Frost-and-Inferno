@@ -49,6 +49,7 @@ final class AncientInteriors {
                 // offset from the axial doorway and the main stair.
                 for(int side:new int[]{-1,1}){
                     int x=side*3,z=-edge+1;
+                    room.put(x,1,z-1,POLISHED_DEEPSLATE);
                     for(int t=-1;t<=1;t++)room.put(x+t,1,z,POLISHED_DEEPSLATE);
                     for(int y=2;y<=4;y++)room.put(x,y,z-1,CHISELED_STONE_BRICKS);
                     room.put(x-1,2,z,DEEPSLATE_BRICKS);room.put(x+1,2,z,DEEPSLATE_BRICKS);
