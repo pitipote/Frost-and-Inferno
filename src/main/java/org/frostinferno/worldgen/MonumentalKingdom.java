@@ -38,7 +38,9 @@ public final class MonumentalKingdom {
         Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
             var s=d.site();
             var blueprint=d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=20?
-                UrbanQuarter.generate(s,terrain.profile().seed()):StoneArchitecture.generate(d,terrain.profile().seed());
+                UrbanQuarter.generate(s,terrain.profile().seed()):
+                s.radius()>=15&&s.clearance()>=25&&d.kind()!=CityPlanner.Kind.RESIDENCES?
+                    CivicArchitecture.generate(d,terrain.profile().seed()):StoneArchitecture.generate(d,terrain.profile().seed());
             var b=new HashMap<>(blueprint.blocks());
             Set<Pos> a=new HashSet<>(),c=new HashSet<>();
             for(var p:List.copyOf(b.keySet())){
@@ -287,6 +289,31 @@ public final class MonumentalKingdom {
             int height=kind==CityPlanner.Kind.TOWER?44:kind==CityPlanner.Kind.HALL?36:28;
             if(!b.addDistrict(q[0],q[1],radius,height,kind)&&!b.addDistrict(q[0],q[1],20,24,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
+        }
+        // Grow from existing streets, not from another fixed radial pattern.
+        // Favor connected frontage and fill the gaps between large districts.
+        var existing=List.copyOf(b.hubs);
+        var infill=new ArrayList<int[]>();
+        for(var hub:existing){
+            if(hub.id()==0)continue;
+            for(int[] d:new int[][]{{1,0},{0,1},{-1,0},{0,-1}})for(int distance:new int[]{23,34}){
+                int x=hub.pos().x()+d[0]*distance,z=hub.pos().z()+d[1]*distance;
+                if(Math.abs(x-spec.x())<=spec.halfWidth()+12&&Math.abs(z-spec.z())<=spec.halfDepth()+12)continue;
+                int ground=terrain.floor(x,z);
+                if(ground==Integer.MAX_VALUE||Math.abs(ground-hub.pos().y())>20)continue;
+                infill.add(new int[]{x,z,distance,Math.abs(ground-hub.pos().y())});
+            }
+        }
+        infill.sort(Comparator.comparingInt((int[] q)->q[3]).thenComparingInt(q->q[2])
+            .thenComparingInt(q->q[0]).thenComparingInt(q->q[1]));
+        var seen=new HashSet<Column>();
+        int attempts=0;
+        for(var q:infill){
+            if(b.districts.size()>=88||attempts>=160)break;
+            if(!seen.add(new Column(q[0],q[1])))continue;
+            attempts++;
+            if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
+                b.addDistrict(q[0],q[1],11,23,CityPlanner.Kind.RESIDENCES);
         }
         b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
