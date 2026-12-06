@@ -12,6 +12,8 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.RandomState;
 import org.frostinferno.worldgen.MegacaveField;
+import org.frostinferno.worldgen.MonumentalCavern;
+import org.frostinferno.worldgen.NativeMonumentalPlan;
 import org.frostinferno.worldgen.CaveEnvelope;
 import org.frostinferno.worldgen.CityPlacement;
 import org.frostinferno.worldgen.CitySurveyCoordinator;
@@ -35,7 +37,10 @@ public abstract class MegacaveCarverMixin {
         if(chunk.isUpgrading() || chunk.isOldNoiseGeneration()) return;
         if(Boolean.getBoolean("frostinferno.disableMegacaves")) return;
         int x0=chunk.getPos().getMinBlockX(), z0=chunk.getPos().getMinBlockZ();
-        var candidate=MegacaveField.candidateAt(seed,x0,z0);
+        var monumental=NativeMonumentalPlan.enabled()?MonumentalCavern.candidate(seed,x0,z0,chunk.getMinY(),chunk.getHeight()):
+            java.util.Optional.<MonumentalCavern.Profile>empty();
+        if(NativeMonumentalPlan.enabled()&&monumental.isEmpty())return;
+        var candidate=monumental.isPresent()?monumental.map(MonumentalCavern.Profile::cavern):MegacaveField.candidateAt(seed,x0,z0);
         if(candidate.isEmpty()) return;
         var cave=candidate.get();
         if(x0>cave.x()+cave.rx()*1.16 || x0+15<cave.x()-cave.rx()*1.16 ||
@@ -53,8 +58,10 @@ public abstract class MegacaveCarverMixin {
         boolean nativeCities=NativeKingdomStructure.enabled();
         boolean dry=nativeCities||seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
         var caps=nativeCities||seeded?WorldgenSurfaceCache.caps((NoiseBasedChunkGenerator)(Object)this,random,chunk):null;
+        var deepField=monumental.isPresent()?new MonumentalCavern.Field(monumental.get(),min,max,caps::cap,(x,y,z)->false):null;
         var envelope=dry?new CaveEnvelope(x0,z0,low,high,
-            (x,y,z)->caps==null?MegacaveField.shouldCarve(cave,x,y,z,320,min,max):
+            (x,y,z)->deepField!=null?deepField.inside(x,y,z):
+                caps==null?MegacaveField.shouldCarve(cave,x,y,z,320,min,max):
                 caps.inside(cave,x,y,z,min,max)):null;
         boolean[] protectedBlocks=new boolean[16*16*chunk.getHeight()];
         boolean[] structureSkin=dry?new boolean[protectedBlocks.length]:null;
