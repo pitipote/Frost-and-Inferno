@@ -56,6 +56,9 @@ public final class V6ArchitectureChecks {
             if(i<2)PreviewExport.render(d.blocks(),out.resolve("v6-quarter-"+i+".png"),"Adaptive original V6 urban quarter");
             System.out.println("V6_QUARTER_PASS radius="+radius+" modules="+d.sourceIds()+" masonry="+d.blocks().size()+" landings="+d.landings().size());
         }
+        var keep=V6UpperKeep.geometry(0,-500,0);
+        if(keep.size()!=26602)throw new AssertionError("Wrong original V6 keep");
+        PreviewExport.render(keep,out.resolve("v6-upper-keep.png"),"Original V6 tall colonnaded keep");
         var crown=V6RoyalCrown.geometry(0,-500,0);
         if(crown.size()!=8831)throw new AssertionError("Wrong imported royal crown");
         PreviewExport.render(crown,out.resolve("v6-royal-crown.png"),"Actual original V6 central palace crown");
