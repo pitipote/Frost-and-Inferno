@@ -5,6 +5,13 @@ on:
     branches: [vanilla-style-worldgen]
     paths:
       - '.github/workflows/playtest-jar.yml'
+      - 'src/main/java/**'
+      - 'src/main/resources/**'
+      - 'src/test/java/**'
+      - 'build.gradle'
+concurrency:
+  group: architecture-playtest-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -30,6 +37,6 @@ jobs:
           git rev-parse HEAD > build/playtest/source-commit.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: frost-inferno-experimental-playtest
+          name: frost-inferno-architecture-lab
           path: build/playtest/
           if-no-files-found: error
