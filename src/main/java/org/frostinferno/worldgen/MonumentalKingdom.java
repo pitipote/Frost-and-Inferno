@@ -451,6 +451,29 @@ public final class MonumentalKingdom {
             if(!b.addDistrict(q[0],q[1],radius,height,kind)&&!b.addDistrict(q[0],q[1],20,24,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
         }
+        // Give natural rock summits their own skyline landmarks. Unlike
+        // ordinary radial infill these sites originate from the geology.
+        // Each candidate still uses the normal support and connected-road
+        // checks; no isolated buildings are forced onto a summit.
+        int summitLandmarks=0;
+        for(var mountain:terrain.promontories()){
+            int cx=p.x()+(int)Math.round(mountain.x()),cz=p.z()+(int)Math.round(mountain.z());
+            var candidates=new ArrayList<int[]>();
+            for(int dx:new int[]{-12,0,12})for(int dz:new int[]{-12,0,12}){
+                int y=terrain.floor(cx+dx,cz+dz);
+                if(y!=Integer.MAX_VALUE)candidates.add(new int[]{cx+dx,cz+dz,y,dx*dx+dz*dz});
+            }
+            candidates.sort(Comparator.comparingInt((int[] q)->q[2]).reversed().thenComparingInt(q->q[3])
+                .thenComparingInt(q->q[0]).thenComparingInt(q->q[1]));
+            for(var q:candidates){
+                if(b.addDistrict(q[0],q[1],24,46,CityPlanner.Kind.HALL)||
+                   b.addDistrict(q[0],q[1],15,49,CityPlanner.Kind.TOWER)){
+                    summitLandmarks++;break;
+                }
+            }
+        }
+        if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+            System.out.println("FROST_SUMMIT_LANDMARKS accepted="+summitLandmarks+" candidates="+terrain.promontories().size());
         // A second outward pass grows around successful frontier districts.
         // Bounded attempts and deterministic ordering avoid an unbounded search.
         if(p.ry()>=170){
