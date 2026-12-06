@@ -37,7 +37,11 @@ public final class MonumentalKingdom {
         boolean air(Pos p){return terrain.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;}
         Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
             var s=d.site();
-            var blueprint=d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=20?
+            var original=d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28?
+                V6Quarter.generate(s,terrain.profile().seed()):Optional.<V6Quarter.Design>empty();
+            if(original.isEmpty()&&s.radius()>32)return Optional.empty();
+            var blueprint=original.isPresent()?new StoneArchitecture.Blueprint(original.get().blocks()):
+                d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=20?
                 UrbanQuarter.generate(s,terrain.profile().seed()):
                 s.radius()>=15&&s.clearance()>=25&&d.kind()!=CityPlanner.Kind.RESIDENCES?
                     CivicArchitecture.generate(d,terrain.profile().seed()):StoneArchitecture.generate(d,terrain.profile().seed());
@@ -48,6 +52,11 @@ public final class MonumentalKingdom {
                 if(p.y()==s.y()&&!pier(b,a,p.x(),p.y()-1,p.z(),24))return Optional.empty();
             }
             c.addAll(CityBlueprint.buildingClearance(b,s.y()));
+            if(original.isPresent()){
+                var reached=Walkability.reachable(b,terrain,new Pos(s.x(),s.y(),s.z()));
+                if(!reached.containsAll(original.get().landings()))return Optional.empty();
+                for(var floor:reached)for(int dy=1;dy<=2;dy++)c.add(new Pos(floor.x(),floor.y()+dy,floor.z()));
+            }
             if(c.stream().anyMatch(p->!air(p)))return Optional.empty();
             return Optional.of(new CityBlueprint.Piece(b,c,a));
         }
@@ -296,8 +305,8 @@ public final class MonumentalKingdom {
             b.hubs.add(new Hub(q,0,4));
         var rng=new SplittableRandom(p.seed()^0xDD61A8L);
         List<int[]> sites=new ArrayList<>();
-        for(int ring=0;ring<5;ring++){
-            int distance=88+ring*34,count=12+ring*6;
+        for(int ring=0;ring<7;ring++){
+            int distance=88+ring*36,count=12+ring*7;
             double offset=rng.nextDouble(0,Math.PI*2);
             for(int j=0;j<count;j++){
                 double angle=offset+j*2*Math.PI/count;
@@ -308,11 +317,16 @@ public final class MonumentalKingdom {
             }
         }
         for(var q:sites){
-            if(b.districts.size()>=60)break;
+            if(b.districts.size()>=84)break;
             int n=b.districts.size();
             var kind=switch(n%7){case 1->CityPlanner.Kind.GATE;case 2,5->CityPlanner.Kind.HALL;case 3->CityPlanner.Kind.TOWER;default->CityPlanner.Kind.RESIDENCES;};
             int radius=kind==CityPlanner.Kind.HALL?24:kind==CityPlanner.Kind.TOWER?15:kind==CityPlanner.Kind.RESIDENCES?28:20;
-            int height=kind==CityPlanner.Kind.TOWER?44:kind==CityPlanner.Kind.HALL?36:28;
+            int height=kind==CityPlanner.Kind.TOWER?44:kind==CityPlanner.Kind.HALL?36:40;
+            if(kind==CityPlanner.Kind.RESIDENCES){
+                // Try an entire source-derived neighborhood, not a single
+                // generic building, wherever the natural site supports it.
+                if(b.addDistrict(q[0],q[1],48,54,kind)||b.addDistrict(q[0],q[1],38,50,kind))continue;
+            }
             if(!b.addDistrict(q[0],q[1],radius,height,kind)&&!b.addDistrict(q[0],q[1],20,24,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
         }
@@ -335,18 +349,18 @@ public final class MonumentalKingdom {
         var seen=new HashSet<Column>();
         int attempts=0;
         for(var q:infill){
-            if(b.districts.size()>=88||attempts>=160)break;
+            if(b.districts.size()>=108||attempts>=260)break;
             if(!seen.add(new Column(q[0],q[1])))continue;
             attempts++;
             if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],11,23,CityPlanner.Kind.RESIDENCES);
         }
-        b.addLoops(16);
+        b.addLoops(28);
         b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
         if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
         city=VerticalDistricts.enrich(city,terrain,p.seed(),12);
-        city=StreetFrontage.enrich(city,terrain,p.seed(),80);
+        city=StreetFrontage.enrich(city,terrain,p.seed(),120);
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),10);
         return Optional.of(SeededKingdom.partition(p.cavern(),city));
     }
