@@ -48,11 +48,22 @@ public final class VerticalTerrace {
                 int roof=style==0?Math.max(0,Math.min(u-lo,hi-u)):Math.max(0,Math.min(3,Math.min(v-front,back-v)));
                 set(u,base+top+roof,v,DEEPSLATE_TILES);
             }
-            for(int k=0;k<=7;k++){
-                set(center,base+k,front+1+k,POLISHED_DEEPSLATE);
-                for(int h=1;h<=3;h++)erase(center,base+k+h,front+1+k);
+            int left=lo+1,right=hi-1;
+            // Compact switchback keeps even the shortest house's stairs
+            // inside its actual walls, rather than crossing into the plaza.
+            for(int k=0;k<=4;k++){
+                set(left,base+k,front+1+k,POLISHED_DEEPSLATE);
+                for(int h=1;h<=3;h++)erase(left,base+k+h,front+1+k);
             }
-            landings.add(p(center,base+7,back-2));
+            for(int x=left;x<=right;x++){
+                set(x,base+4,front+5,POLISHED_DEEPSLATE);
+                for(int h=1;h<=3;h++)erase(x,base+4+h,front+5);
+            }
+            for(int k=0;k<=3;k++){
+                set(right,base+4+k,front+5-k,POLISHED_DEEPSLATE);
+                for(int h=1;h<=3;h++)erase(right,base+4+k+h,front+5-k);
+            }
+            landings.add(p(right,base+7,front+2));
             landings.add(p(center,base,(front+back)/2));
         }
         Design build(){
