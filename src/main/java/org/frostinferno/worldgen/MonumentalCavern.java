@@ -52,7 +52,10 @@ public final class MonumentalCavern {
         private final IntBinaryOperator ceiling;
         private final SeededKingdom.Reservation reservation;
         private final List<Shelf> shelves;
-        private final Map<Long,Column> columns=new HashMap<>();
+        private record ColumnKey(int x,int z){
+            @Override public int hashCode(){return (int)hash(((long)x<<32)^(z&0xffffffffL));}
+        }
+        private final Map<ColumnKey,Column> columns=new HashMap<>();
         private final double rotation;
         public Field(Profile profile,int minY,int maxY,IntBinaryOperator ceiling,SeededKingdom.Reservation reservation){
             p=profile;min=minY;max=maxY;this.ceiling=ceiling;this.reservation=reservation;
@@ -108,8 +111,7 @@ public final class MonumentalCavern {
             return new Column(lo,hi);
         }
         public Column column(int x,int z){
-            long k=((long)x<<32)^(z&0xffffffffL);
-            return columns.computeIfAbsent(k,ignored->compute(x,z));
+            return columns.computeIfAbsent(new ColumnKey(x,z),ignored->compute(x,z));
         }
         public boolean inside(int x,int y,int z){
             var c=column(x,z);return c.open()&&y>c.floor()&&y<c.roof();
@@ -117,15 +119,20 @@ public final class MonumentalCavern {
         /** Exactly the same one-block skin used by the chunk carver. */
         @Override public CaveSurvey.Material at(int x,int y,int z){
             if(y<min+8||y>max-8||reservation.blocked(x,y,z))return CaveSurvey.Material.BLOCKED;
-            if(!inside(x,y,z)||!inside(x+1,y,z)||!inside(x-1,y,z)||!inside(x,y+1,z)||
-               !inside(x,y-1,z)||!inside(x,y,z+1)||!inside(x,y,z-1))return CaveSurvey.Material.ROCK;
+            var c=column(x,z);
+            if(!c.open()||y<c.floor()+2||y>c.roof()-2)return CaveSurvey.Material.ROCK;
+            if(!inside(x+1,y,z)||!inside(x-1,y,z)||!inside(x,y,z+1)||!inside(x,y,z-1))return CaveSurvey.Material.ROCK;
             return CaveSurvey.Material.AIR;
         }
         public int floor(int x,int z){
             var c=column(x,z);
             if(!c.open())return Integer.MAX_VALUE;
-            return Math.max(Math.max(c.floor()+2,column(x+1,z).floor()+1),
-                Math.max(Math.max(column(x-1,z).floor()+1,column(x,z+1).floor()+1),column(x,z-1).floor()+1));
+            int lo=c.floor()+2,hi=c.roof()-2;
+            for(var n:List.of(column(x+1,z),column(x-1,z),column(x,z+1),column(x,z-1))){
+                if(!n.open())return Integer.MAX_VALUE;
+                lo=Math.max(lo,n.floor()+1);hi=Math.min(hi,n.roof()-1);
+            }
+            return lo<=hi?lo:Integer.MAX_VALUE;
         }
     }
 }
