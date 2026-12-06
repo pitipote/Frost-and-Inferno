@@ -203,6 +203,22 @@ public final class V6ArchitectureChecks {
             if(seed==42)PreviewExport.render(citadel.blocks(),out.resolve("crowned-citadel-"+radius+".png"),"Paired domed towers and elevated arcaded gallery");
             System.out.println("CROWNED_CITADEL_PASS radius="+radius+" masonry="+citadel.blocks().size()+" landings="+citadel.landings().size());
         }
+        for(var program:AncientInteriors.Program.values()){
+            var room=new HashMap<Pos,StoneArchitecture.Stone>();
+            for(int x=-10;x<=10;x++)for(int z=-10;z<=10;z++){
+                room.put(new Pos(x,0,z),StoneArchitecture.Stone.DEEPSLATE_TILES);
+                room.put(new Pos(x,8,z),StoneArchitecture.Stone.DEEPSLATE_TILES);
+            }
+            if(!AncientInteriors.furnish(room,new Pos(0,0,0),9,program,true))
+                throw new AssertionError("Authored room composition failed "+program);
+            long furniture=room.keySet().stream().filter(q->q.y()>0&&q.y()<8).count();
+            if(furniture<6)throw new AssertionError("Empty room "+program);
+            for(var e:room.entrySet())if(!e.getValue().fullCube()){
+                var q=e.getKey();var support=room.get(new Pos(q.x(),q.y()-1,q.z()));
+                if(support==null||!support.fullCube())throw new AssertionError("Unsupported furniture");
+            }
+            System.out.println("ANCIENT_INTERIOR_PASS "+program+" furniture="+furniture);
+        }
         var keep=V6UpperKeep.geometry(0,-500,0);
         if(keep.size()!=26602)throw new AssertionError("Wrong original V6 keep");
         PreviewExport.render(keep,out.resolve("v6-upper-keep.png"),"Original V6 tall colonnaded keep");
@@ -211,6 +227,13 @@ public final class V6ArchitectureChecks {
         PreviewExport.render(crown,out.resolve("v6-royal-crown.png"),"Actual original V6 central palace crown");
         var spec=new MonumentalPalace.Spec(0,-500,0,108,74,200,42);
         var palace=MonumentalPalace.generate(spec);
+        long royalProps=palace.masonry().values().stream().filter(m->m==StoneArchitecture.Stone.ANVIL||m==StoneArchitecture.Stone.CAULDRON||m==StoneArchitecture.Stone.SOUL_LANTERN).count();
+        if(royalProps<4)throw new AssertionError("Royal interior compositions missing");
+        var alternate=MonumentalPalace.generate(new MonumentalPalace.Spec(0,-500,0,108,74,200,43));
+        if(alternate.masonry().equals(palace.masonry())||!Walkability.reachable(alternate.masonry(),empty,alternate.entrance()).containsAll(alternate.landings()))
+            throw new AssertionError("Royal variant is identical or disconnected");
+        PreviewExport.render(alternate.masonry(),out.resolve("v6-palace-variant.png"),"Seed-varied ceremonial palace composition");
+        System.out.println("ROYAL_INTERIOR_VARIATION_PASS props="+royalProps);
         int facade=spec.halfDepth()*59/100;
         for(int y=1;y<=14;y++){
             if(palace.masonry().containsKey(new Pos(24,spec.y()+y,facade)))
