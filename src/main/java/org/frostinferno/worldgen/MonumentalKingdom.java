@@ -1,0 +1,205 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** A large-city prototype over the analytic geological field. One connected
+ * royal terrace and a growing network of stepped civic streets; no arbitrary
+ * block overwrites, copied static city layouts, or loaded-chunk surveys.
+ */
+public final class MonumentalKingdom {
+    private MonumentalKingdom(){}
+    private record Column(int x,int z){}
+    private record Hub(Pos pos,int id,int radius){}
+    private static final Comparator<Pos> ORDER=Comparator.comparingInt(Pos::x).thenComparingInt(Pos::z).thenComparingInt(Pos::y);
+    private static final class Builder {
+        final MonumentalCavern.Field terrain;
+        final Map<Pos,Stone> blocks=new HashMap<>();
+        final Set<Pos> clear=new HashSet<>(),anchors=new HashSet<>();
+        final List<CityPlanner.District> districts=new ArrayList<>();
+        final List<CityPlanner.Route> routes=new ArrayList<>();
+        final List<Hub> hubs=new ArrayList<>();
+        Builder(MonumentalCavern.Field terrain){this.terrain=terrain;}
+        boolean canMerge(CityBlueprint.Piece p){
+            if(!Collections.disjoint(p.blocks().keySet(),clear)||!Collections.disjoint(p.clearance(),blocks.keySet()))return false;
+            for(var e:p.blocks().entrySet())if(blocks.containsKey(e.getKey())&&!blocks.get(e.getKey()).equals(e.getValue()))return false;
+            return true;
+        }
+        void merge(CityBlueprint.Piece p){blocks.putAll(p.blocks());clear.addAll(p.clearance());anchors.addAll(p.anchors());}
+        boolean air(Pos p){return terrain.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;}
+        Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
+            var s=d.site();var b=new HashMap<>(StoneArchitecture.generate(d,terrain.profile().seed()).blocks());
+            Set<Pos> a=new HashSet<>(),c=new HashSet<>();
+            for(var p:List.copyOf(b.keySet())){
+                if(!air(p))return Optional.empty();
+                if(p.y()==s.y()&&!pier(b,a,p.x(),p.y()-1,p.z(),16))return Optional.empty();
+            }
+            c.addAll(CityBlueprint.buildingClearance(b,s.y()));
+            if(c.stream().anyMatch(p->!air(p)))return Optional.empty();
+            return Optional.of(new CityBlueprint.Piece(b,c,a));
+        }
+        boolean pier(Map<Pos,Stone> b,Set<Pos> a,int x,int y,int z,int limit){
+            for(int i=0;i<=limit;i++){
+                var p=new Pos(x,y-i,z);
+                var m=terrain.at(x,y-i,z);
+                if(m==CaveSurvey.Material.ROCK){a.add(p);return true;}
+                if(m!=CaveSurvey.Material.AIR)return false;
+                b.putIfAbsent(p,COBBLED_DEEPSLATE);
+            }
+            return false;
+        }
+        // Continuous, cardinally walkable three-wide route. Supports are
+        // sampled every twelve blocks and must reach actual retained rock.
+        Optional<CityBlueprint.Piece> street(Pos a,Pos b,int width){
+            int dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.max(Math.abs(dx),Math.abs(dz));
+            if(dist<1||dist>190||Math.abs(b.y()-a.y())>dist/3)return Optional.empty();
+            Map<Column,Integer> deck=new LinkedHashMap<>();
+            for(int i=0;i<=dist;i++){
+                int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
+                int y=a.y()+(int)Math.round((b.y()-a.y())*i/(double)dist);
+                for(int w=-width;w<=width;w++){
+                    int xx=x+(Math.abs(dx)<Math.abs(dz)?w:0),zz=z+(Math.abs(dx)>=Math.abs(dz)?w:0);
+                    var key=new Column(xx,zz);
+                    Integer prev=deck.putIfAbsent(key,y);
+                    if(prev!=null&&Math.abs(prev-y)>1)return Optional.empty();
+                }
+            }
+            Map<Pos,Stone> masonry=new HashMap<>();Set<Pos> open=new HashSet<>(),supports=new HashSet<>();
+            for(var e:deck.entrySet()){
+                var q=e.getKey();int y=e.getValue();var p=new Pos(q.x(),y,q.z());
+                if(!air(p))return Optional.empty();
+                masonry.put(p,blocks.getOrDefault(p,DEEPSLATE_TILES));
+                for(int h=1;h<=4;h++){
+                    var r=new Pos(q.x(),y+h,q.z());
+                    if(!air(r))return Optional.empty();open.add(r);
+                }
+            }
+            for(int i=0;i<=dist;i+=12){
+                int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
+                Integer y=deck.get(new Column(x,z));
+                if(y==null||!pier(masonry,supports,x,y-1,z,100))return Optional.empty();
+            }
+            // Stairs require three air blocks over the lower tread, but the
+            // two/three-wide rasterization may include a step's own side.
+            open.removeAll(masonry.keySet());
+            if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
+            return Optional.of(new CityBlueprint.Piece(masonry,open,supports));
+        }
+        int foundationFloor(int x,int z,int radius){
+            int max=Integer.MIN_VALUE,min=Integer.MAX_VALUE;
+            for(int dz=-radius;dz<=radius;dz+=Math.max(1,radius/3))for(int dx=-radius;dx<=radius;dx+=Math.max(1,radius/3)){
+                int f=terrain.floor(x+dx,z+dz);
+                if(f==Integer.MAX_VALUE)return f;
+                max=Math.max(max,f);min=Math.min(min,f);
+            }
+            return max-min<=12?max:Integer.MAX_VALUE;
+        }
+        boolean addDistrict(int x,int z,int radius,int height,CityPlanner.Kind kind){
+            int y=foundationFloor(x,z,radius);
+            if(y==Integer.MAX_VALUE)return false;
+            var center=new Pos(x,y,z);
+            for(var h:hubs)if(Math.hypot(x-h.pos().x(),z-h.pos().z())<radius+h.radius()+4)return false;
+            int id=districts.size();
+            var d=new CityPlanner.District(new CityPlanner.Site(id,x,y,z,radius,height,1.0,false),kind);
+            var building=fitBuilding(d);
+            if(building.isEmpty()||!canMerge(building.get()))return false;
+            // Enter via an axial doorway rather than cutting across the facade.
+            var nearby=hubs.stream().sorted(Comparator.comparingDouble(h->Math.hypot(x-h.pos().x(),z-h.pos().z()))).limit(10).toList();
+            for(var h:nearby){
+                int sx=Integer.signum(h.pos().x()-x),sz=Integer.signum(h.pos().z()-z);
+                var entry=Math.abs(h.pos().x()-x)>=Math.abs(h.pos().z()-z)
+                    ?new Pos(x+sx*(radius+2),y,z):new Pos(x,y,z+sz*(radius+2));
+                var access=street(h.pos(),entry,1);
+                if(access.isEmpty()||!canMerge(access.get()))continue;
+                // The short approach to the entrance uses the building floor
+                // material where it already exists and checks all headroom.
+                var local=new HashMap<>(building.get().blocks());
+                var a=new HashSet<>(building.get().anchors());var c=new HashSet<>(building.get().clearance());
+                int lx=Integer.signum(x-entry.x()),lz=Integer.signum(z-entry.z());
+                boolean ok=true;
+                for(int t=0;t<=radius+2;t++){
+                    int xx=entry.x()+lx*t,zz=entry.z()+lz*t;var q=new Pos(xx,y,zz);
+                    if(!air(q)){ok=false;break;}
+                    local.putIfAbsent(q,DEEPSLATE_TILES);
+                    if(!pier(local,a,xx,y-1,zz,16)){ok=false;break;}
+                    for(int dy=1;dy<=3;dy++){
+                        var head=new Pos(xx,y+dy,zz);
+                        if(local.containsKey(head)||!air(head)){ok=false;break;}
+                        c.add(head);
+                    }
+                    if(!ok)break;
+                }
+                if(!ok)continue;
+                c.removeAll(local.keySet());
+                var combined=new CityBlueprint.Piece(local,c,a);
+                if(!canMerge(combined)||!Collections.disjoint(combined.blocks().keySet(),access.get().clearance())
+                    ||!Collections.disjoint(combined.clearance(),access.get().blocks().keySet()))continue;
+                // Shared approach endpoint uses a single floor material.
+                for(var e:access.get().blocks().entrySet())if(local.containsKey(e.getKey()))local.put(e.getKey(),e.getValue());
+                if(!Walkability.connects(local,terrain,entry,center))continue;
+                merge(access.get());merge(new CityBlueprint.Piece(local,c,a));
+                districts.add(d);routes.add(new CityPlanner.Route(h.id(),id,Math.max(1,Math.hypot(x-h.pos().x(),z-h.pos().z()))));
+                // Keep external entrances as future street junctions.
+                hubs.add(new Hub(entry,id,radius));
+                return true;
+            }
+            return false;
+        }
+    }
+    public static Optional<SeededKingdom.Plan> plan(MonumentalCavern.Field terrain){
+        var p=terrain.profile();var b=new Builder(terrain);
+        // Determine the royal platform altitude using the actual local rock
+        // crown and try several footprints, without assuming every site fits.
+        MonumentalPalace.Spec chosen=null;CityBlueprint.Piece royal=null;
+        for(int[] size:new int[][]{{80,54,136},{68,44,112},{54,36,96},{42,30,80}}){
+            int y=Integer.MIN_VALUE;boolean valid=true;
+            for(int x=-size[0];x<=size[0];x+=4)for(int z=-size[1];z<=size[1];z+=4){
+                int f=terrain.floor(p.x()+x,p.z()+z);
+                if(f==Integer.MAX_VALUE){valid=false;break;}y=Math.max(y,f);
+            }
+            if(!valid)continue;
+            var spec=new MonumentalPalace.Spec(p.x(),y,p.z(),size[0],size[1],size[2],p.seed());
+            var fit=MonumentalPalace.fit(spec,terrain,24);
+            if(fit.isPresent()){chosen=spec;royal=fit.get();break;}
+        }
+        if(chosen==null)return Optional.empty();
+        b.merge(royal);
+        var spec=chosen;
+        // The palace entrance is the root of all audited urban movement.
+        var root=new Pos(spec.x(),spec.y(),spec.z()+spec.halfDepth()-3);
+        b.districts.add(new CityPlanner.District(new CityPlanner.Site(0,root.x(),root.y(),root.z(),spec.halfWidth(),spec.height(),1,false),CityPlanner.Kind.PALACE));
+        // Axial doors and broad forecourts connect the four sides of the
+        // palace with terrain-adaptive civic streets.
+        for(var q:List.of(root,new Pos(spec.x(),spec.y(),spec.z()-spec.halfDepth()+3),
+                new Pos(spec.x()-spec.halfWidth()+4,spec.y(),spec.z()),
+                new Pos(spec.x()+spec.halfWidth()-4,spec.y(),spec.z())))
+            b.hubs.add(new Hub(q,0,4));
+        var rng=new SplittableRandom(p.seed()^0xDD61A8L);
+        List<int[]> sites=new ArrayList<>();
+        for(int ring=0;ring<5;ring++){
+            int distance=88+ring*34,count=12+ring*6;
+            double offset=rng.nextDouble(0,Math.PI*2);
+            for(int j=0;j<count;j++){
+                double angle=offset+j*2*Math.PI/count;
+                int x=p.x()+(int)Math.round(Math.cos(angle)*distance)+rng.nextInt(-8,9);
+                int z=p.z()+(int)Math.round(Math.sin(angle)*distance)+rng.nextInt(-8,9);
+                if(Math.abs(x-spec.x())<=spec.halfWidth()+20&&Math.abs(z-spec.z())<=spec.halfDepth()+20)continue;
+                sites.add(new int[]{x,z,ring});
+            }
+        }
+        for(var q:sites){
+            if(b.districts.size()>=48)break;
+            int n=b.districts.size();
+            var kind=switch(n%7){case 1->CityPlanner.Kind.GATE;case 2,5->CityPlanner.Kind.HALL;case 3->CityPlanner.Kind.TOWER;default->CityPlanner.Kind.RESIDENCES;};
+            int radius=kind==CityPlanner.Kind.HALL?18:kind==CityPlanner.Kind.TOWER?12:14;
+            int height=kind==CityPlanner.Kind.TOWER?38:kind==CityPlanner.Kind.HALL?30:24;
+            if(!b.addDistrict(q[0],q[1],radius,height,kind))b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
+        }
+        b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
+        var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
+        if(b.districts.size()<2||!Walkability.audit(city,terrain).complete())return Optional.empty();
+        return Optional.of(SeededKingdom.partition(p.cavern(),city));
+    }
+}
