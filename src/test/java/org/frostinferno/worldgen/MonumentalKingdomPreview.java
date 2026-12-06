@@ -125,6 +125,7 @@ public final class MonumentalKingdomPreview {
                 }
                 ImageIO.write(slice,"png",out.resolve("city-"+i+"-vertical-section-"+axis+".png").toFile());
             }
+            if(i==1)AbyssalView.export(terrain,city,out);
             if(!reachable.complete()||bad!=0||city.districts().size()<8||blocks.size()<100000||sectors.size()<2)success=false;
         }
         if(!success)throw new AssertionError("Monumental city prototype has not reached minimum integration quality");
