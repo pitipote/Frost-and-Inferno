@@ -14,6 +14,30 @@ public final class MonumentalKingdom {
     private record Column(int x,int z){}
     private record Hub(Pos pos,int id,int radius){}
     private static final Comparator<Pos> ORDER=Comparator.comparingInt(Pos::x).thenComparingInt(Pos::z).thenComparingInt(Pos::y);
+    /** Exact linear-time max envelope of the minimum road elevations.
+     * Each constraint falls by one block per three horizontal blocks.
+     * Split each direction into the last three cells and the recurrence
+     * from three cells earlier; this is equivalent to all-pairs evaluation. */
+    static int[] terrainGrades(int[] minimum){
+        int n=minimum.length;
+        int[] left=new int[n],right=new int[n];
+        for(int i=0;i<n;i++){
+            int v=minimum[i];
+            if(i>=1)v=Math.max(v,minimum[i-1]);
+            if(i>=2)v=Math.max(v,minimum[i-2]);
+            if(i>=3)v=Math.max(v,left[i-3]-1);
+            left[i]=v;
+        }
+        for(int i=n-1;i>=0;i--){
+            int v=minimum[i];
+            if(i+1<n)v=Math.max(v,minimum[i+1]);
+            if(i+2<n)v=Math.max(v,minimum[i+2]);
+            if(i+3<n)v=Math.max(v,right[i+3]-1);
+            right[i]=v;
+        }
+        for(int i=0;i<n;i++)left[i]=Math.max(left[i],right[i]);
+        return left;
+    }
     private static final class Builder {
         final MonumentalCavern.Field terrain;
         final Map<Pos,Stone> blocks=new HashMap<>();
@@ -133,8 +157,7 @@ public final class MonumentalKingdom {
                         minimum[i]=Math.max(minimum[i],ground);
                     }
                 }
-                for(int i=0;i<=dist;i++)for(int j=0;j<=dist;j++)
-                    grades[i]=Math.max(grades[i],minimum[j]-(Math.abs(i-j)/3));
+                grades=terrainGrades(minimum);
                 if(grades[0]!=a.y()||grades[dist]!=b.y())return Optional.empty();
             }
             Map<Column,Integer> deck=new LinkedHashMap<>();
