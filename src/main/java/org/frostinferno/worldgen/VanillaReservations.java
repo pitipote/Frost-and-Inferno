@@ -39,8 +39,9 @@ public final class VanillaReservations {
         int cx=Math.floorDiv(cave.x(),16),cz=Math.floorDiv(cave.z(),16);
         int side=radius*2+1,extent=side*16;
         int x0=(cx-radius)*16,z0=(cz-radius)*16;
-        int y0=Math.max(height.getMinY(),cave.y()-cave.ry()-24);
-        int top=Math.min(height.getMinY()+height.getHeight()-1,cave.y()+cave.ry()+24),h=top-y0+1;
+        int margin=cave.ry()>=170?64:24;
+        int y0=Math.max(height.getMinY(),cave.y()-cave.ry()-margin);
+        int top=Math.min(height.getMinY()+height.getHeight()-1,cave.y()+cave.ry()+margin),h=top-y0+1;
         BitSet[] chunks=new BitSet[side*side];
         int starts=0,pieces=0;
         for(var holder:state.possibleStructureSets()) {
