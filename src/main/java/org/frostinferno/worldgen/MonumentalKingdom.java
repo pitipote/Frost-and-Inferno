@@ -132,7 +132,7 @@ public final class MonumentalKingdom {
                     Integer y=deck.get(new Column(x,z));
                     if(y==null){valid=false;break;}
                     double t=(i-start)/(double)span;
-                    int rise=span==24?2+(int)Math.round(14*(1-Math.sqrt(Math.max(0,1-Math.pow(2*t-1,2))))):
+                    int rise=span>=24?2+(int)Math.round((span==36?22:14)*(1-Math.sqrt(Math.max(0,1-Math.pow(2*t-1,2))))):
                         2+(int)Math.round(6*Math.pow(2*t-1,2));
                     for(int w=-1;w<=1&&valid;w++){
                         int xx=x+(alongX?0:w),zz=z+(alongX?w:0);
@@ -262,7 +262,8 @@ public final class MonumentalKingdom {
             // Preserve narrow supports on ordinary roads. A high, nearly
             // straight span gets a wider 24-block arcade only if every
             // complete arch and its foundation actually fits.
-            int[] spans=candidate&&samples>0&&deep*2>=samples?new int[]{24,12}:new int[]{12};
+            int[] spans=candidate&&samples>0&&deep*2>=samples?
+                (dist>=72?new int[]{36,24,12}:new int[]{24,12}):new int[]{12};
             for(int span:spans){
                 var built=new HashMap<>(masonry);
                 var foot=new HashSet<Pos>();
@@ -278,16 +279,29 @@ public final class MonumentalKingdom {
                 walking.removeAll(built.keySet());
                 if(!Walkability.connects(built,terrain,a,b))continue;
                 int arches=bridgeDetails(a,b,width,deck,built,walking,foot,span);
-                if(span==24&&arches!=dist/span)continue;
+                if(span>=24&&arches!=dist/span)continue;
                 bridgeLoggia(a,b,width,deck,built,walking);
                 foot.removeAll(built.keySet());
                 if(!Walkability.connects(built,terrain,a,b))continue;
                 var result=new CityBlueprint.Piece(built,walking,foot);
-                if(canMerge(result))return Optional.of(result);
+                if(canMerge(result)){
+                    if(span>=24&&Boolean.getBoolean("frostinferno.worldgenDebug"))
+                        System.out.println("FROST_LONG_VIADUCT span="+span+" arches="+arches+" length="+dist);
+                    return Optional.of(result);
+                }
             }
             return Optional.empty();
         }
         Optional<CityBlueprint.Piece> connect(Pos a,Pos b){
+            // Follow local rock first where a modest rise can turn a
+            // raised street into a hillside route. Do not trade a genuinely
+            // deep abyssal crossing for a winding descent to its floor.
+            int middleX=a.x()+(b.x()-a.x())/2,middleZ=a.z()+(b.z()-a.z())/2;
+            int local=terrain.floor(middleX,middleZ);
+            if(local!=Integer.MAX_VALUE&&Math.abs((long)local-((long)a.y()+b.y())/2)<=14){
+                var grounded=street(a,b,1,true);
+                if(grounded.isPresent()&&canMerge(grounded.get()))return grounded;
+            }
             var direct=street(a,b,2);
             if(direct.isPresent()&&canMerge(direct.get()))return direct;
             direct=street(a,b,1);
