@@ -63,6 +63,12 @@ public final class MonumentalKingdomPreview {
                 +" cliffDistricts="+city.districts().stream().filter(d->d.kind()==CityPlanner.Kind.CLIFF_HOMES).count()+" excavations="+city.rockWorks().excavations().size()
                 +" reachable="+reachable.reachableDistricts()+"/"+reachable.totalDistricts()+" invalidCells="+bad;
             System.out.println(report);Files.writeString(out.resolve("city-"+i+".txt"),report);
+            var palette=new EnumMap<StoneArchitecture.Stone,Integer>(StoneArchitecture.Stone.class);
+            for(var material:blocks.values())palette.merge(material,1,Integer::sum);
+            for(var material:StoneArchitecture.Stone.values())if(!palette.containsKey(material))
+                throw new AssertionError("Missing architectural palette material "+material);
+            System.out.println("MONUMENTAL_STONE_PALETTE "+palette);
+            Files.writeString(out.resolve("city-"+i+"-palette.txt"),palette.toString());
             PreviewExport.render(blocks,out.resolve("city-"+i+".png"),"Adaptive monumental city prototype "+i+" - "+city.districts().size()+" districts");
             // Actual analytical floor geometry, with every masonry column
             // highlighted in contrasting stone. Orthographic, not invented art.
