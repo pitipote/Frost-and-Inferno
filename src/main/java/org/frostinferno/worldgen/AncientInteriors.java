@@ -14,8 +14,29 @@ final class AncientInteriors {
     private AncientInteriors(){}
     private static Pos at(Pos p,int x,int y,int z){return new Pos(p.x()+x,p.y()+y,p.z()+z);}
     private static boolean full(Map<Pos,Stone> b,Pos p){var m=b.get(p);return m!=null&&m.fullCube();}
+    /** Smaller inhabited rooms with corner furniture and clear cross aisles.
+     * Author only complete sets on existing floors under an actual roof. */
+    static boolean compact(Map<Pos,Stone> blocks,Pos center,int half,Program program){
+        if(half<3)return false;
+        int e=Math.min(half-1,4);
+        var additions=new HashMap<Pos,Stone>();
+        boolean covered=false;
+        for(int y=4;y<=17;y++)if(full(blocks,at(center,0,y,0))){covered=true;break;}
+        if(!covered)return false;
+        for(int side:new int[]{-1,1}){
+            additions.put(at(center,side*e,1,-e),POLISHED_DEEPSLATE);
+            additions.put(at(center,side*e,2,-e),DEEPSLATE_BRICK_SLAB);
+            additions.put(at(center,side*e,1,e),program==Program.SHRINE?CHISELED_TUFF:DEEPSLATE_BRICK_SLAB);
+        }
+        for(var q:additions.keySet()){
+            if(blocks.containsKey(q))return false;
+            var below=at(q,0,-1,0);var m=additions.get(below);
+            if(!full(blocks,below)&&(m==null||!m.fullCube()))return false;
+        }
+        blocks.putAll(additions);return true;
+    }
     static boolean furnish(Map<Pos,Stone> blocks,Pos center,int half,Program program,boolean metal){
-        if(half<5)return false;
+        if(half<5)return compact(blocks,center,half,program);
         int edge=Math.min(half-2,7);
         // Verify that this really is an interior, with a solid floor
         // and a roof above the intended composition.
