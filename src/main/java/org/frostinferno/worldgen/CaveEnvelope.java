@@ -24,10 +24,10 @@ public final class CaveEnvelope {
         this.x0=x0;this.z0=z0;this.low=low;this.high=high;
         cells=new boolean[(high-low+3)*AREA];
         for(int z=z0-1;z<=z0+16;z++)for(int x=x0-1;x<=x0+16;x++){
-            var c=field.column(x,z);
-            if(!c.open())continue;
-            int lo=Math.max(low-1,c.floor()+1),hi=Math.min(high+1,c.roof()-1);
-            for(int y=lo;y<=hi;y++)cells[index(x,y,z)]=true;
+            for(var c:field.intervals(x,z)){
+                int lo=Math.max(low-1,c.floor()+1),hi=Math.min(high+1,c.roof()-1);
+                for(int y=lo;y<=hi;y++)cells[index(x,y,z)]=true;
+            }
         }
     }
     private int index(int x,int y,int z) {
