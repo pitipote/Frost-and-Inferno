@@ -121,6 +121,62 @@ public final class MonumentalPalace {
             }
         }
     }
+    /** Octagonal sanctuary, with a different footprint and silhouette
+     * from the rectangular lower halls. Floors stay on the eight-block
+     * royal stair datum, but alternate floors recede from the tall arches. */
+    private void sanctuary(int base,int top,int rx,int rz,int variant){
+        for(int y=base;y<=top;y++){
+            int dy=y-base,level=dy%16;
+            // Each successive section recedes into a taller central volume.
+            int step=(dy/32)*2;
+            int a=rx-step,b=rz-step;
+            if(y==top||level==0||level==8){
+                int setback=level==8&&y!=top?4:0;
+                for(int x=-a+setback;x<=a-setback;x++)for(int z=-b+setback;z<=b-setback;z++)
+                    if(Math.abs(x)+Math.abs(z)<=a+b-9-setback*2)
+                        set(x,y,z,DEEPSLATE_TILES);
+                if(y==top)continue;
+                if(level==0)continue;
+            }
+            int chamfer=a+b-9;
+            for(int x=-a;x<=a;x++)for(int z=-b;z<=b;z++){
+                if(Math.abs(x)+Math.abs(z)>chamfer)continue;
+                boolean diagonal=Math.abs(x)+Math.abs(z)==chamfer;
+                boolean edge=diagonal||Math.abs(x)==a||Math.abs(z)==b;
+                if(!edge)continue;
+                int axis=diagonal?Math.abs(x)-Math.abs(z):Math.abs(x)==a?z:x;
+                int bay=Math.abs(Math.floorMod(axis+7,14)-7);
+                int opening=level<=10?5:level<=12?4:level<=13?3:level<=14?1:0;
+                if(level<=14&&bay<=opening)continue;
+                set(x,y,z,bay>=6?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+            }
+            if(level==15)for(int x=-a-1;x<=a+1;x++)for(int z=-b-1;z<=b+1;z++)
+                if(Math.abs(x)+Math.abs(z)<=chamfer+1&&
+                    (Math.abs(x)==a+1||Math.abs(z)==b+1||Math.abs(x)+Math.abs(z)==chamfer+1))
+                    set(x,y,z,STONE_BRICKS);
+        }
+    }
+    /** High curved masonry dome instead of a broad square roof slab.
+     * Variant changes both dome proportions and the small crowning lantern. */
+    private void sanctuaryDome(int base,int r,int variant){
+        int height=s.height()-base-9;
+        if(height<8)return;
+        for(int y=1;y<=height;y++){
+            double t=y/(double)height;
+            int rad=(int)Math.round(r*(variant==1?Math.pow(1-t,.63):Math.sqrt(Math.max(0,1-t*t))));
+            for(int x=-rad;x<=rad;x++)for(int z=-rad;z<=rad;z++){
+                int dd=x*x+z*z;
+                if(dd<=rad*rad&&(dd>=Math.max(0,rad-2)*Math.max(0,rad-2)||y==height))
+                    set(x,base+y,z,x==0||z==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+            }
+        }
+        int cap=base+height;
+        floor(0,0,2,2,cap,STONE_BRICKS);
+        for(int y=1;y<=5;y++)for(int x:new int[]{-2,2})for(int z:new int[]{-2,2})
+            set(x,cap+y,z,POLISHED_DEEPSLATE);
+        floor(0,0,2,2,cap+6,DEEPSLATE_TILES);
+        set(0,cap+7,0,CHISELED_STONE_BRICKS);
+    }
     // A ceremonial screen of paired domed towers and a two-storey
     // colonnade, in front of (rather than buried inside) the royal core.
     private void frontGallery(int left,int right,int z,int mainZ,int variant){
@@ -268,10 +324,11 @@ public final class MonumentalPalace {
             hall(side*wingX,wz,wingR,wingD,0,wh,true);
             roof(side*wingX,wz,wingR+1,wingD+1,wh+1,Math.min(15,Math.max(6,h/9)),variant!=1||side<0);
             int towerR=Math.max(5,Math.min(w/10,d/5));
+            int frontR=authentic?Math.min(d/4,Math.max(towerR+3,w/7)):towerR;
             int towerH=Math.min(upper-8,mid+(side==1?(int)Math.floorMod(s.seed(),3)*2:4));
             tower(side*(mainX-3),-mainZ+3,towerR,towerH,true);
-            int frontTop=authentic?Math.min(upper-12,hall+16+(side>0?8:0)):Math.max(16,hall-6);
-            tower(side*frontX,authentic?frontZ:mainZ-2,towerR,frontTop,false);
+            int frontTop=authentic?Math.min(upper-12,hall+16+(variant==2&&side>0?16:0)):Math.max(16,hall-6);
+            tower(side*frontX,authentic?frontZ:mainZ-2,frontR,frontTop,false);
             arcade(side<0?-w+6:mainX+2,side<0?-mainX-2:w-6,d*76/100,Math.max(8,hall/3));
         }
         // The tall authentic V6 columns replace the repetitive small-story
@@ -282,20 +339,15 @@ public final class MonumentalPalace {
         hall(0,0,coreX,coreZ,hall,mid,false);
         if(authentic){
             if(mid<sourceBase)hall(0,0,Math.max(32,coreX-3),Math.max(31,coreZ-3),mid,sourceBase,false);
-            for(int tier=0;tier<tiers;tier++){
-                int base=sourceBase+tier*V6UpperKeep.HEIGHT;
-                floor(0,0,32,31,base,DEEPSLATE_TILES);
-                V6UpperKeep.geometry(s.x(),s.y()+base,s.z()).forEach((p,m)->set(p.x()-s.x(),p.y()-s.y(),p.z()-s.z(),m));
-                // Inset interior gallery floor, well behind the original
-                // tall facade. Stairs are installed after the source blocks.
-                floor(0,0,24,20,base+16,DEEPSLATE_TILES);
-            }
-            floor(0,0,29,25,upper,DEEPSLATE_TILES);
-
-            // Preserve the real V6 roof and lantern tower rather than using
-            // the former generic tapered block spire. The upper royal tier
-            // provides a full stone support plate below the source eaves.
-            V6RoyalCrown.geometry(s.x(),s.y()+upper,s.z()).forEach((p,m)->set(p.x()-s.x(),p.y()-s.y(),p.z()-s.z(),m));
+            // Keep the authentic imported modules available for the wider
+            // city, but no longer stack two identical square keeps on top
+            // of every royal complex. The sanctuary footprint and dome
+            // are generated together for each seed.
+            int sx=Math.min(coreX,variant==1?27:33),sz=Math.min(coreZ,variant==2?25:30);
+            sanctuary(sourceBase,upper,sx,sz,variant);
+            int steps=((upper-sourceBase)/32)*2;
+            int domeR=Math.max(12,Math.min(sx,sz)-steps-1);
+            sanctuaryDome(upper,domeR,variant);
         }else{
             hall(0,0,Math.max(9,coreX-5),Math.max(9,coreZ-4),mid,upper,false);
             int crownRadius=Math.max(5,Math.min(coreX-7,coreZ-5));
