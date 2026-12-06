@@ -16,7 +16,7 @@ public final class StoneArchitecture {
     private final int budget;
     private StoneArchitecture(CityPlanner.Site site) {
         this.site=site;
-        if(site.radius()<7||site.radius()>32||site.clearance()<12||site.clearance()>60)
+        if(site.radius()<7||site.radius()>48||site.clearance()<12||site.clearance()>100)
             throw new IllegalArgumentException("Unsupported site dimensions");
         budget=site.clearance()-1;
     }
@@ -221,7 +221,54 @@ public final class StoneArchitecture {
             dome(sx*offset,sz*offset,base,2,Math.min(4,budget-base));
         }
     }
+    /** Monumental royal tier for the measured deep cavern profile.
+     * Each block is still checked against real dry air and rock foundations by CityBlueprint. */
+    private void monumentalPalace(long seed) {
+        int r=site.radius(), h=Math.min(36,budget-35);
+        int rx=r>=46?18:15,rz=r>=46?23:19;
+        int offset=rx+7,tz=rz-3;
+        // Great hall, patterned floor, side galleries and axial entrances.
+        shell(0,0,rx,rz,0,h,true);
+        palaceInterior(rx,h);
+        for(int side:new int[]{-1,1}) {
+            int wx=side*(rx+9);
+            shell(wx,0,6,9,0,h-12,true);
+            hipRoof(wx,0,h-10,6,9,8);
+            gallery(side*(rx+3),0,3,4,0,8);
+            gallery(0,side*(rz+4),10,3,0,7);
+            // Stone-paved processional forecourt, supported by the host plateau.
+            for(int x=-9;x<=9;x++)for(int z=rz+1;z<=rz+7;z++)
+                if(fitsBox(0,side*z,9,0))set(x,0,side*z,
+                    Math.abs(x)==8||x==0?Stone.CHISELED_STONE_BRICKS:Stone.DEEPSLATE_TILES);
+        }
+        // Tall corner towers create a silhouette that varies with the cavern seed.
+        for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1}) {
+            int th=Math.min(budget-13,h+12+(int)((seed>>>((sx+1)*8+(sz+1)*2))&7));
+            int tx=sx*offset,z=sz*tz;
+            roundTower(tx,z,0,5,th,false);
+            if(((seed>>>((sx+1)*4+(sz+1)*2))&1)==0)
+                dome(tx,z,th+1,5,Math.min(11,budget-th-1));
+            else spire(tx,z,th+1,4,Math.min(12,budget-th-1));
+            // Join corner towers to the royal hall with covered stone walks.
+            int gx=sx*(rx+3);
+            gallery(gx,z,4,2,0,6);
+        }
+        // Layered central keep and tapering crown, not a rescaled small castle.
+        int keepH=Math.min(20,budget-h-17);
+        shell(0,0,11,13,h+1,keepH,false);
+        int upper=h+keepH+3;
+        int upperH=Math.min(12,budget-upper-9);
+        shell(0,0,7,8,upper,upperH,false);
+        int top=upper+upperH+2;
+        spire(0,0,top,6,Math.min(16,budget-top));
+        for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1}) {
+            int y=h+2;
+            roundTower(sx*11,sz*13,y,3,9,true);
+            dome(sx*11,sz*13,y+10,3,6);
+        }
+    }
     private void palace(long seed) {
+        if(site.radius()>=40&&budget>=73){monumentalPalace(seed);return;}
         if(site.radius()<24||budget<41){compactPalace(seed);return;}
         int r=Math.min(14,site.radius()/2);
         int h=Math.min(24,budget-16);
