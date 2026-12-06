@@ -119,19 +119,21 @@ public final class MonumentalKingdom {
         // Enrich a verified road without sacrificing its original path.
         // Vault-shaped spandrels and broad piers are optional only where
         // every extra voxel fits the measured cavern and existing city.
-        void bridgeDetails(Pos a,Pos b,int width,Map<Column,Integer> deck,
-                Map<Pos,Stone> masonry,Set<Pos> open,Set<Pos> supports){
+        int bridgeDetails(Pos a,Pos b,int width,Map<Column,Integer> deck,
+                Map<Pos,Stone> masonry,Set<Pos> open,Set<Pos> supports,int span){
             int dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.max(Math.abs(dx),Math.abs(dz));
             boolean alongX=Math.abs(dx)>=Math.abs(dz);
-            for(int start=0;start+12<=dist;start+=12){
+            int finished=0;
+            for(int start=0;start+span<=dist;start+=span){
                 var additions=new HashMap<Pos,Stone>();var anchors=new HashSet<Pos>();
                 boolean valid=true;int exposed=0;
-                for(int i=start;i<=start+12&&valid;i++){
+                for(int i=start;i<=start+span&&valid;i++){
                     int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
                     Integer y=deck.get(new Column(x,z));
                     if(y==null){valid=false;break;}
-                    double t=(i-start)/12.0;
-                    int rise=2+(int)Math.round(6*Math.pow(2*t-1,2));
+                    double t=(i-start)/(double)span;
+                    int rise=span==24?2+(int)Math.round(14*(1-Math.sqrt(Math.max(0,1-Math.pow(2*t-1,2))))):
+                        2+(int)Math.round(6*Math.pow(2*t-1,2));
                     for(int w=-1;w<=1&&valid;w++){
                         int xx=x+(alongX?0:w),zz=z+(alongX?w:0);
                         for(int yy=y-rise;yy<y;yy++){
@@ -155,9 +157,10 @@ public final class MonumentalKingdom {
                     }
                     if(valid)for(var q:additions.keySet())if(open.contains(q)||clear.contains(q)||
                         (blocks.containsKey(q)&&!masonry.containsKey(q))){valid=false;break;}
-                    if(valid){additions.forEach(masonry::putIfAbsent);supports.addAll(anchors);}
+                    if(valid){additions.forEach(masonry::putIfAbsent);supports.addAll(anchors);finished++;}
                 }
             }
+            return finished;
         }
         // Open-sided monumental loggia above a deep span. The existing
         // bridge remains the load-bearing deck; side columns grow only
@@ -248,20 +251,41 @@ public final class MonumentalKingdom {
                     if(!air(r))return Optional.empty();open.add(r);
                 }
             }
-            for(int i=0;i<=dist;i+=12){
+            int deep=0,samples=0;
+            boolean candidate=terrain.profile().ry()>=170&&dist>=48&&
+                Math.min(Math.abs(dx),Math.abs(dz))<=dist/5&&Math.abs(a.y()-b.y())<=dist/8;
+            if(candidate)for(int i=4;i<dist-4;i+=8){
                 int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
-                Integer y=deck.get(new Column(x,z));
-                if(y==null||!pier(masonry,supports,x,y-1,z,terrain.profile().ry()>=170?180:100))return Optional.empty();
+                int floor=terrain.floor(x,z);samples++;
+                if(floor!=Integer.MAX_VALUE&&grades[i]-floor>=40)deep++;
             }
-            // Stairs require three air blocks over the lower tread, but the
-            // two/three-wide rasterization may include a step's own side.
-            open.removeAll(masonry.keySet());
-            if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
-            bridgeDetails(a,b,width,deck,masonry,open,supports);
-            bridgeLoggia(a,b,width,deck,masonry,open);
-            supports.removeAll(masonry.keySet());
-            if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
-            return Optional.of(new CityBlueprint.Piece(masonry,open,supports));
+            // Preserve narrow supports on ordinary roads. A high, nearly
+            // straight span gets a wider 24-block arcade only if every
+            // complete arch and its foundation actually fits.
+            int[] spans=candidate&&samples>0&&deep*2>=samples?new int[]{24,12}:new int[]{12};
+            for(int span:spans){
+                var built=new HashMap<>(masonry);
+                var foot=new HashSet<Pos>();
+                var walking=new HashSet<>(open);
+                boolean supported=true;
+                for(int i=0;;i=Math.min(dist,i+span)){
+                    int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
+                    Integer y=deck.get(new Column(x,z));
+                    if(y==null||!pier(built,foot,x,y-1,z,terrain.profile().ry()>=170?180:100)){supported=false;break;}
+                    if(i==dist)break;
+                }
+                if(!supported)continue;
+                walking.removeAll(built.keySet());
+                if(!Walkability.connects(built,terrain,a,b))continue;
+                int arches=bridgeDetails(a,b,width,deck,built,walking,foot,span);
+                if(span==24&&arches!=dist/span)continue;
+                bridgeLoggia(a,b,width,deck,built,walking);
+                foot.removeAll(built.keySet());
+                if(!Walkability.connects(built,terrain,a,b))continue;
+                var result=new CityBlueprint.Piece(built,walking,foot);
+                if(canMerge(result))return Optional.of(result);
+            }
+            return Optional.empty();
         }
         Optional<CityBlueprint.Piece> connect(Pos a,Pos b){
             var direct=street(a,b,2);
