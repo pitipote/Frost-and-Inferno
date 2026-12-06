@@ -391,15 +391,42 @@ public final class MonumentalCavern {
                         double cx=(dx<0?-1:1)*(77+5*Math.sin(i*2.9)+(dx>0?3:-2));
                         double cz=-34+i*27+(dx<0?4:-5);
                         double u=dx-cx+4*fine,v=front-cz+3*fractured;
-                        double angle=.25*Math.sin(i*2.1+(dx<0?1:0));
-                        double a=u*Math.cos(angle)+v*Math.sin(angle);
-                        double b=-u*Math.sin(angle)+v*Math.cos(angle);
+                        double shoulderAngle=.25*Math.sin(i*2.1+(dx<0?1:0));
+                        double a=u*Math.cos(shoulderAngle)+v*Math.sin(shoulderAngle);
+                        double b=-u*Math.sin(shoulderAngle)+v*Math.cos(shoulderAngle);
                         double shape=Math.hypot(a/(25+3*(i%2)),b/(19+5*(i%2)));
                         double weight=(1-smooth((shape-.28)/.85))*streetGap*
                             smooth((ax-49)/12);
                         double summit=p.y()-(dx<0?63:74)+8*Math.sin(i*2.2)+5*fractured+3*fine;
                         floor=Math.max(floor,lerp(floor,Math.min(roof-34,summit),weight));
                     }
+                }
+                // Multi-scale ridges: broad folded escarpments with
+                // smaller fractured edges and clustered hanging teeth.
+                // Keep the entire occupied core and flank crowns stable.
+                double radial=Math.hypot(dx,dz);
+                double outerFade=smooth((radial-205)/65)*smooth((section-.22)/.35);
+                double rib=noise(p.seed()^0x52494253L,dx/17,dz/47);
+                double chips=noise(p.seed()^0x43484950L,dx/6,dz/8);
+                double fold=noise(p.seed()^0x464f4c44L,dx/32,dz/70);
+                floor+=outerFade*(17*rib+6*chips+10*fold);
+                roof+=outerFade*(15*rib+6*chips+11*fold);
+                // Jittered overlapping blades, not a row of identical cones.
+                if(radial>150&&section>.32){
+                    long gx=(long)Math.floor(dx/47),gz=(long)Math.floor(dz/55);
+                    double teeth=0;
+                    for(long ix=gx-1;ix<=gx+1;ix++)for(long iz=gz-1;iz<=gz+1;iz++){
+                        long h=hash(p.seed()^0x5445455448L^hash(ix*73)^hash(iz*113));
+                        if((h&3)==0)continue;
+                        double cx=ix*47+((h>>>8)&31)+8,cz=iz*55+((h>>>16)&31)+10;
+                        double u=dx-cx+3*chips,v=dz-cz+4*fine;
+                        double a=((h>>>32)&255)*Math.PI/128;
+                        double along=u*Math.cos(a)+v*Math.sin(a),across=-u*Math.sin(a)+v*Math.cos(a);
+                        double q=Math.hypot(along/(19+((h>>>40)&15)),across/(8+((h>>>48)&7)));
+                        double length=24+((h>>>24)&63);
+                        teeth=Math.max(teeth,length*Math.pow(Math.max(0,1-q),.8));
+                    }
+                    roof-=Math.min(teeth*smooth((radial-150)/65),Math.max(0,roof-floor-55));
                 }
             }
             var main=bounded(floor,roof,cap);
@@ -417,6 +444,21 @@ public final class MonumentalCavern {
         private Column undercut(int x,int z,Column main,int cap){
             if(p.ry()<170||!main.open())return new Column(1,0);
             double dx=(double)x-p.x(),dz=(double)z-p.z();
+            if(labRelief&&Math.abs(dx)>112&&Math.abs(dx)<245){
+                // Off-centre lower chambers bite into flank rock. Thick
+                // residual rock above is retained, making real overhangs.
+                double cx=dx<0?-170:182,cz=dx<0?-42:64;
+                double n=noise(p.seed()^0x5641554c54L,dx/17,dz/21);
+                double u=dx-cx+(dx<0?-18:18)+5*n,v=dz-cz+10*n;
+                double q=Math.hypot(u/48,v/57);
+                if(q<1){
+                    double section=Math.sqrt(1-q*q);
+                    double center=p.y()-183+9*n;
+                    double bottom=center-42*section,top=Math.min(center+42*section,main.floor()-15);
+                    var hollow=bounded(bottom,top,cap);
+                    if(hollow.open()&&hollow.roof()-hollow.floor()>12)return hollow;
+                }
+            }
             if(Math.hypot(dx,dz)<185)return new Column(1,0);
             for(var m:promontories){
                 // Off-center hollow leaves most of the supporting root solid.
