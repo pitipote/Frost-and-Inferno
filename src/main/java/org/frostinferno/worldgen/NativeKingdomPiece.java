@@ -16,7 +16,7 @@ import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 /** Chunk-owned piece saved in vanilla StructureStart NBT. It does not depend on
  * a process-global cache or a survey journal after the structure start is saved. */
 public final class NativeKingdomPiece extends StructurePiece {
-    private static final int VERSION=1;
+    private static final int VERSION=2;
     private static final Comparator<Pos> ORDER=Comparator.comparingInt(Pos::x).thenComparingInt(Pos::y).thenComparingInt(Pos::z);
     private final SeededKingdom.Fragment fragment;
     private final SeededKingdom.ChunkKey chunk;
@@ -38,19 +38,27 @@ public final class NativeKingdomPiece extends StructurePiece {
     }
     public NativeKingdomPiece(StructurePieceSerializationContext context,CompoundTag tag) {
         super(NativeKingdomTypes.PIECE,tag);
-        if(tag.getIntOr("Version",0)!=VERSION)throw new IllegalArgumentException("Unsupported native fragment version");
+        int version=tag.getIntOr("Version",0);
+        if(version!=1&&version!=VERSION)throw new IllegalArgumentException("Unsupported native fragment version");
         chunk=new SeededKingdom.ChunkKey(tag.getIntOr("ChunkX",0),tag.getIntOr("ChunkZ",0));
-        Map<Pos,StoneArchitecture.Stone> masonry=new HashMap<>();
-        int[] values=tag.getIntArray("Masonry").orElseThrow();
-        if(values.length%4!=0||values.length>262144)throw new IllegalArgumentException("Invalid native masonry data");
-        for(int i=0;i<values.length;i+=4) {
-            var p=new Pos(values[i],values[i+1],values[i+2]);
-            int material=values[i+3];
-            if(material<0||material>=StoneArchitecture.Stone.values().length||
-                masonry.put(p,StoneArchitecture.Stone.values()[material])!=null)throw new IllegalArgumentException("Invalid native masonry");
+        int base=getBoundingBox().minY();
+        if(version==VERSION){
+            var masonry=FragmentEncoding.masonry(chunk,base,tag.getIntArray("Masonry").orElseThrow());
+            java.util.function.Function<String,Set<Pos>> read=name->FragmentEncoding.positions(chunk,base,tag.getIntArray(name).orElseThrow());
+            fragment=new SeededKingdom.Fragment(new CityBlueprint.Piece(masonry,read.apply("Clear"),read.apply("Anchors")),
+                new CityBlueprint.RockWorks(read.apply("Cuts"),read.apply("Replaced"),read.apply("Shell")));
+        }else {
+            Map<Pos,StoneArchitecture.Stone> masonry=new HashMap<>();
+            int[] values=tag.getIntArray("Masonry").orElseThrow();
+            if(values.length%4!=0||values.length>262144)throw new IllegalArgumentException("Invalid native masonry data");
+            for(int k=0;k<values.length;k+=4){
+                var p=new Pos(values[k],values[k+1],values[k+2]);int m=values[k+3];
+                if(m<0||m>=StoneArchitecture.Stone.values().length||
+                    masonry.put(p,StoneArchitecture.Stone.values()[m])!=null)throw new IllegalArgumentException("Invalid native masonry");
+            }
+            fragment=new SeededKingdom.Fragment(new CityBlueprint.Piece(masonry,decode(tag,"Clear"),decode(tag,"Anchors")),
+                new CityBlueprint.RockWorks(decode(tag,"Cuts"),decode(tag,"Replaced"),decode(tag,"Shell")));
         }
-        fragment=new SeededKingdom.Fragment(new CityBlueprint.Piece(masonry,decode(tag,"Clear"),decode(tag,"Anchors")),
-            new CityBlueprint.RockWorks(decode(tag,"Cuts"),decode(tag,"Replaced"),decode(tag,"Shell")));
         var expected=box(chunk,fragment);var actual=getBoundingBox();
         if(expected.minX()!=actual.minX()||expected.maxX()!=actual.maxX()||expected.minZ()!=actual.minZ()
             ||expected.maxZ()!=actual.maxZ()||expected.minY()!=actual.minY()||expected.maxY()!=actual.maxY())
@@ -70,17 +78,15 @@ public final class NativeKingdomPiece extends StructurePiece {
     }
     @Override protected void addAdditionalSaveData(StructurePieceSerializationContext context,CompoundTag tag) {
         tag.putInt("Version",VERSION);tag.putInt("ChunkX",chunk.x());tag.putInt("ChunkZ",chunk.z());
+        int base=getBoundingBox().minY();
         var b=fragment.geometry().blocks();
-        int[] masonry=new int[b.size()*4];int i=0;
-        for(var p:b.keySet().stream().sorted(ORDER).toList()){
-            masonry[i++]=p.x();masonry[i++]=p.y();masonry[i++]=p.z();masonry[i++]=b.get(p).ordinal();
-        }
+        int[] masonry=b.entrySet().stream().mapToInt(e->FragmentEncoding.masonry(chunk,base,e.getKey(),e.getValue())).sorted().toArray();
         tag.putIntArray("Masonry",masonry);
-        tag.putIntArray("Clear",encode(fragment.geometry().clearance()));
-        tag.putIntArray("Anchors",encode(fragment.geometry().anchors()));
-        tag.putIntArray("Cuts",encode(fragment.rockWorks().excavations()));
-        tag.putIntArray("Replaced",encode(fragment.rockWorks().replacements()));
-        tag.putIntArray("Shell",encode(fragment.rockWorks().retainedShell()));
+        tag.putIntArray("Clear",FragmentEncoding.positions(chunk,base,fragment.geometry().clearance()));
+        tag.putIntArray("Anchors",FragmentEncoding.positions(chunk,base,fragment.geometry().anchors()));
+        tag.putIntArray("Cuts",FragmentEncoding.positions(chunk,base,fragment.rockWorks().excavations()));
+        tag.putIntArray("Replaced",FragmentEncoding.positions(chunk,base,fragment.rockWorks().replacements()));
+        tag.putIntArray("Shell",FragmentEncoding.positions(chunk,base,fragment.rockWorks().retainedShell()));
     }
     SeededKingdom.ChunkKey owner(){return chunk;}
     SeededKingdom.Fragment fragment(){return fragment;}
