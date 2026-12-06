@@ -26,7 +26,7 @@ import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 public final class CitySurveyCoordinator {
     private static final Logger LOG=LoggerFactory.getLogger("frostinferno");
     public static final int CHUNK_RADIUS=7;
-    private static final int SIDE=2*CHUNK_RADIUS+1;
+    public static int surveyRadius(MegacaveField.Cavern c){return MegacaveField.isAbyssal(c)?9:CHUNK_RADIUS;}
     private static final Map<ServerLevel,State> WORLDS=new WeakHashMap<>();
     private record Mask(int minY,int height,BitSet bits) {
         boolean protectedAt(int x,int y,int z) {
@@ -36,7 +36,7 @@ public final class CitySurveyCoordinator {
     }
     private static final class Pending {
         final MegacaveField.Cavern cave;
-        final int minCX,minCZ;
+        final int minCX,minCZ,side;
         final Map<ChunkKey,Mask> masks=new HashMap<>();
         CompletableFuture<Optional<CityBlueprint.SurveyedCity>> future;
         int attempts;
@@ -47,9 +47,9 @@ public final class CitySurveyCoordinator {
         int captureTicks;
         int journalCount;
         Pending(MegacaveField.Cavern c) {
-            cave=c;minCX=Math.floorDiv(c.x(),16)-CHUNK_RADIUS;minCZ=Math.floorDiv(c.z(),16)-CHUNK_RADIUS;
+            cave=c;int radius=surveyRadius(c);side=radius*2+1;minCX=Math.floorDiv(c.x(),16)-radius;minCZ=Math.floorDiv(c.z(),16)-radius;
         }
-        boolean contains(int cx,int cz){return cx>=minCX&&cx<minCX+SIDE&&cz>=minCZ&&cz<minCZ+SIDE;}
+        boolean contains(int cx,int cz){return cx>=minCX&&cx<minCX+side&&cz>=minCZ&&cz<minCZ+side;}
     }
     private static final class State {
         final Map<MegacaveField.Cavern,Pending> pending=new LinkedHashMap<>();
@@ -65,7 +65,8 @@ public final class CitySurveyCoordinator {
                                            int x0,int z0,int minY,int height,boolean[] protection) {
         if(!enabled()||!MegacaveField.hasKingdom(cave))return;
         int cx=Math.floorDiv(x0,16),cz=Math.floorDiv(z0,16);
-        if(Math.abs(cx-Math.floorDiv(cave.x(),16))>CHUNK_RADIUS||Math.abs(cz-Math.floorDiv(cave.z(),16))>CHUNK_RADIUS)return;
+        int radius=surveyRadius(cave);
+        if(Math.abs(cx-Math.floorDiv(cave.x(),16))>radius||Math.abs(cz-Math.floorDiv(cave.z(),16))>radius)return;
         var state=WORLDS.computeIfAbsent(level,l->new State());
         if(state.finished.contains(cave))return;
         var pending=state.pending.get(cave);
@@ -84,7 +85,7 @@ public final class CitySurveyCoordinator {
         return state==null?List.of():List.copyOf(state.pending.values());
     }
     private static synchronized Map<ChunkKey,Mask> masks(Pending p) {
-        return p.masks.size()==SIDE*SIDE?Map.copyOf(p.masks):Map.of();
+        return p.masks.size()==p.side*p.side?Map.copyOf(p.masks):Map.of();
     }
     private static void finish(ServerLevel level,Pending p) {
         synchronized(CitySurveyCoordinator.class) {
@@ -168,7 +169,7 @@ public final class CitySurveyCoordinator {
     }
     private static Map<ChunkKey,ChunkAccess> loaded(ServerLevel level,Pending p) {
         Map<ChunkKey,ChunkAccess> out=new HashMap<>();
-        for(int x=p.minCX;x<p.minCX+SIDE;x++)for(int z=p.minCZ;z<p.minCZ+SIDE;z++) {
+        for(int x=p.minCX;x<p.minCX+p.side;x++)for(int z=p.minCZ;z<p.minCZ+p.side;z++) {
             var c=level.getChunkSource().getChunkNow(x,z);
             if(c==null)return Map.of();
             out.put(new ChunkKey(x,z),c);
@@ -176,12 +177,12 @@ public final class CitySurveyCoordinator {
         return out;
     }
     private static Predicate<BlockPos> protection(Pending p,Map<ChunkKey,Mask> masks) {
-        Mask[] array=new Mask[SIDE*SIDE];
-        for(var e:masks.entrySet())array[(e.getKey().z()-p.minCZ)*SIDE+e.getKey().x()-p.minCX]=e.getValue();
+        Mask[] array=new Mask[p.side*p.side];
+        for(var e:masks.entrySet())array[(e.getKey().z()-p.minCZ)*p.side+e.getKey().x()-p.minCX]=e.getValue();
         return pos->{
             int x=Math.floorDiv(pos.getX(),16)-p.minCX,z=Math.floorDiv(pos.getZ(),16)-p.minCZ;
-            if(x<0||x>=SIDE||z<0||z>=SIDE)return true;
-            Mask mask=array[z*SIDE+x];
+            if(x<0||x>=p.side||z<0||z>=p.side)return true;
+            Mask mask=array[z*p.side+x];
             return mask==null||mask.protectedAt(pos.getX(),pos.getY(),pos.getZ());
         };
     }
@@ -192,20 +193,20 @@ public final class CitySurveyCoordinator {
         if(MegacaveField.isAbyssal(p.cave)) {
             // Bounded royal precinct survey: do not allocate a snapshot of the entire cavern.
             int floor=MegacaveField.royalFloor(p.cave);
-            y0=Math.max(y0,floor-42);
-            y1=Math.min(y1,floor+150);
+            y0=Math.max(y0,floor-32);
+            y1=Math.min(y1,floor+136);
         }
         return new CaveSurvey.Bounds(p.minCX*16,y0,p.minCZ*16,
-            (p.minCX+SIDE)*16-1,y1,(p.minCZ+SIDE)*16-1);
+            (p.minCX+p.side)*16-1,y1,(p.minCZ+p.side)*16-1);
     }
     private static boolean survivalEnabled() {
         return MegacaveField.abyssal()||Boolean.getBoolean("frostinferno.survivalCities");
     }
     private static boolean playerNear(ServerLevel level,Pending p) {
         for(var player:level.players()) {
-            if(ConstructionGuard.near(p.minCX*16,(p.minCX+SIDE)*16-1,
+            if(ConstructionGuard.near(p.minCX*16,(p.minCX+p.side)*16-1,
                 p.cave.y()-p.cave.ry()-6,p.cave.y()+p.cave.ry()+6,
-                p.minCZ*16,(p.minCZ+SIDE)*16-1,player.getX(),player.getY(),player.getZ())) {
+                p.minCZ*16,(p.minCZ+p.side)*16-1,player.getX(),player.getY(),player.getZ())) {
                 int x=(int)Math.floor(player.getX()),z=(int)Math.floor(player.getZ());
                 var chunk=level.getChunkSource().getChunkNow(Math.floorDiv(x,16),Math.floorDiv(z,16));
                 Integer surface=chunk==null?null:chunk.getHeight(Heightmap.Types.OCEAN_FLOOR,
@@ -356,8 +357,8 @@ public final class CitySurveyCoordinator {
                 snapshot.write(java.nio.file.Path.of("frost-surveys","cave-"+cave.x()+"_"+cave.z()+".bin.gz"));
             }catch(java.io.IOException e){LOG.warn("Survey export failed",e);}
         }
-        var strict=CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
-        var core=strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+        var strict=MegacaveField.isAbyssal(cave)?Optional.<CityBlueprint.SurveyedCity>empty():CityBlueprint.planSurveyed(snapshot,b,cave.seed(),10,cave.x(),cave.z(),45);
+        var core=strict.isPresent()?strict:CityBlueprint.planFlexible(snapshot,b,cave.seed(),MegacaveField.isAbyssal(cave)?12:10,cave.x(),cave.z(),45);
         return core.map(city->RoyalPrecinct.enrich(city,snapshot,cave.seed(),3))
             .map(city->UrbanInfill.enrich(city,snapshot,cave.seed(),8))
             .map(city->CityBlueprint.addStreetLinks(city,snapshot,cave.seed(),4))
@@ -387,13 +388,13 @@ public final class CitySurveyCoordinator {
     private record Write(BlockPos pos,BlockState oldState,BlockState newState) {}
     private static boolean entityCollision(ServerLevel level,Pending p,Set<Pos> occupied) {
         var box=new AABB(p.minCX*16,p.cave.y()-p.cave.ry()-8,p.minCZ*16,
-            (p.minCX+SIDE)*16,p.cave.y()+p.cave.ry()+9,(p.minCZ+SIDE)*16);
+            (p.minCX+p.side)*16,p.cave.y()+p.cave.ry()+9,(p.minCZ+p.side)*16);
         for(var e:level.getEntities((Entity)null,box,entity->!entity.isSpectator())) {
             var b=e.getBoundingBox();
             int x0=Math.max(p.minCX*16,(int)Math.floor(b.minX));
-            int x1=Math.min((p.minCX+SIDE)*16-1,(int)Math.ceil(b.maxX)-1);
+            int x1=Math.min((p.minCX+p.side)*16-1,(int)Math.ceil(b.maxX)-1);
             int z0=Math.max(p.minCZ*16,(int)Math.floor(b.minZ));
-            int z1=Math.min((p.minCZ+SIDE)*16-1,(int)Math.ceil(b.maxZ)-1);
+            int z1=Math.min((p.minCZ+p.side)*16-1,(int)Math.ceil(b.maxZ)-1);
             int y0=Math.max(p.cave.y()-p.cave.ry()-8,(int)Math.floor(b.minY));
             int y1=Math.min(p.cave.y()+p.cave.ry()+8,(int)Math.ceil(b.maxY)-1);
             for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)
