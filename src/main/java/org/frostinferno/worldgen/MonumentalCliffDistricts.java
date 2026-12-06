@@ -55,6 +55,7 @@ public final class MonumentalCliffDistricts {
         options.sort(Comparator.comparingInt(Candidate::height).reversed().thenComparingLong(Candidate::rank)
             .thenComparingInt(c->c.street.x()).thenComparingInt(c->c.street.y()).thenComparingInt(c->c.street.z())
             .thenComparingInt(Candidate::dx).thenComparingInt(Candidate::dz));
+        java.util.function.Predicate<Pos> occupied=q->blocks.containsKey(q)||clear.contains(q)||anchors.contains(q)||cuts.contains(q)||shell.contains(q);
         int added=0,attempted=0;
         outer:for(var c:options){
             if(added>=limit||attempted++>=360)break;
@@ -62,7 +63,7 @@ public final class MonumentalCliffDistricts {
                 int front=c.front+setback;if(front>40)continue;
                 for(var size:new int[][]{{14,28,4},{11,24,3},{9,20,2},{6,13,2}}){
                     if(c.height+8<size[2]*6+1)continue;
-                    var result=CliffArcade.fit(terrain,c.street,c.dx,c.dz,front,size[0],size[1],size[2]);
+                    var result=CliffArcade.fit(terrain,c.street,c.dx,c.dz,front,size[0],size[1],size[2],occupied);
                     if(result.isEmpty())continue;
                     var m=result.get();var g=m.geometry();var r=m.rock();
                     if(intersects(r.excavations(),blocks.keySet())||intersects(r.excavations(),clear)||
