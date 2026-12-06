@@ -509,7 +509,10 @@ public final class MonumentalKingdom {
                 if(b.addDistrict(q.x(),q.z(),radius,kind==CityPlanner.Kind.HALL?27:23,kind))houses++;
             }
             b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
-            var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
+            b.clear.removeAll(base.rockWorks().excavations());
+            b.anchors.removeAll(base.rockWorks().replacements());
+            b.anchors.removeAll(base.rockWorks().excavations());
+            var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors),base.rockWorks());
             if(!Walkability.audit(city,terrain).complete())city=base;
             int lower=city.districts().size()-1;
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
