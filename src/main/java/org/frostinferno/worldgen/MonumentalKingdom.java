@@ -61,6 +61,14 @@ public final class MonumentalKingdom {
         boolean air(Pos p){return terrain.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;}
         Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
             var s=d.site();
+            if(terrain.profile().ry()>=170&&d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28
+                &&Math.floorMod(terrain.profile().seed()^s.x()*17L^s.z()*31L,3)!=0){
+                var complex=AbyssalComplex.generate(s,terrain.profile().seed());
+                if(complex.isPresent()){
+                    var fit=fitGeometry(s,complex.get().blocks(),complex.get().landings());
+                    if(fit.isPresent()&&canMerge(fit.get()))return fit;
+                }
+            }
             var original=d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=28?
                 V6Quarter.generate(s,terrain.profile().seed()):Optional.<V6Quarter.Design>empty();
             if(original.isEmpty()&&s.radius()>32)return Optional.empty();
@@ -69,16 +77,19 @@ public final class MonumentalKingdom {
                 UrbanQuarter.generate(s,terrain.profile().seed()):
                 s.radius()>=15&&s.clearance()>=25&&d.kind()!=CityPlanner.Kind.RESIDENCES?
                     CivicArchitecture.generate(d,terrain.profile().seed()):StoneArchitecture.generate(d,terrain.profile().seed());
-            var b=new HashMap<>(blueprint.blocks());
+            return fitGeometry(s,blueprint.blocks(),original.map(V6Quarter.Design::landings).orElse(List.of()));
+        }
+        Optional<CityBlueprint.Piece> fitGeometry(CityPlanner.Site s,Map<Pos,Stone> geometry,List<Pos> landings){
+            var b=new HashMap<>(geometry);
             Set<Pos> a=new HashSet<>(),c=new HashSet<>();
             for(var p:List.copyOf(b.keySet())){
                 if(!air(p))return Optional.empty();
                 if(p.y()==s.y()&&!pier(b,a,p.x(),p.y()-1,p.z(),24))return Optional.empty();
             }
             c.addAll(CityBlueprint.buildingClearance(b,s.y()));
-            if(original.isPresent()){
+            if(!landings.isEmpty()){
                 var reached=Walkability.reachable(b,terrain,new Pos(s.x(),s.y(),s.z()));
-                if(!reached.containsAll(original.get().landings()))return Optional.empty();
+                if(!reached.containsAll(landings))return Optional.empty();
                 for(var floor:reached)for(int dy=1;dy<=2;dy++)c.add(new Pos(floor.x(),floor.y()+dy,floor.z()));
             }
             if(c.stream().anyMatch(p->!air(p)))return Optional.empty();
