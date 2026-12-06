@@ -128,3 +128,11 @@ tasks.register('v6ArchitectureChecks', JavaExec) {
     mainClass = 'org.frostinferno.worldgen.V6ArchitectureChecks'
     jvmArgs '-Djava.awt.headless=true', '-Xmx2g'
 }
+
+
+tasks.register('walkabilityIndexChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.frostinferno.worldgen.WalkabilityIndexChecks'
+    jvmArgs '-Xmx2g'
+}
