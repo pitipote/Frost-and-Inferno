@@ -61,13 +61,13 @@ public final class NativeDecorationGuard {
     }
     public static void begin(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,ChunkGenerator generator) {
         ACTIVE.remove();
-        if(NativeKingdomStructure.enabled()&&level instanceof WorldGenRegion region
+        if((NativeKingdomStructure.enabled()||MonumentalCavern.enabled())&&level instanceof WorldGenRegion region
                 &&region.getLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)){
             int x=chunk.getPos().getMinBlockX(),z=chunk.getPos().getMinBlockZ();
             long seed=region.getLevel().getSeed();
-            var profile=NativeMonumentalPlan.enabled()?MonumentalCavern.candidate(seed,x,z,chunk.getMinY(),chunk.getHeight()):
+            var profile=MonumentalCavern.enabled()?MonumentalCavern.candidate(seed,x,z,chunk.getMinY(),chunk.getHeight()):
                 Optional.<MonumentalCavern.Profile>empty();
-            if(NativeMonumentalPlan.enabled()&&profile.isEmpty())return;
+            if(MonumentalCavern.enabled()&&profile.isEmpty())return;
             var candidate=profile.isPresent()?profile.map(MonumentalCavern.Profile::cavern):MegacaveField.candidateAt(seed,x,z);
             if(candidate.isEmpty()||!(generator instanceof NoiseBasedChunkGenerator noise))return;
             var cave=candidate.get();
@@ -101,7 +101,7 @@ public final class NativeDecorationGuard {
         int cx=Math.floorDiv(p.getX(),16),cz=Math.floorDiv(p.getZ(),16);
         if(Math.abs(cx-ctx.cx)>1||Math.abs(cz-ctx.cz)>1)return true;
         if(Math.abs((long)p.getX()-c.x())>c.rx()*1.16+4||Math.abs((long)p.getZ()-c.z())>c.rz()*1.16+4
-                ||Math.abs((long)p.getY()-c.y())>c.ry()*1.16+4)return true;
+                ||Math.abs((long)p.getY()-c.y())>(ctx.deepField!=null?c.ry()+68:c.ry()*1.16+4))return true;
         var q=new Pos(p.getX(),p.getY(),p.getZ());
         var protection=ctx.forChunk(SeededKingdom.key(q));
         if(protectedVanilla(protection,p))return true;
