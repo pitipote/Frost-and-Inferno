@@ -10,8 +10,9 @@ public final class StoneArchitecture {
         // Append only: the first six ordinals are persisted in existing native pieces.
         DEEPSLATE_BRICKS, DEEPSLATE_TILES, POLISHED_DEEPSLATE, STONE_BRICKS, CHISELED_STONE_BRICKS, COBBLED_DEEPSLATE,
         CRACKED_DEEPSLATE_BRICKS, CRACKED_DEEPSLATE_TILES, TUFF_BRICKS, POLISHED_TUFF,
-        DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS, DEEPSLATE_BRICK_WALL;
-        public boolean fullCube(){return ordinal()<DEEPSLATE_BRICK_SLAB.ordinal();}
+        DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS, DEEPSLATE_BRICK_WALL,
+        POLISHED_BASALT, CHISELED_TUFF, ANVIL, CAULDRON, SOUL_LANTERN;
+        public boolean fullCube(){return ordinal()<DEEPSLATE_BRICK_SLAB.ordinal()||this==POLISHED_BASALT||this==CHISELED_TUFF;}
     }
     public record Pos(int x,int y,int z) {
         @Override public int hashCode(){
