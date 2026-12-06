@@ -14,7 +14,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class NativeDecorationMixin {
     @Inject(method="applyBiomeDecoration",at=@At("HEAD"))
     private void frostinferno$begin(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,CallbackInfo ci) {
-        NativeDecorationGuard.begin(level,chunk,structures);
+        NativeDecorationGuard.begin(level,chunk,structures,(ChunkGenerator)(Object)this);
     }
     @Inject(method="applyBiomeDecoration",at=@At("TAIL"))
     private void frostinferno$finish(WorldGenLevel level,ChunkAccess chunk,StructureManager structures,CallbackInfo ci) {
