@@ -69,7 +69,13 @@ public final class MonumentalCavern {
         private record ColumnKey(int x,int z){
             @Override public int hashCode(){return (int)hash(((long)x<<32)^(z&0xffffffffL));}
         }
-        private final Map<ColumnKey,Column> columns=new HashMap<>();
+        private static final class Sample {
+            final Column raw;
+            final int cap;
+            Column interior;
+            Sample(Column raw,int cap){this.raw=raw;this.cap=cap;}
+        }
+        private final Map<ColumnKey,Sample> columns=new HashMap<>();
         private final double rotation;
         public Field(Profile profile,int minY,int maxY,IntBinaryOperator ceiling,SeededKingdom.Reservation reservation){
             p=profile;min=minY;max=maxY;this.ceiling=ceiling;this.reservation=reservation;
@@ -81,7 +87,7 @@ public final class MonumentalCavern {
             shelves=List.copyOf(list);
         }
         public Profile profile(){return p;}
-        private Column compute(int x,int z){
+        private Column compute(int x,int z,int cap){
             double dx=(double)x-p.x(),dz=(double)z-p.z();
             if(Math.abs(dx)>p.rx()*1.14||Math.abs(dz)>p.rz()*1.14)return new Column(1,0);
             double broad=noise(p.seed(),dx/92,dz/92),fine=noise(p.seed()^38,dx/23,dz/23);
@@ -121,32 +127,43 @@ public final class MonumentalCavern {
                 }
             }
             int lo=Math.max(min+9,(int)Math.floor(floor));
-            int hi=Math.min(Math.min(max-9,ceiling.applyAsInt(x,z)),(int)Math.ceil(roof));
+            int hi=Math.min(Math.min(max-9,cap),(int)Math.ceil(roof));
             return new Column(lo,hi);
         }
-        public Column column(int x,int z){
-            return columns.computeIfAbsent(new ColumnKey(x,z),ignored->compute(x,z));
+        private Sample sample(int x,int z){
+            return columns.computeIfAbsent(new ColumnKey(x,z),ignored->{
+                int cap=ceiling.applyAsInt(x,z);
+                return new Sample(compute(x,z,cap),cap);
+            });
         }
+        public Column column(int x,int z){return sample(x,z).raw;}
         public boolean inside(int x,int y,int z){
             var c=column(x,z);return c.open()&&y>c.floor()&&y<c.roof();
         }
-        /** Exactly the same one-block skin used by the chunk carver. */
-        @Override public CaveSurvey.Material at(int x,int y,int z){
-            if(y<min+8||y>max-8||y>ceiling.applyAsInt(x,z)||reservation.blocked(x,y,z))return CaveSurvey.Material.BLOCKED;
-            var c=column(x,z);
-            if(!c.open()||y<c.floor()+2||y>c.roof()-2)return CaveSurvey.Material.ROCK;
-            if(!inside(x+1,y,z)||!inside(x-1,y,z)||!inside(x,y,z+1)||!inside(x,y,z-1))return CaveSurvey.Material.ROCK;
-            return CaveSurvey.Material.AIR;
-        }
-        public int floor(int x,int z){
-            var c=column(x,z);
-            if(!c.open())return Integer.MAX_VALUE;
+        // Cache the exact inclusive interval of interior air after applying
+        // the original six-neighbor skin test. This is equivalent for every
+        // Y value, but avoids four hash lookups on every voxel query.
+        private Column interior(Sample s,int x,int z){
+            if(s.interior!=null)return s.interior;
+            var c=s.raw;
+            if(!c.open())return s.interior=new Column(1,0);
             int lo=c.floor()+2,hi=c.roof()-2;
             for(var n:List.of(column(x+1,z),column(x-1,z),column(x,z+1),column(x,z-1))){
-                if(!n.open())return Integer.MAX_VALUE;
+                if(!n.open())return s.interior=new Column(1,0);
                 lo=Math.max(lo,n.floor()+1);hi=Math.min(hi,n.roof()-1);
             }
-            return lo<=hi?lo:Integer.MAX_VALUE;
+            return s.interior=new Column(lo,hi);
+        }
+        @Override public CaveSurvey.Material at(int x,int y,int z){
+            if(y<min+8||y>max-8||reservation.blocked(x,y,z))return CaveSurvey.Material.BLOCKED;
+            var s=sample(x,z);
+            if(y>s.cap)return CaveSurvey.Material.BLOCKED;
+            var c=interior(s,x,z);
+            return y>=c.floor()&&y<=c.roof()?CaveSurvey.Material.AIR:CaveSurvey.Material.ROCK;
+        }
+        public int floor(int x,int z){
+            var c=interior(sample(x,z),x,z);
+            return c.floor()<=c.roof()?c.floor():Integer.MAX_VALUE;
         }
     }
 }
