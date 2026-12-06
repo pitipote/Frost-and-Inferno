@@ -7,7 +7,13 @@ import java.util.*;
  */
 public final class StoneArchitecture {
     public enum Stone { DEEPSLATE_BRICKS, DEEPSLATE_TILES, POLISHED_DEEPSLATE, STONE_BRICKS, CHISELED_STONE_BRICKS, COBBLED_DEEPSLATE }
-    public record Pos(int x,int y,int z) {}
+    public record Pos(int x,int y,int z) {
+        @Override public int hashCode(){
+            // Avoid the default linear record hash on dense voxel grids.
+            int h=x*0x9E3779B9^Integer.rotateLeft(y*0x85EBCA6B,11)^Integer.rotateLeft(z*0xC2B2AE35,22);
+            h^=h>>>16;h*=0x7feb352d;h^=h>>>15;h*=0x846ca68b;return h^(h>>>16);
+        }
+    }
     public record Blueprint(Map<Pos,Stone> blocks) {
         public Blueprint { blocks=Map.copyOf(blocks); }
     }
