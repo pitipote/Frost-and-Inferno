@@ -46,6 +46,7 @@ public final class ArchitectureLab {
             case SMOOTH_BASALT -> Blocks.SMOOTH_BASALT.defaultBlockState();
             case ANDESITE -> Blocks.ANDESITE.defaultBlockState();
             case STONE -> Blocks.STONE.defaultBlockState();
+            case BLACKSTONE -> Blocks.BLACKSTONE.defaultBlockState();
         };
     }
     private static BlockState rockAt(int x,int y,int z){
