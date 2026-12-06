@@ -134,6 +134,63 @@ public final class AbyssalComplex {
             }
             for(int story=0;story<levels;story++)landings.add(p(sx*mid,story*10,sz*(mid+4)));
         }
+        /** Join adjacent wings with a full-width inhabited facade, not
+         * a narrow skybridge. The inner courtyard stays open and the
+         * central approach remains a tall processional arch. */
+        int continuousFrontage(){
+            int completed=0;
+            int edge=r-3;
+            // Each seed selects three sides; keep one open courtyard vista.
+            int omitted=rng.nextInt(4);
+            for(int side=0;side<4;side++){
+                if(side==omitted)continue;
+                boolean alongX=side<2;
+                int sign=(side%2==0?1:-1);
+                var additions=new HashMap<Pos,Stone>();
+                var openings=new HashSet<Pos>();
+                for(int y=1;y<=roof;y++)for(int t=-5;t<=5;t++)for(int v=edge-5;v<=edge;v++){
+                    int x=alongX?t:sign*v,z=alongX?sign*v:t;
+                    if(x*x+z*z>s.radius()*s.radius())continue;
+                    var q=p(x,y,z);
+                    int level=y%10;
+                    boolean face=v==edge||v==edge-5;
+                    boolean floor=level==0;
+                    // Large pointed entrance, with usable upper galleries.
+                    int aperture=y<=5?3:y<=7?2:y<=8?1:0;
+                    boolean portal=y<10&&Math.abs(t)<=aperture;
+                    int bay=Math.abs(t);
+                    boolean arch=level>=1&&level<=8&&bay<=(level<=6?2:level==7?1:0);
+                    if(portal&&!floor)continue;
+                    if(floor||(face&&!arch))
+                        additions.put(q,floor?DEEPSLATE_TILES:bay>=4?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    // Join to both existing wings through three-wide doors.
+                    if(Math.abs(t)==5&&v>=edge-4&&v<=edge-2&&level>=1&&level<=3)
+                        openings.add(q);
+                }
+                // Large stone projecting cornices at every floor.
+                for(int y=10;y<=roof;y+=10)for(int t=-5;t<=5;t++){
+                    int x=alongX?t:sign*(edge+1),z=alongX?sign*(edge+1):t;
+                    if(x*x+z*z<=s.radius()*s.radius())
+                        additions.put(p(x,y,z),STONE_BRICKS);
+                }
+                var previous=new HashMap<>(blocks);
+                additions.forEach(blocks::putIfAbsent);
+                openings.forEach(blocks::remove);
+                // The four original entrances and every occupied level must
+                // remain accessible, including the new upper loggias.
+                var targets=new ArrayList<>(landings);
+                for(int y=10;y<roof;y+=10)
+                    targets.add(alongX?p(0,y,sign*(edge-3)):p(sign*(edge-3),y,0));
+                var empty=(CaveSurvey.Terrain)(x,y,z)->y<s.y()?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR;
+                var reached=Walkability.reachable(blocks,empty,p(0,0,0));
+                boolean connected=reached.containsAll(targets);
+                for(int d:new int[]{-1,1})
+                    connected&=reached.contains(p(d*r,0,0))&&reached.contains(p(0,0,d*r));
+                if(!connected){blocks.clear();blocks.putAll(previous);continue;}
+                landings.clear();landings.addAll(targets);completed++;
+            }
+            return completed;
+        }
         Optional<Design> build(){
             for(int x=-r;x<=r;x++)for(int z=-r;z<=r;z++)
                 set(x,0,z,Math.abs(x)<=3||Math.abs(z)<=3?DEEPSLATE_TILES:STONE_BRICKS);
@@ -174,6 +231,9 @@ public final class AbyssalComplex {
             var reached=Walkability.reachable(blocks,empty,p(0,0,0));
             if(!reached.containsAll(landings))return Optional.empty();
             for(int sign:new int[]{-1,1})if(!reached.contains(p(sign*r,0,0))||!reached.contains(p(0,0,sign*r)))return Optional.empty();
+            int fronts=continuousFrontage();
+            if(Boolean.getBoolean("frostinferno.worldgenDebug"))
+                System.out.println("FROST_CONTINUOUS_FRONTAGE radius="+s.radius()+" joined="+fronts);
             // Furnish the actual wings, not random city floor positions.
             // Try complete stone residential and archive compositions on
             // each storey; a constrained room is simply left untouched.
