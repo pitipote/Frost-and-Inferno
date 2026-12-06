@@ -319,6 +319,39 @@ public final class MonumentalKingdom {
                 linked.add(key);added++;
             }
         }
+        /** A lower passage should follow its own altitude, not the top
+         * surface. Try a direct bridge or a two-leg route through the
+         * intervening valley with a floor at the intended depth. */
+        Optional<CityBlueprint.Piece> connectLower(Pos a,Pos b){
+            var direct=street(a,b,1);
+            if(direct.isPresent()&&canMerge(direct.get()))return direct;
+            double dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.hypot(dx,dz);
+            if(dist<15||dist>190)return Optional.empty();
+            for(int offset:new int[]{0,18,-18,36,-36}){
+                int x=(int)Math.round((a.x()+b.x())*.5-dz/dist*offset);
+                int z=(int)Math.round((a.z()+b.z())*.5+dx/dist*offset);
+                int mid=(a.y()+b.y())/2;
+                int ground=terrain.floorNear(x,z,mid,24,5);
+                if(ground==Integer.MAX_VALUE)continue;
+                var pivot=new Pos(x,Math.max(mid,ground),z);
+                var left=street(a,pivot,1);if(left.isEmpty()||!canMerge(left.get()))continue;
+                var right=street(pivot,b,1);if(right.isEmpty()||!canMerge(right.get()))continue;
+                var masonry=new HashMap<>(left.get().blocks());
+                boolean conflict=false;
+                for(var e:right.get().blocks().entrySet()){
+                    var previous=masonry.putIfAbsent(e.getKey(),e.getValue());
+                    if(previous!=null&&previous!=e.getValue()){conflict=true;break;}
+                }
+                if(conflict)continue;
+                var clearance=new HashSet<>(left.get().clearance());clearance.addAll(right.get().clearance());
+                clearance.removeAll(masonry.keySet());
+                var supports=new HashSet<>(left.get().anchors());supports.addAll(right.get().anchors());
+                supports.removeAll(masonry.keySet());
+                var joined=new CityBlueprint.Piece(masonry,clearance,supports);
+                if(canMerge(joined)&&Walkability.connects(masonry,terrain,a,b))return Optional.of(joined);
+            }
+            return Optional.empty();
+        }
         int foundationFloor(int x,int z,int radius){
             int max=Integer.MIN_VALUE,min=Integer.MAX_VALUE;
             for(int dz=-radius;dz<=radius;dz+=Math.max(1,radius/3))for(int dx=-radius;dx<=radius;dx+=Math.max(1,radius/3)){
@@ -330,20 +363,25 @@ public final class MonumentalKingdom {
         }
         boolean addDistrict(int x,int z,int radius,int height,CityPlanner.Kind kind){
             int y=foundationFloor(x,z,radius);
+            return addDistrictAt(x,z,y,radius,height,kind,false);
+        }
+        boolean addDistrictAt(int x,int z,int y,int radius,int height,CityPlanner.Kind kind,boolean lower){
             if(y==Integer.MAX_VALUE)return false;
             var center=new Pos(x,y,z);
-            for(var h:hubs)if(Math.hypot(x-h.pos().x(),z-h.pos().z())<radius+h.radius()+4)return false;
+            for(var h:hubs)if(Math.hypot(x-h.pos().x(),z-h.pos().z())<radius+h.radius()+4&&
+                (!lower||Math.abs(y-h.pos().y())<height+12))return false;
             int id=districts.size();
             var d=new CityPlanner.District(new CityPlanner.Site(id,x,y,z,radius,height,1.0,false),kind);
             var building=fitBuilding(d);
             if(building.isEmpty()||!canMerge(building.get()))return false;
             // Enter via an axial doorway rather than cutting across the facade.
-            var nearby=hubs.stream().sorted(Comparator.comparingDouble(h->Math.hypot(x-h.pos().x(),z-h.pos().z()))).limit(10).toList();
+            var nearby=hubs.stream().sorted(Comparator.comparingDouble(h->Math.hypot(x-h.pos().x(),z-h.pos().z())+
+                (lower?2*Math.abs(y-h.pos().y()):0))).limit(lower?14:10).toList();
             for(var h:nearby){
                 int sx=Integer.signum(h.pos().x()-x),sz=Integer.signum(h.pos().z()-z);
                 var entry=Math.abs(h.pos().x()-x)>=Math.abs(h.pos().z()-z)
                     ?new Pos(x+sx*(radius+2),y,z):new Pos(x,y,z+sz*(radius+2));
-                var access=connect(h.pos(),entry);
+                var access=lower?connectLower(h.pos(),entry):connect(h.pos(),entry);
                 if(access.isEmpty()||!canMerge(access.get()))continue;
                 // The short approach to the entrance uses the building floor
                 // material where it already exists and checks all headroom.
@@ -521,6 +559,45 @@ public final class MonumentalKingdom {
             if(!b.addDistrict(q[0],q[1],20,27,CityPlanner.Kind.RESIDENCES))
                 b.addDistrict(q[0],q[1],11,23,CityPlanner.Kind.RESIDENCES);
         }
+        // In the layered caves, select a few genuinely lower sites beneath
+        // an intact upper rock surface. Small sanctuaries and gatehouses
+        // are preferable to filling every natural hollow with masonry.
+        int lowerAccepted=0,lowerTried=0;
+        if(p.ry()>=170)for(var mountain:terrain.promontories()){
+            int cx=p.x()+(int)Math.round(mountain.x()),cz=p.z()+(int)Math.round(mountain.z());
+            var lowerSites=new ArrayList<int[]>();
+            for(int dx=-64;dx<=64;dx+=8)for(int dz=-64;dz<=64;dz+=8){
+                int x=cx+dx,z=cz+dz;
+                var spans=terrain.intervals(x,z);
+                if(spans.size()!=2)continue;
+                var low=spans.getFirst();var high=spans.getLast();
+                if(high.floor()-low.roof()<8||low.roof()-low.floor()<24)continue;
+                int floor=terrain.floorNear(x,z,low.floor()+2,8,21);
+                if(floor==Integer.MAX_VALUE)continue;
+                int max=floor,min=floor;boolean fits=true;
+                for(int u=-8;u<=8&&fits;u+=4)for(int v=-8;v<=8;v+=4){
+                    int f=terrain.floorNear(x+u,z+v,floor,10,20);
+                    if(f==Integer.MAX_VALUE){fits=false;break;}
+                    max=Math.max(max,f);min=Math.min(min,f);
+                }
+                if(!fits||max-min>9)continue;
+                int altitude=max;
+                double approach=b.hubs.stream().mapToDouble(h->Math.hypot(x-h.pos().x(),z-h.pos().z())+
+                    2*Math.abs(altitude-h.pos().y())).min().orElse(1000);
+                lowerSites.add(new int[]{x,z,altitude,(int)approach});
+            }
+            lowerSites.sort(Comparator.comparingInt((int[] q)->q[3]).thenComparingInt(q->q[0]).thenComparingInt(q->q[1]));
+            int localAttempts=0;
+            for(var q:lowerSites){
+                if(localAttempts++>=10||lowerAccepted>=5)break;
+                lowerTried++;
+                if(b.addDistrictAt(q[0],q[1],q[2],8,17,CityPlanner.Kind.GATE,true)||
+                   b.addDistrictAt(q[0],q[1],q[2],7,15,CityPlanner.Kind.RESIDENCES,true)){
+                    lowerAccepted++;break;
+                }
+            }
+        }
+        System.out.println("FROST_LOWER_DISTRICTS accepted="+lowerAccepted+" attempts="+lowerTried);
         stage("districts",start);start=System.nanoTime();
         b.addLoops(28);
         b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
