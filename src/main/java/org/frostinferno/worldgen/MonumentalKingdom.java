@@ -30,11 +30,14 @@ public final class MonumentalKingdom {
         void merge(CityBlueprint.Piece p){blocks.putAll(p.blocks());clear.addAll(p.clearance());anchors.addAll(p.anchors());}
         boolean air(Pos p){return terrain.at(p.x(),p.y(),p.z())==CaveSurvey.Material.AIR;}
         Optional<CityBlueprint.Piece> fitBuilding(CityPlanner.District d){
-            var s=d.site();var b=new HashMap<>(StoneArchitecture.generate(d,terrain.profile().seed()).blocks());
+            var s=d.site();
+            var blueprint=d.kind()==CityPlanner.Kind.RESIDENCES&&s.radius()>=20?
+                UrbanQuarter.generate(s,terrain.profile().seed()):StoneArchitecture.generate(d,terrain.profile().seed());
+            var b=new HashMap<>(blueprint.blocks());
             Set<Pos> a=new HashSet<>(),c=new HashSet<>();
             for(var p:List.copyOf(b.keySet())){
                 if(!air(p))return Optional.empty();
-                if(p.y()==s.y()&&!pier(b,a,p.x(),p.y()-1,p.z(),16))return Optional.empty();
+                if(p.y()==s.y()&&!pier(b,a,p.x(),p.y()-1,p.z(),24))return Optional.empty();
             }
             c.addAll(CityBlueprint.buildingClearance(b,s.y()));
             if(c.stream().anyMatch(p->!air(p)))return Optional.empty();
@@ -87,6 +90,39 @@ public final class MonumentalKingdom {
             if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
             return Optional.of(new CityBlueprint.Piece(masonry,open,supports));
         }
+        Optional<CityBlueprint.Piece> connect(Pos a,Pos b){
+            var direct=street(a,b,1);
+            if(direct.isPresent()&&canMerge(direct.get()))return direct;
+            double dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.hypot(dx,dz);
+            if(dist<14||dist>190)return Optional.empty();
+            for(int offset:new int[]{0,18,-18,36,-36,54,-54}){
+                int x=(int)Math.round((a.x()+b.x())*0.5-dz/dist*offset);
+                int z=(int)Math.round((a.z()+b.z())*0.5+dx/dist*offset);
+                int ground=terrain.floor(x,z);
+                if(ground==Integer.MAX_VALUE)continue;
+                int mid=Math.max(ground,(a.y()+b.y())/2);
+                for(int rise:new int[]{0,8,16}){
+                    var pivot=new Pos(x,mid+rise,z);
+                    var left=street(a,pivot,1);
+                    if(left.isEmpty()||!canMerge(left.get()))continue;
+                    var right=street(pivot,b,1);
+                    if(right.isEmpty()||!canMerge(right.get()))continue;
+                    var masonry=new HashMap<>(left.get().blocks());
+                    boolean conflict=false;
+                    for(var e:right.get().blocks().entrySet()){
+                        var previous=masonry.putIfAbsent(e.getKey(),e.getValue());
+                        if(previous!=null&&previous!=e.getValue()){conflict=true;break;}
+                    }
+                    if(conflict)continue;
+                    var clear=new HashSet<>(left.get().clearance());clear.addAll(right.get().clearance());
+                    clear.removeAll(masonry.keySet());
+                    var anchors=new HashSet<>(left.get().anchors());anchors.addAll(right.get().anchors());
+                    var joined=new CityBlueprint.Piece(masonry,clear,anchors);
+                    if(canMerge(joined)&&Walkability.connects(masonry,terrain,a,b))return Optional.of(joined);
+                }
+            }
+            return Optional.empty();
+        }
         int foundationFloor(int x,int z,int radius){
             int max=Integer.MIN_VALUE,min=Integer.MAX_VALUE;
             for(int dz=-radius;dz<=radius;dz+=Math.max(1,radius/3))for(int dx=-radius;dx<=radius;dx+=Math.max(1,radius/3)){
@@ -94,7 +130,7 @@ public final class MonumentalKingdom {
                 if(f==Integer.MAX_VALUE)return f;
                 max=Math.max(max,f);min=Math.min(min,f);
             }
-            return max-min<=12?max:Integer.MAX_VALUE;
+            return max-min<=20?max:Integer.MAX_VALUE;
         }
         boolean addDistrict(int x,int z,int radius,int height,CityPlanner.Kind kind){
             int y=foundationFloor(x,z,radius);
@@ -111,7 +147,7 @@ public final class MonumentalKingdom {
                 int sx=Integer.signum(h.pos().x()-x),sz=Integer.signum(h.pos().z()-z);
                 var entry=Math.abs(h.pos().x()-x)>=Math.abs(h.pos().z()-z)
                     ?new Pos(x+sx*(radius+2),y,z):new Pos(x,y,z+sz*(radius+2));
-                var access=street(h.pos(),entry,1);
+                var access=connect(h.pos(),entry);
                 if(access.isEmpty()||!canMerge(access.get()))continue;
                 // The short approach to the entrance uses the building floor
                 // material where it already exists and checks all headroom.
@@ -190,12 +226,13 @@ public final class MonumentalKingdom {
             }
         }
         for(var q:sites){
-            if(b.districts.size()>=48)break;
+            if(b.districts.size()>=60)break;
             int n=b.districts.size();
             var kind=switch(n%7){case 1->CityPlanner.Kind.GATE;case 2,5->CityPlanner.Kind.HALL;case 3->CityPlanner.Kind.TOWER;default->CityPlanner.Kind.RESIDENCES;};
-            int radius=kind==CityPlanner.Kind.HALL?18:kind==CityPlanner.Kind.TOWER?12:14;
-            int height=kind==CityPlanner.Kind.TOWER?38:kind==CityPlanner.Kind.HALL?30:24;
-            if(!b.addDistrict(q[0],q[1],radius,height,kind))b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
+            int radius=kind==CityPlanner.Kind.HALL?24:kind==CityPlanner.Kind.TOWER?15:kind==CityPlanner.Kind.RESIDENCES?28:20;
+            int height=kind==CityPlanner.Kind.TOWER?44:kind==CityPlanner.Kind.HALL?36:28;
+            if(!b.addDistrict(q[0],q[1],radius,height,kind)&&!b.addDistrict(q[0],q[1],20,24,CityPlanner.Kind.RESIDENCES))
+                b.addDistrict(q[0],q[1],10,20,CityPlanner.Kind.RESIDENCES);
         }
         b.clear.removeAll(b.blocks.keySet());b.anchors.removeAll(b.blocks.keySet());
         var city=new CityBlueprint.SurveyedCity(b.districts,b.routes,new CityBlueprint.Piece(b.blocks,b.clear,b.anchors));
