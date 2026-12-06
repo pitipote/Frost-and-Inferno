@@ -33,6 +33,11 @@ public final class PreviewExport {
             case TUFF_BRICKS -> 0x6d7168;
             case POLISHED_TUFF -> 0x858980;
             case DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS, DEEPSLATE_BRICK_WALL -> 0x555861;
+            case POLISHED_BASALT -> 0x53545b;
+            case CHISELED_TUFF -> 0x767b71;
+            case ANVIL -> 0x36393b;
+            case CAULDRON -> 0x43494b;
+            case SOUL_LANTERN -> 0x5c9ca3;
         };
     }
     private record Face(Pos p,int axis,double depth) {}
