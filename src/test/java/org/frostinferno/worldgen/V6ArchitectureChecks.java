@@ -250,6 +250,14 @@ public final class V6ArchitectureChecks {
         PreviewExport.render(crown,out.resolve("v6-royal-crown.png"),"Actual original V6 central palace crown");
         var spec=new MonumentalPalace.Spec(0,-500,0,108,74,200,42);
         var palace=MonumentalPalace.generate(spec);
+        for(var design:List.of(palace)){
+            long paved=design.masonry().keySet().stream().filter(q->q.y()==spec.y()).count();
+            long full=0;int w=spec.halfWidth(),d=spec.halfDepth();
+            for(int x=-w;x<=w;x++)for(int z=-d;z<=d;z++)
+                if(Math.abs(x)+Math.abs(z)<=w+d-Math.min(w,d)/5)full++;
+            if(paved>=full*0.96)throw new AssertionError("Royal terrace remains a nearly solid platform "+paved+"/"+full);
+            System.out.println("ROYAL_TERRACE_PASS paved="+paved+" original="+full);
+        }
         long royalProps=palace.masonry().values().stream().filter(m->m==StoneArchitecture.Stone.ANVIL||m==StoneArchitecture.Stone.CAULDRON||m==StoneArchitecture.Stone.SOUL_LANTERN).count();
         if(royalProps<4)throw new AssertionError("Royal interior compositions missing");
         var alternate=MonumentalPalace.generate(new MonumentalPalace.Spec(0,-500,0,108,74,200,43));
