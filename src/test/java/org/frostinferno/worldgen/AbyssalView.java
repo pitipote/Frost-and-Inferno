@@ -1,0 +1,162 @@
+package org.frostinferno.worldgen;
+
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.nio.file.Path;
+import java.util.*;
+import javax.imageio.ImageIO;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+
+/** Diagnostic perspective view of real planned block coordinates and host rock.
+ * Exact voxel traversal, simple distance fog; no generated imagery or shaders.
+ * Partial blocks are represented by their occupied voxel in this preview. */
+final class AbyssalView {
+    private static final Stone[] PALETTE=Stone.values();
+    private record Vec(double x,double y,double z){
+        Vec add(Vec v){return new Vec(x+v.x,y+v.y,z+v.z);}
+        Vec scale(double k){return new Vec(x*k,y*k,z*k);}
+        Vec sub(Vec v){return add(v.scale(-1));}
+        Vec cross(Vec v){return new Vec(y*v.z-z*v.y,z*v.x-x*v.z,x*v.y-y*v.x);}
+        Vec unit(){return scale(1/Math.sqrt(x*x+y*y+z*z));}
+    }
+    private record Hit(double distance,int type,int face,int x,int y,int z){}
+    private final MonumentalCavern.Field field;
+    private final int x0,y0,z0,nx,ny,nz,w,d;
+    private final int[] floors,roofs;
+    private final byte[][] sections;
+    private AbyssalView(MonumentalCavern.Field field,CityBlueprint.SurveyedCity city){
+        this.field=field;var p=field.profile();
+        x0=p.x()-(int)Math.ceil(p.rx()*1.14)-4;
+        z0=p.z()-(int)Math.ceil(p.rz()*1.14)-4;y0=p.y()-p.ry()-68;
+        nx=(2*(p.x()-x0)+16)/16;nz=(2*(p.z()-z0)+16)/16;ny=(2*(p.y()-y0)+16)/16;
+        w=nx*16;d=nz*16;floors=new int[w*d];roofs=new int[w*d];
+        Arrays.fill(floors,Integer.MIN_VALUE);
+        sections=new byte[nx*ny*nz][];
+        city.geometry().blocks().forEach((q,m)->put(q,(byte)(m.ordinal()+1)));
+        for(var q:city.rockWorks().excavations())put(q,(byte)-1);
+    }
+    private int section(int x,int y,int z){return ((x>>4)*nz+(z>>4))*ny+(y>>4);}
+    private static int local(int x,int y,int z){return (y&15)*256+(z&15)*16+(x&15);}
+    private void put(Pos q,byte v){
+        int x=q.x()-x0,y=q.y()-y0,z=q.z()-z0;
+        if(x<0||x>=w||z<0||z>=d||y<0||y>=ny*16)return;
+        int k=section(x,y,z);
+        if(sections[k]==null)sections[k]=new byte[4096];
+        sections[k][local(x,y,z)]=v;
+    }
+    private int cell(int x,int y,int z){
+        int ix=x-x0,iy=y-y0,iz=z-z0;
+        if(ix<0||ix>=w||iz<0||iz>=d||iy<0||iy>=ny*16)return 0;
+        var section=sections[section(ix,iy,iz)];
+        if(section!=null){
+            int m=section[local(ix,iy,iz)];
+            if(m==-1)return -1;
+            if(m>0)return m;
+        }
+        int k=iz*w+ix;
+        if(floors[k]==Integer.MIN_VALUE){
+            var c=field.column(x,z);
+            int lo=c.floor()+2,hi=c.roof()-2;
+            if(!c.open()){lo=1;hi=0;}
+            else for(var n:java.util.List.of(field.column(x+1,z),field.column(x-1,z),
+                     field.column(x,z+1),field.column(x,z-1))){
+                if(!n.open()){lo=1;hi=0;break;}
+                lo=Math.max(lo,n.floor()+1);hi=Math.min(hi,n.roof()-1);
+            }
+            floors[k]=lo;roofs[k]=hi;
+        }
+        return y>=floors[k]&&y<=roofs[k]?-1:0;
+    }
+    private Hit ray(Vec o,Vec v,double limit){
+        int x=(int)Math.floor(o.x),y=(int)Math.floor(o.y),z=(int)Math.floor(o.z);
+        int sx=v.x>=0?1:-1,sy=v.y>=0?1:-1,sz=v.z>=0?1:-1;
+        double dx=v.x==0?Double.POSITIVE_INFINITY:Math.abs(1/v.x);
+        double dy=v.y==0?Double.POSITIVE_INFINITY:Math.abs(1/v.y);
+        double dz=v.z==0?Double.POSITIVE_INFINITY:Math.abs(1/v.z);
+        double tx=v.x==0?dx:((sx>0?x+1:x)-o.x)/v.x;
+        double ty=v.y==0?dy:((sy>0?y+1:y)-o.y)/v.y;
+        double tz=v.z==0?dz:((sz>0?z+1:z)-o.z)/v.z;
+        int face=1;double t=0;
+        while(t<=limit){
+            int c=cell(x,y,z);
+            if(c>=0)return new Hit(t,c,face,x,y,z);
+            if(tx<=ty&&tx<=tz){t=tx;tx+=dx;x+=sx;face=0;}
+            else if(ty<=tz){t=ty;ty+=dy;y+=sy;face=1;}
+            else{t=tz;tz+=dz;z+=sz;face=2;}
+        }
+        return new Hit(limit,-1,1,x,y,z);
+    }
+    private static final Comparator<Pos> ORDER=Comparator.comparingInt(Pos::x).thenComparingInt(Pos::y).thenComparingInt(Pos::z);
+    private record Camera(Vec eye,Vec target,double score){}
+    private Camera camera(CityBlueprint.SurveyedCity city,int side){
+        var p=field.profile();var royal=city.districts().getFirst().site();
+        Vec target=new Vec(p.x()+.5,royal.y()+royal.clearance()*.40,p.z()+.5);
+        var reachable=Walkability.reachableCity(city,field).stream()
+            .filter(q->Math.floorMod(q.x(),9)==0&&Math.floorMod(q.z(),9)==0)
+            .sorted(ORDER).toList();
+        Camera best=null;
+        for(var q:reachable){
+            double distance=Math.hypot(q.x()-p.x(),q.z()-p.z());
+            if(distance<90||distance>350||side*(q.x()-p.x())<20)continue;
+            var eye=new Vec(q.x()+.5,q.y()+2.62,q.z()+.5);
+            if(cell(q.x(),q.y()+2,q.z())>=0||cell(q.x(),q.y()+3,q.z())>=0)continue;
+            var v=target.sub(eye).unit();var hit=ray(eye,v,500);
+            if(hit.distance<32)continue;
+            double near=Math.hypot(hit.x-p.x(),hit.z-p.z());
+            double score=(hit.type>0&&near<120?600:0)+Math.min(hit.distance,240)
+                -Math.abs(distance-210)*.35+Math.max(-80,Math.min(80,q.y()-royal.y()))*.3;
+            if(best==null||score>best.score)best=new Camera(eye,target,score);
+        }
+        return best;
+    }
+    private static int rgb(int type){
+        if(type<=0)return 0x777d84;
+        return switch(PALETTE[type-1]){
+            case DEEPSLATE_TILES,CRACKED_DEEPSLATE_TILES -> 0x494d58;
+            case DEEPSLATE_BRICKS,CRACKED_DEEPSLATE_BRICKS -> 0x67696f;
+            case STONE_BRICKS,CHISELED_STONE_BRICKS -> 0xb1aaa0;
+            case POLISHED_TUFF,TUFF_BRICKS,CHISELED_TUFF -> 0x9b9f8c;
+            case POLISHED_DEEPSLATE,POLISHED_BASALT -> 0x83858d;
+            case SOUL_LANTERN -> 0x72b5c8;
+            default -> 0x5c6068;
+        };
+    }
+    private static int blend(int color,double shade,double fog){
+        int bg=0x202c3b;
+        int r=(int)Math.max(0,Math.min(255,((color>>16&255)*shade)*(1-fog)+(bg>>16&255)*fog));
+        int g=(int)Math.max(0,Math.min(255,((color>>8&255)*shade)*(1-fog)+(bg>>8&255)*fog));
+        int b=(int)Math.max(0,Math.min(255,(color&255)*shade*(1-fog)+(bg&255)*fog));
+        return r<<16|g<<8|b;
+    }
+    private void render(Camera c,Path file)throws Exception{
+        int width=1280,height=720;
+        var forward=c.target.sub(c.eye).unit();
+        var right=forward.cross(new Vec(0,1,0)).unit();var up=right.cross(forward).unit();
+        double scale=Math.tan(Math.toRadians(68)/2),aspect=width/(double)height;
+        var image=new BufferedImage(width,height,BufferedImage.TYPE_INT_RGB);
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+            double u=(2*(x+.5)/width-1)*scale*aspect,v=(1-2*(y+.5)/height)*scale;
+            var hit=ray(c.eye,forward.add(right.scale(u)).add(up.scale(v)).unit(),640);
+            double shade=hit.face==1?1.02:hit.face==0?.79:.65;
+            long h=(hit.x*73428767L)^(hit.y*131071L)^(hit.z*912931L);
+            shade*=.90+(h&15)*.01;
+            double fog=1-Math.exp(-hit.distance/250.0);
+            image.setRGB(x,y,blend(rgb(hit.type),shade,hit.type<0?1:fog));
+        }
+        var g=image.createGraphics();g.setColor(new Color(10,15,20,180));g.fillRect(0,height-50,width,50);
+        g.setColor(Color.WHITE);g.setFont(new Font("SansSerif",Font.PLAIN,16));
+        g.drawString("ACTUAL VOXEL PLAN  |  camera "+(int)c.eye.x+", "+(int)c.eye.y+", "+(int)c.eye.z+
+            "  |  diagnostic fog, partial blocks shown as voxels",16,height-18);
+        g.dispose();ImageIO.write(image,"png",file.toFile());
+    }
+    static void export(MonumentalCavern.Field field,CityBlueprint.SurveyedCity city,Path out)throws Exception{
+        var scene=new AbyssalView(field,city);
+        for(int side:new int[]{-1,1}){
+            var camera=scene.camera(city,side);
+            if(camera==null)continue;
+            scene.render(camera,out.resolve("player-view-"+(side<0?"west":"east")+".png"));
+            System.out.println("ABYSSAL_PLAYER_VIEW eye="+camera.eye+" target="+camera.target+" score="+camera.score);
+        }
+    }
+}
