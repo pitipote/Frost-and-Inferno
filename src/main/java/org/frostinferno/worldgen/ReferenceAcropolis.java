@@ -118,6 +118,15 @@ public final class ReferenceAcropolis {
                     double aperture=level<=height-4?.60:level<=height-2?.38:.10;
                     if(bay<aperture&&level<height-1)continue;
                     put(cx+x,y,cz+z,bay>.72?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    // Faceted drum shafts, with projecting plinths and
+                    // capitals. The long open bays remain genuinely open.
+                    if(bay>.75){
+                        int xx=x+(Math.abs(x)>=Math.abs(z)?Integer.signum(x):0);
+                        int zz=z+(Math.abs(z)>=Math.abs(x)?Integer.signum(z):0);
+                        if(!oct(xx,zz,r)){
+                            put(cx+xx,y,cz+zz,level==1||level>=height-2?CHISELED_TUFF:POLISHED_DEEPSLATE);
+                        }
+                    }
                 }
             }
             for(int y=base+10;y<=drum;y+=10)rim(cx,cz,y,r);
@@ -272,16 +281,24 @@ public final class ReferenceAcropolis {
         var blocks=new HashMap<>(design.blocks());
         var anchors=new HashSet<Pos>();
         var cuts=new HashSet<Pos>();var replaced=new HashSet<Pos>();
+        record Column(int x,int z){}
+        var lowest=new HashMap<Column,Integer>();
+        for(var q:design.blocks().keySet())lowest.merge(new Column(q.x(),q.z()),q.y(),Math::min);
         for(var q:design.blocks().keySet()){
             var material=terrain.at(q.x(),q.y(),q.z());
             if(material==CaveSurvey.Material.BLOCKED)throw new IllegalStateException("Acropolis blocked "+q);
             if(material==CaveSurvey.Material.ROCK)replaced.add(q);
-            if(!design.foundations().contains(q)&&q.y()!=y)continue;
+            // An upper-floor connection must not fill a whole lower hall
+            // with masonry piers. Only the lowest authored floors root
+            // into natural rock; upper floors belong to the building.
+            if(q.y()!=lowest.get(new Column(q.x(),q.z())))continue;
+            if(!design.foundations().contains(q)&&q.y()!=y&&q.y()!=y-10&&q.y()!=y-20)continue;
             boolean rooted=false;
             for(int drop=1;drop<=24;drop++){
                 var below=new Pos(q.x(),q.y()-drop,q.z());
                 var m=terrain.at(below.x(),below.y(),below.z());
                 if(m==CaveSurvey.Material.ROCK){anchors.add(below);rooted=true;break;}
+                if(design.blocks().containsKey(below)){rooted=true;break;}
                 if(m!=CaveSurvey.Material.AIR)break;
                 blocks.putIfAbsent(below,COBBLED_DEEPSLATE);
             }
@@ -300,7 +317,8 @@ public final class ReferenceAcropolis {
         var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),86,100,1,false);
         var city=new CityBlueprint.SurveyedCity(List.of(new CityPlanner.District(site,CityPlanner.Kind.PALACE)),List.of(),
             new CityBlueprint.Piece(blocks,clear,anchors),new CityBlueprint.RockWorks(cuts,replaced,Set.of()));
-        System.out.println("REFERENCE_ACROPOLIS masonry="+blocks.size()+" reachable="+reached.size()+" auditedLandings="+design.landings().stream().filter(reached::contains).count()+"/"+design.landings().size());
+        System.out.println("REFERENCE_ACROPOLIS masonry="+blocks.size()+" reachable="+reached.size()+" auditedLandings="+design.landings().stream().filter(reached::contains).count()+"/"+design.landings().size()+" excavatedRock="+cuts.size()+" dressedRock="+replaced.size());
+        System.out.println("REFERENCE_MISSING_LANDINGS "+design.landings().stream().filter(q->!reached.contains(q)).limit(12).toList());
         return SeededKingdom.partition(profile.cavern(),city);
     }
 
