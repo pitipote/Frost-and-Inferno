@@ -1,0 +1,35 @@
+name: Experimental playtest JAR
+on:
+  workflow_dispatch:
+  push:
+    branches: [vanilla-style-worldgen]
+    paths:
+      - '.github/workflows/playtest-jar.yml'
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.0'
+      - name: Compile playable mod
+        run: gradle jar --stacktrace
+      - name: Collect client artifact
+        run: |
+          mkdir -p build/playtest
+          find build/libs -maxdepth 1 -name '*.jar' ! -name '*sources*' ! -name '*dev*' -exec cp {} build/playtest/ \;
+          test "$(find build/playtest -name '*.jar' | wc -l)" = 1
+          git rev-parse HEAD > build/playtest/source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frost-inferno-experimental-playtest
+          path: build/playtest/
+          if-no-files-found: error
