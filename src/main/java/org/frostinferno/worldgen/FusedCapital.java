@@ -135,6 +135,14 @@ public final class FusedCapital {
                     }
                     dome(center,cz,q.top+drum,r,Math.min(r+3,h-q.top-drum-2));
                 }
+            }else if(q.form==Form.TERRACED_COURT){
+                // Accessible open terrace rather than another repeated roof.
+                for(int x=x0;x<=x1;x++)for(int z:new int[]{z0,z1}){
+                    set(x,q.top+1,z,DEEPSLATE_BRICK_WALL);
+                    if(Math.floorMod(x,7)==0)set(x,q.top+2,z,CHISELED_TUFF);
+                }
+                for(int z=z0+1;z<z1;z++)for(int x:new int[]{x0,x1})
+                    set(x,q.top+1,z,DEEPSLATE_BRICK_WALL);
             }else{
                 // Elongated hipped stone hall roof, with stepped eaves.
                 int height=Math.min(q.form==Form.LONG_HALL?14:6,h-q.top-2);
@@ -190,11 +198,27 @@ public final class FusedCapital {
             // tower and a terrace, but their sequence, proportions and
             // street setbacks differ. No paired rectangular template.
             for(int side:new int[]{-1,1}){
-                int j=Math.max(1,d/9);
-                int[] edges={-d+5,-d/3+rng.nextInt(-j,j+1),d/3+rng.nextInt(-j,j+1),d-5};
+                int count=d>=66&&rng.nextBoolean()?4:3;
                 var forms=new ArrayList<>(List.of(Form.values()));
-                for(int i=2;i>0;i--)Collections.swap(forms,i,rng.nextInt(i+1));
-                for(int i=0;i<3;i++){
+                if(count==4)forms.add(rng.nextBoolean()?Form.LONG_HALL:Form.TERRACED_COURT);
+                for(int i=count-1;i>0;i--)Collections.swap(forms,i,rng.nextInt(i+1));
+                int[] edges=new int[count+1];edges[0]=-d+5;edges[count]=d-5;
+                // Reserve stair clearance first, then allocate remaining
+                // frontage by architectural function. A hall needs a longer
+                // nave; a tower can occupy a narrower but taller parcel.
+                int minimum=Math.min(24,(2*d-10)/count);
+                int extra=2*d-10-minimum*count;
+                double[] weights=new double[count];double total=0;
+                for(int i=0;i<count;i++){
+                    weights[i]=(forms.get(i)==Form.LONG_HALL?1.8:forms.get(i)==Form.BELVEDERE?.65:1.15)*rng.nextDouble(.8,1.2);
+                    total+=weights[i];
+                }
+                int remaining=extra;
+                for(int i=0;i<count-1;i++){
+                    int add=Math.min(remaining,(int)Math.round(extra*weights[i]/total));
+                    edges[i+1]=edges[i]+minimum+add;remaining-=add;
+                }
+                for(int i=0;i<count;i++){
                     var form=forms.get(i);
                     int outer=Math.max(stairX+10,w-4-rng.nextInt(0,Math.max(2,w/5))
                         -(form==Form.BELVEDERE?w/8:0));
@@ -229,8 +253,9 @@ public final class FusedCapital {
             // Shared floors and through passages are authored before stairs.
             // No empty separation between adjoining wings at shared storeys.
             for(int side:new int[]{-1,1}){
-                for(int i=0;i<2;i++){
-                    var a=wings.get((side<0?0:3)+i);var c=wings.get((side<0?0:3)+i+1);
+                var bank=wings.stream().filter(q->q.side==side).toList();
+                for(int i=0;i<bank.size()-1;i++){
+                    var a=bank.get(i);var c=bank.get(i+1);
                     for(int y=0;y<=Math.min(common,Math.min(a.top,c.top));y+=8){
                         int reach=3+Math.max(endInset(a,y),endInset(c,y));
                         passage(side*stairX-2,side*stairX+2,a.z1-reach,c.z0+reach,y);
