@@ -27,6 +27,8 @@ jobs:
         run: gradle testClasses fragmentEncodingChecks --stacktrace
       - name: Validate varied civic landmarks
         run: gradle civicArchitectureChecks --stacktrace
+      - name: Validate dense street frontage
+        run: gradle streetFrontageChecks --stacktrace
       - name: Validate urban quarters
         run: gradle urbanQuarterChecks --stacktrace
       - name: Validate excavated cliff galleries
