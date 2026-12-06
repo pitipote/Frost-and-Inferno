@@ -26,12 +26,14 @@ def check(log: str) -> list[str]:
         errors.append("Final relic placement did not pass")
     elif int(relics[-1][0]) < 2 or int(relics[-1][1]) < 2:
         errors.append("Expected at least two accepted statues and two anchored chains")
-    spans = re.findall(r"GREAT_CHAIN_PASS .*?pillarHeights=(\d+),(\d+) links=(\d+) length=(\d+) sag=(\d+)", log)
+    spans = re.findall(r"NATURAL_CHAIN_PASS .*?rockTypes=([A-Z_]+),([A-Z_]+) rockRoots=(\d+),(\d+) links=(\d+) length=(\d+) sag=(\d+)", log)
     if len(spans) < 2:
-        errors.append("Expected at least two accepted pylon-to-pylon chain spans")
-    for a, b, links, length, sag in spans:
-        if min(int(a), int(b)) < 30 or int(links) < 5 or int(length) < 45 or int(sag) < 10:
-            errors.append("A great chain span is insufficiently monumental")
+        errors.append("Expected at least two accepted natural-rock chain spans")
+    for a, b, roots_a, roots_b, links, length, sag in spans:
+        if min(int(roots_a), int(roots_b)) < 6 or int(links) < 5 or int(length) < 45 or int(sag) < 10:
+            errors.append("A natural chain span has inadequate attachment or dimensions")
+    if not re.search(r"NATURAL_CHAIN_SUMMARY .*?spans=\d+ artificialPylons=0", log):
+        errors.append("Natural anchor generation did not finish")
     if "ANCIENT_RELICS_ROLLBACK" in log:
         errors.append("Relic transaction was rolled back")
     if "REFERENCE_ACROPOLIS_PREVIEW_PASS" not in log:
