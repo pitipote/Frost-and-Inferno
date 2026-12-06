@@ -71,12 +71,19 @@ public final class MonumentalCavern {
             this(angle,distance,width,length,elevation,Math.cos(angle),Math.sin(angle));
         }
     }
+    /** Narrow, rising side galleries, contained inside the existing dry
+     * boundary. They create exploration approaches without opening an
+     * uncontrolled connection to the surrounding aquifer. */
+    record Gallery(double ca,double sa,double reach,double width,double phase){
+        double center(double along){return 9*Math.sin(along/37+phase);}
+    }
     public static final class Field implements CaveSurvey.Terrain {
         private final Profile p;
         private final int min,max;
         private final IntBinaryOperator ceiling;
         private final SeededKingdom.Reservation reservation;
         private final List<Shelf> shelves;
+        private final List<Gallery> galleries;
         private record ColumnKey(int x,int z){
             @Override public int hashCode(){return (int)hash(((long)x<<32)^(z&0xffffffffL));}
         }
@@ -102,8 +109,37 @@ public final class MonumentalCavern {
             if(p.ry()>=170)for(int i=0;i<7;i++)list.add(new Shelf(rotation+0.35+i*Math.PI*2/7+r.nextDouble(-0.18,0.18),
                 r.nextDouble(250,Math.max(251,Math.min(p.rx(),p.rz())*0.86)),r.nextDouble(38,72),r.nextDouble(64,110),r.nextInt(-150,-91)));
             shelves=List.copyOf(list);
+            var branches=new ArrayList<Gallery>();
+            if(p.ry()>=170)for(int i=0;i<3;i++){
+                double angle=rotation+i*Math.PI*2/3+r.nextDouble(-0.15,0.15);
+                double ca=Math.cos(angle),sa=Math.sin(angle);
+                double reach=1/Math.hypot(ca/p.rx(),sa/p.rz());
+                branches.add(new Gallery(ca,sa,reach,r.nextDouble(9,15),r.nextDouble(0,6.28)));
+            }
+            galleries=List.copyOf(branches);
         }
         public Profile profile(){return p;}
+        List<Gallery> galleries(){return galleries;}
+        private Column bounded(double floor,double roof,int cap){
+            return new Column(Math.max(min+9,(int)Math.floor(floor)),
+                Math.min(Math.min(max-9,cap),(int)Math.ceil(roof)));
+        }
+        private Column gallery(double dx,double dz,int cap){
+            for(var g:galleries){
+                double along=dx*g.ca()+dz*g.sa(),across=-dx*g.sa()+dz*g.ca();
+                double t=along/g.reach();
+                if(t<0.68||t>1.105)continue;
+                double distance=Math.abs(across-g.center(along));
+                double width=g.width()*(0.78+0.22*Math.sin(along/21+g.phase()));
+                if(distance>=width)continue;
+                double end=smooth((1.105-t)/0.025);
+                double section=Math.sqrt(Math.max(0,1-distance*distance/(width*width)));
+                double floor=p.y()-p.ry()*0.43+(along-0.68*g.reach())*0.24;
+                double height=(9+9*section)*end;
+                if(height>=5)return bounded(floor,floor+height,cap);
+            }
+            return new Column(1,0);
+        }
         private Column compute(int x,int z,int cap){
             double dx=(double)x-p.x(),dz=(double)z-p.z();
             if(Math.abs(dx)>p.rx()*1.14||Math.abs(dz)>p.rz()*1.14)return new Column(1,0);
@@ -111,7 +147,8 @@ public final class MonumentalCavern {
             double nx=dx/p.rx(),nz=dz/p.rz();
             double lobe=0.15*Math.sin(Math.atan2(nz,nx)*3+rotation)+0.13*broad+0.045*fine;
             double radius=nx*nx+nz*nz;
-            if(radius>=1+lobe)return new Column(1,0);
+            var side=gallery(dx,dz,cap);
+            if(radius>=1+lobe)return side;
             double section=Math.sqrt(Math.max(0,1-radius/(1+lobe)));
             double floor=p.y()-p.ry()*section+10*broad+5*fine;
             double roof=p.y()+p.ry()*section+17*broad+6*fine;
@@ -158,7 +195,7 @@ public final class MonumentalCavern {
                 long s=hash(p.seed()^hash(gx)^hash(gz*137));
                 if((s&7)==0){
                     double px=gx*130+((s>>>8)&31)-15,pz=gz*130+((s>>>16)&31)-15;
-                    if(Math.hypot(dx-px,dz-pz)<9+((s>>>24)&9)+3*fine)return new Column(1,0);
+                    if(Math.hypot(dx-px,dz-pz)<9+((s>>>24)&9)+3*fine)return side;
                 }
             }
             // Sparse, irregularly spaced stalactites and stalagmites, rooted in
@@ -180,9 +217,14 @@ public final class MonumentalCavern {
                     floor+=Math.min(32+((h>>>40)&31),Math.max(0,roof-floor-26))*taper;
                 }
             }
-            int lo=Math.max(min+9,(int)Math.floor(floor));
-            int hi=Math.min(Math.min(max-9,cap),(int)Math.ceil(roof));
-            return new Column(lo,hi);
+            var main=bounded(floor,roof,cap);
+            if(!side.open())return main;
+            if(!main.open())return side;
+            // Do not create a second disconnected vertical layer. Where
+            // the side gallery meets the main chamber, merge their air.
+            if(side.floor()<=main.roof()&&main.floor()<=side.roof())
+                return new Column(Math.min(side.floor(),main.floor()),Math.max(side.roof(),main.roof()));
+            return main;
         }
         private Sample sample(int x,int z){
             if(lastSample!=null&&x==lastX&&z==lastZ)return lastSample;
