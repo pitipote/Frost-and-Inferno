@@ -143,6 +143,81 @@ public final class CliffArcade {
             }
             return windows;
         }
+        /** Project short, walkable stone loggias from windows already
+         * excavated through the rock. The sill and the corbel behind each
+         * balcony belong to the mountain; no foundation columns descend
+         * into the abyss. Each accepted balcony is independently audited. */
+        int cliffBalconies(){
+            int accepted=0;
+            if(half<11)return 0;
+            for(int story=1;story<levels;story++)for(int sign:new int[]{-1,1}){
+                if(accepted>=4)break;
+                int u=sign*10,base=story*6;
+                if(Math.abs(u)+2>=half)continue;
+                int face=-1;
+                for(int v=front;v>=Math.max(1,front-14);v--){
+                    if(cut.contains(p(u,base+2,v))&&at(p(u,base+2,v-1))==CaveSurvey.Material.AIR){face=v;break;}
+                }
+                if(face<4)continue;
+                var additions=new HashMap<Pos,Stone>();
+                var rock=new HashSet<Pos>();var air=new HashSet<Pos>();
+                boolean valid=true;
+                // Continue the window sill outwards into a three-wide
+                // walkable platform, preserving the original aperture.
+                for(int v=face-3;v<=front&&valid;v++)for(int w=-1;w<=1;w++){
+                    var q=p(u+w,base+1,v);
+                    if(occupied.test(q)||cut.contains(q)||clear.contains(q)||anchors.contains(q)){valid=false;break;}
+                    var m=at(q);
+                    if(m==CaveSurvey.Material.BLOCKED){valid=false;break;}
+                    var existing=masonry.get(q);
+                    if(existing!=null&&!existing.fullCube()){valid=false;break;}
+                    if(existing==null){
+                        additions.put(q,DEEPSLATE_TILES);
+                        if(m==CaveSurvey.Material.ROCK)rock.add(q);
+                    }
+                    // Full headroom on the central approach, and the same
+                    // two-block clearance used for ordinary city circulation.
+                    for(int h=2;h<=3;h++){
+                        var head=p(u+w,base+h,v);
+                        if(occupied.test(head)||masonry.containsKey(head)||
+                            !(cut.contains(head)||at(head)==CaveSurvey.Material.AIR)){valid=false;break;}
+                        if(at(head)==CaveSurvey.Material.AIR)air.add(head);
+                    }
+                }
+                // A short stepped corbel under each side of the balcony.
+                // Its rear must meet real rock, not an earlier excavation.
+                for(int w:new int[]{-1,1})for(int step=1;step<=3&&valid;step++){
+                    int y=base+1-step;
+                    boolean rooted=false;
+                    for(int v=face-4+step;v<=front;v++){
+                        var q=p(u+w,y,v);
+                        if(occupied.test(q)||cut.contains(q)||clear.contains(q)||anchors.contains(q)){valid=false;break;}
+                        var m=at(q);
+                        if(m==CaveSurvey.Material.ROCK){rooted=true;break;}
+                        if(m!=CaveSurvey.Material.AIR){valid=false;break;}
+                        if(!masonry.containsKey(q))additions.put(q,step==3?CHISELED_TUFF:POLISHED_DEEPSLATE);
+                    }
+                    if(!rooted)valid=false;
+                }
+                if(!valid)continue;
+                // The outside corners are crowned by paired low stone
+                // posts, leaving the central overlook usable.
+                for(int w:new int[]{-1,1}){
+                    var q=p(u+w,base+2,face-3);
+                    if(at(q)!=CaveSurvey.Material.AIR||occupied.test(q)||clear.contains(q)||masonry.containsKey(q)){valid=false;break;}
+                    additions.put(q,CHISELED_STONE_BRICKS);air.remove(q);
+                }
+                if(!valid)continue;
+                var combined=new HashMap<>(masonry);combined.putAll(additions);
+                var finished=(CaveSurvey.Terrain)(x,y,z)->cut.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
+                var reached=Walkability.reachable(combined,finished,origin);
+                var lookout=p(u,base+1,face-3);
+                if(!reached.contains(lookout)||!reached.containsAll(landings))continue;
+                masonry.putAll(additions);replace.addAll(rock);clear.addAll(air);
+                landings.add(lookout);accepted++;
+            }
+            return accepted;
+        }
         Optional<Complex> build(){
             int back=front+depth-1;
             // Reject invalid room interiors with cheap exact subset samples before
@@ -266,6 +341,8 @@ public final class CliffArcade {
             if(windows>0&&Boolean.getBoolean("frostinferno.worldgenDebug"))
                 System.out.println("FROST_CLIFF_WINDOWS count="+windows);
             exposedPortal();
+            int balconies=cliffBalconies();
+            if(balconies>0&&Boolean.getBoolean("frostinferno.worldgenDebug"))System.out.println("FROST_CLIFF_BALCONIES count="+balconies);
             shell.removeAll(cut);shell.removeAll(masonry.keySet());
             anchors.removeAll(masonry.keySet());anchors.removeAll(cut);
             clear.removeAll(cut);clear.removeAll(masonry.keySet());
