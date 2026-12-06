@@ -348,11 +348,82 @@ public final class ReferenceAcropolis {
         if(reached.size()<100)throw new IllegalStateException("Acropolis street disconnected");
         var clear=new HashSet<Pos>();
         for(var q:reached)for(int dy=1;dy<=2;dy++)clear.add(new Pos(q.x(),q.y()+dy,q.z()));
+        // Dress only exposed portions of the native rock surface below
+        // the outer buildings. Buried masonry is kept out of the picture:
+        // the irregular host rock remains the visible load-bearing mass.
+        // Each tapered buttress terminates in rock, never a free pillar.
+        int buttresses=0;
+        var retained=new HashSet<Pos>();
+        for(int side:new int[]{-1,1})for(int z=-40;z<=30;z+=7){
+            Pos edge=null;
+            for(var q:design.foundations()){
+                if(q.z()!=oz+z||side*(q.x()-ox)<55)continue;
+                if(edge==null||side*q.x()>side*edge.x()||
+                    q.x()==edge.x()&&q.y()<edge.y())edge=q;
+            }
+            if(edge==null)continue;
+            var add=new HashMap<Pos,Stone>();var roots=new HashSet<Pos>();
+            var dress=new HashSet<Pos>();boolean valid=true;
+            // Unequal corbels follow the slope at the end of each wall.
+            // Never replace a passage or bridge landing with an ornament.
+            int reach=3+Math.floorMod(z+side,3);
+            for(int step=0;step<=reach&&valid;step++)for(int w=-1;w<=1;w++){
+                int x=edge.x()+side*step,zz=edge.z()+w;
+                int top=edge.y()+5-step*2;
+                int ground=terrain.floor(x,zz);
+                if(ground==Integer.MAX_VALUE||top-ground>15){valid=false;break;}
+                int first=Math.min(top,ground);
+                for(int yy=first;yy<=top;yy++){
+                    var q=new Pos(x,yy,zz);var m=terrain.at(x,yy,zz);
+                    if(clear.contains(q)||cuts.contains(q)||anchors.contains(q)||m==CaveSurvey.Material.BLOCKED){valid=false;break;}
+                    if(blocks.containsKey(q)){if(!blocks.get(q).fullCube())valid=false;continue;}
+                    // Only dress rock with a visible face; preserve the
+                    // uncut volume behind the architectural shoulder.
+                    if(m==CaveSurvey.Material.ROCK){
+                        if(terrain.at(x+side,yy,zz)!=CaveSurvey.Material.AIR&&
+                           terrain.at(x,yy+1,zz)!=CaveSurvey.Material.AIR)continue;
+                        dress.add(q);
+                    }
+                    add.put(q,yy==top?POLISHED_DEEPSLATE:
+                        yy-ground<3?COBBLED_DEEPSLATE:DEEPSLATE_BRICKS);
+                }
+                var foot=new Pos(x,first-1,zz);
+                if(terrain.at(foot.x(),foot.y(),foot.z())==CaveSurvey.Material.ROCK&&
+                   !blocks.containsKey(foot)&&!cuts.contains(foot))roots.add(foot);
+            }
+            if(!valid||add.size()<6||roots.isEmpty())continue;
+            // Existing entrances and all reachable landing positions
+            // are unchanged because the additions avoid their headroom.
+            blocks.putAll(add);replaced.addAll(dress);anchors.addAll(roots);
+            buttresses++;
+        }
+        // Keep native rock in buried wall positions where it is not part
+        // of a walking floor and does not face a carved room or the air.
+        int naturalWalls=0;
+        for(var q:new ArrayList<>(replaced)){
+            if(Math.abs(q.x()-ox)<48||q.y()>y+9||reached.contains(q)||
+                design.foundations().contains(q)||!blocks.get(q).fullCube())continue;
+            boolean buried=true;
+            for(int[] d:new int[][]{{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}}){
+                var n=new Pos(q.x()+d[0],q.y()+d[1],q.z()+d[2]);
+                if(cuts.contains(n)||clear.contains(n)||
+                   terrain.at(n.x(),n.y(),n.z())!=CaveSurvey.Material.ROCK){buried=false;break;}
+            }
+            if(!buried)continue;
+            blocks.remove(q);replaced.remove(q);retained.add(q);naturalWalls++;
+        }
+        anchors.removeAll(blocks.keySet());anchors.removeAll(cuts);
+        var finalReached=Walkability.reachable(blocks,finished,design.root());
+        if(!finalReached.containsAll(design.landings()))
+            throw new IllegalStateException("Rock-fused acropolis lost landings: "+
+                design.landings().stream().filter(q->!finalReached.contains(q)).toList());
+        System.out.println("REFERENCE_ROCK_FUSION buttresses="+buttresses+" preservedNativeRock="+naturalWalls+
+            " retainedShell="+retained.size()+" dressedRock="+replaced.size()+" excavations="+cuts.size());
         clear.removeAll(cuts);
         var root=design.root();
         var site=new CityPlanner.Site(0,root.x(),root.y(),root.z(),86,100,1,false);
         var city=new CityBlueprint.SurveyedCity(List.of(new CityPlanner.District(site,CityPlanner.Kind.PALACE)),List.of(),
-            new CityBlueprint.Piece(blocks,clear,anchors),new CityBlueprint.RockWorks(cuts,replaced,Set.of()));
+            new CityBlueprint.Piece(blocks,clear,anchors),new CityBlueprint.RockWorks(cuts,replaced,retained));
         System.out.println("REFERENCE_ACROPOLIS masonry="+blocks.size()+" reachable="+reached.size()+" auditedLandings="+design.landings().stream().filter(reached::contains).count()+"/"+design.landings().size()+" excavatedRock="+cuts.size()+" dressedRock="+replaced.size());
         System.out.println("REFERENCE_MISSING_LANDINGS "+design.landings().stream().filter(q->!reached.contains(q)).limit(12).toList());
         return SeededKingdom.partition(profile.cavern(),city);
