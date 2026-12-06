@@ -69,15 +69,42 @@ public final class AbyssalComplex {
             // Stone cornices and recessed upper roof profiles, varying by wing.
             int style=rng.nextInt(3);
             int half=(end-5)/2;
-            for(int y=1;y<=roofHeight;y++){
-                int shrink=style==0?(int)Math.round(half*(1-Math.sqrt(Math.max(0,1-Math.pow(y/(double)roofHeight,2))))):
-                    style==1?(y*half/roofHeight):Math.min(half,y/3);
-                int lo=5+shrink,hi=end-shrink;
-                if(lo>hi)break;
-                for(int x=lo;x<=hi;x++)for(int z=lo;z<=hi;z++){
-                    if(x==lo||x==hi||z==lo||z==hi||y==roofHeight)
-                        set(sx*x,roof+y,sz*z,(x==mid||z==mid)?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+            int height=Math.max(6,roofHeight-rng.nextInt(0,4));
+            if(style==0){
+                // Round masonry cupola above a square open-columned wing.
+                // A short octagonal drum mediates the two geometries.
+                for(int y=1;y<=height;y++){
+                    double t=Math.max(0,(y-2)/(double)Math.max(1,height-2));
+                    int rr=Math.max(0,(int)Math.round(half*Math.sqrt(Math.max(0,1-t*t))));
+                    for(int x=-rr;x<=rr;x++)for(int z=-rr;z<=rr;z++){
+                        int d=x*x+z*z;
+                        if(d<=rr*rr&&(d>=Math.max(0,rr-2)*Math.max(0,rr-2)||y==height))
+                            set(sx*(mid+x),roof+y,sz*(mid+z),
+                                x==0||z==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+                    }
                 }
+            }else{
+                for(int y=1;y<=height;y++){
+                    int shrink=style==1?(y*half/height):Math.min(half,y/2);
+                    int lo=5+shrink,hi=end-shrink;
+                    if(lo>hi)break;
+                    for(int x=lo;x<=hi;x++)for(int z=lo;z<=hi;z++){
+                        if(x==lo||x==hi||z==lo||z==hi||y==height)
+                            set(sx*x,roof+y,sz*z,(x==mid||z==mid)?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+                    }
+                }
+            }
+            // Small lantern towers crown selected roofs; never consume the
+            // cavern clearance needed by the complete ensemble.
+            int cap=roof+height;
+            if(style!=2&&cap+5<s.clearance()){
+                for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)
+                    set(sx*(mid+x),cap,sz*(mid+z),POLISHED_DEEPSLATE);
+                for(int y=1;y<=3;y++)for(int x:new int[]{-1,1})for(int z:new int[]{-1,1})
+                    set(sx*(mid+x),cap+y,sz*(mid+z),DEEPSLATE_BRICKS);
+                for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++)
+                    set(sx*(mid+x),cap+4,sz*(mid+z),DEEPSLATE_TILES);
+                set(sx*mid,cap+5,sz*mid,CHISELED_STONE_BRICKS);
             }
             // Two-block wide stairs on alternating sides of each interior.
             // Their headroom cuts through the next floor only where needed.
