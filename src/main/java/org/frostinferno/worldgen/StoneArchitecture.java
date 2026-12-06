@@ -6,7 +6,13 @@ import java.util.*;
  * Generates a blueprint without mutating Minecraft. No terrain clearance is implied.
  */
 public final class StoneArchitecture {
-    public enum Stone { DEEPSLATE_BRICKS, DEEPSLATE_TILES, POLISHED_DEEPSLATE, STONE_BRICKS, CHISELED_STONE_BRICKS, COBBLED_DEEPSLATE }
+    public enum Stone {
+        // Append only: the first six ordinals are persisted in existing native pieces.
+        DEEPSLATE_BRICKS, DEEPSLATE_TILES, POLISHED_DEEPSLATE, STONE_BRICKS, CHISELED_STONE_BRICKS, COBBLED_DEEPSLATE,
+        CRACKED_DEEPSLATE_BRICKS, CRACKED_DEEPSLATE_TILES, TUFF_BRICKS, POLISHED_TUFF,
+        DEEPSLATE_BRICK_SLAB, DEEPSLATE_BRICK_STAIRS, DEEPSLATE_BRICK_WALL;
+        public boolean fullCube(){return ordinal()<DEEPSLATE_BRICK_SLAB.ordinal();}
+    }
     public record Pos(int x,int y,int z) {
         @Override public int hashCode(){
             // Avoid the default linear record hash on dense voxel grids.
