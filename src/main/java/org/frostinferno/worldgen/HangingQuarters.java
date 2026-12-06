@@ -345,7 +345,13 @@ final class HangingQuarters {
             var shell=new HashSet<>(old.rockWorks().retainedShell());shell.addAll(host);
             var result=new CityBlueprint.SurveyedCity(ds,rs,new CityBlueprint.Piece(allBlocks,allClear,allAnchors),
                 new CityBlueprint.RockWorks(allCuts,allReplace,shell));
-            if(!Walkability.reachableCity(result,t).containsAll(landings)||!Walkability.audit(result,t).complete())return Optional.empty();
+            // New buildings and their synthetic rock shoulders must not
+            // intersect the walkable volume of ANY previously accepted room.
+            // Testing only district roots misses blocked side rooms and paths.
+            var prior=Walkability.reachableCity(old,t);
+            var after=Walkability.reachableCity(result,t);
+            if(!after.containsAll(landings)||!after.containsAll(prior)||
+                !Walkability.audit(result,t).complete())return Optional.empty();
             System.out.println((tower?"EMBEDDED_TOWER_PASS center=":"HANGING_QUARTER_PASS center=")+center+" levels="+levels+" visible="+visible+"/"+n+
                 " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise+" furnished="+furnished+" nativeShoulder="+host.size());
             return Optional.of(result);
