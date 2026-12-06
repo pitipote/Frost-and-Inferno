@@ -83,7 +83,8 @@ public final class SeededCityPlacement {
     private static boolean naturalFluid(BlockState s){return s.is(Blocks.WATER)||s.is(Blocks.LAVA);}
     private static boolean excavatableOrVoid(BlockState s) {
         return s.isAir()||naturalFluid(s)||CityPlacement.excavatableRock(s)
-            ||s.is(Blocks.DIRT)||s.is(Blocks.GRAVEL);
+            ||s.is(Blocks.DIRT)||s.is(Blocks.GRAVEL)||s.is(Blocks.MAGMA_BLOCK)
+            ||s.is(Blocks.CLAY)||s.is(Blocks.MOSS_BLOCK)||s.is(Blocks.BLUE_ICE)||s.is(Blocks.PACKED_ICE);
     }
     private static boolean reject(ChunkAccess c,Pos p,String reason) {
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
