@@ -13,11 +13,16 @@ public final class CityPlacement {
     private CityPlacement() {}
     public static boolean excavatableRock(BlockState s) {
         return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
-            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE);
+            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE)||livingGeologyRock(s);
+    }
+    /** Actual V4 strata, excluding bedrock, ores and constructed masonry. */
+    public static boolean livingGeologyRock(BlockState s){
+        return s.is(Blocks.BASALT)||s.is(Blocks.SMOOTH_BASALT)||s.is(Blocks.BLACKSTONE)
+            ||s.is(Blocks.OBSIDIAN)||s.is(Blocks.DRIPSTONE_BLOCK);
     }
     public static boolean naturalRock(BlockState s) {
         return s.is(Blocks.STONE)||s.is(Blocks.DEEPSLATE)||s.is(Blocks.GRANITE)
-            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE)||s.is(Blocks.RAW_IRON_BLOCK)||s.is(Blocks.RAW_COPPER_BLOCK)
+            ||s.is(Blocks.DIORITE)||s.is(Blocks.ANDESITE)||s.is(Blocks.TUFF)||s.is(Blocks.CALCITE)||livingGeologyRock(s)||s.is(Blocks.RAW_IRON_BLOCK)||s.is(Blocks.RAW_COPPER_BLOCK)
             ||s.is(Blocks.COAL_ORE)||s.is(Blocks.DEEPSLATE_COAL_ORE)
             ||s.is(Blocks.IRON_ORE)||s.is(Blocks.DEEPSLATE_IRON_ORE)
             ||s.is(Blocks.COPPER_ORE)||s.is(Blocks.DEEPSLATE_COPPER_ORE)
