@@ -16,7 +16,7 @@ import org.frostinferno.worldgen.CaveEnvelope;
 import org.frostinferno.worldgen.CityPlacement;
 import org.frostinferno.worldgen.CitySurveyCoordinator;
 import org.frostinferno.worldgen.SeededCityPlacement;
-import org.frostinferno.worldgen.SeededKingdom;
+import org.frostinferno.worldgen.WorldgenSurfaceCache;
 import org.frostinferno.worldgen.NativeKingdomStructure;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -52,8 +52,7 @@ public abstract class MegacaveCarverMixin {
         boolean seeded=SeededCityPlacement.enabled();
         boolean nativeCities=NativeKingdomStructure.enabled();
         boolean dry=nativeCities||seeded||CitySurveyCoordinator.enabled()&&Boolean.getBoolean("frostinferno.dryMegacaves");
-        var caps=nativeCities||seeded?new SeededKingdom.SurfaceCaps((x,z)->
-            ((NoiseBasedChunkGenerator)(Object)this).getBaseHeight(x,z,Heightmap.Types.OCEAN_FLOOR_WG,chunk,random)):null;
+        var caps=nativeCities||seeded?WorldgenSurfaceCache.caps((NoiseBasedChunkGenerator)(Object)this,random,chunk):null;
         var envelope=dry?new CaveEnvelope(x0,z0,low,high,
             (x,y,z)->caps==null?MegacaveField.shouldCarve(cave,x,y,z,320,min,max):
                 caps.inside(cave,x,y,z,min,max)):null;
