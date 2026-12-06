@@ -158,6 +158,11 @@ public final class CivicArchitecture {
             for(int i=-r+2;i<=r-2;i++)for(int w=-1;w<=1;w++)for(int y=1;y<=3;y++){
                 erase(i,y,w);erase(w,y,i);
             }
+            if(kind==CityPlanner.Kind.HALL){
+                var center=new Pos(s.x(),s.y(),s.z());
+                AncientInteriors.furnish(blocks,center,Math.min(7,r*34/100),
+                    AncientInteriors.Program.SHRINE,false);
+            }
             return new StoneArchitecture.Blueprint(blocks);
         }
     }
