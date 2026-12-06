@@ -1,0 +1,217 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** The inhabited civic layer of the Silent Crown. Every parcel has an
+ * open cross street and at least one explicitly checked destination.
+ * Footprints fit surveyed terrain rather than a fixed city rectangle. */
+final class CivicCore {
+    enum Use { FOUNTAIN_SQUARE, ARENA, MARKET, COUNCIL, ARCHIVE, CISTERN, GUARD }
+    record Design(Map<Pos,Stone> blocks,List<Pos> landings){}
+    private CivicCore(){}
+    static Design generate(CityPlanner.Site site,Use use,long seed){
+        var b=new Builder(site,use,seed);b.build();
+        return new Design(Map.copyOf(b.blocks),List.copyOf(b.landings));
+    }
+    private static final class Builder{
+        final CityPlanner.Site s;final Use use;final int r,turn;
+        final Map<Pos,Stone> blocks=new HashMap<>();
+        final List<Pos> landings=new ArrayList<>();
+        Builder(CityPlanner.Site s,Use use,long seed){
+            this.s=s;this.use=use;r=s.radius();
+            turn=Math.floorMod(seed^s.x()*29L^s.z()*43L,4);
+        }
+        Pos p(int x,int y,int z){return switch(turn){
+            case 0->new Pos(s.x()+x,s.y()+y,s.z()+z);
+            case 1->new Pos(s.x()-z,s.y()+y,s.z()+x);
+            case 2->new Pos(s.x()-x,s.y()+y,s.z()-z);
+            default->new Pos(s.x()+z,s.y()+y,s.z()-x);
+        };}
+        boolean inside(int x,int z){return (long)x*x+(long)z*z<=(long)r*r;}
+        void put(int x,int y,int z,Stone m){
+            if(inside(x,z)&&y>=0&&y<s.clearance())blocks.put(p(x,y,z),m);
+        }
+        void open(int x,int y,int z){blocks.remove(p(x,y,z));}
+        void box(int a,int b,int c,int d,int e,int f,Stone m){
+            for(int y=b;y<=e;y++)for(int x=a;x<=d;x++)for(int z=c;z<=f;z++)put(x,y,z,m);
+        }
+        void paving(int a,int c,int d,int f,int y){
+            for(int x=a;x<=d;x++)for(int z=c;z<=f;z++){
+                int dx=Math.floorMod(x,7),dz=Math.floorMod(z,7);
+                put(x,y,z,x==a||x==d||z==c||z==f?POLISHED_DEEPSLATE:
+                    dx==0&&dz==0?CHISELED_TUFF_BRICKS:dx==0||dz==0?POLISHED_BLACKSTONE_BRICKS:
+                    Math.abs(dx-3)+Math.abs(dz-3)==2?POLISHED_ANDESITE:DEEPSLATE_TILES);
+            }
+        }
+        void street(int width){
+            // Preserve all four axial approaches through the parcel.
+            for(int a=-r;a<=r;a++)for(int w=-width;w<=width;w++){
+                for(int[] q:new int[][]{{a,w},{w,a}}){
+                    put(q[0],0,q[1],w==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+                    for(int h=1;h<=3;h++)open(q[0],h,q[1]);
+                }
+            }
+        }
+        void pedestal(int x,int z,int height,boolean ruined){
+            box(x-2,1,z-2,x+2,1,z+2,POLISHED_BLACKSTONE_BRICKS);
+            box(x-1,2,z-1,x+1,2,z+1,CHISELED_TUFF_BRICKS);
+            // Faceted humanoid, split legs, mantle, broad shoulders,
+            // bowed head and crown. Some ancient guardians lost an arm.
+            for(int side:new int[]{-1,1})box(x+side,3,z-1,x+side,5,z,DEEPSLATE_BRICKS);
+            box(x-1,6,z-1,x+1,9,z,POLISHED_DEEPSLATE);
+            box(x-2,8,z-1,x+2,9,z,DEEPSLATE_BRICKS);
+            box(x-2,6,z-1,x-2,8,z,POLISHED_DEEPSLATE);
+            if(!ruined)box(x+2,6,z-1,x+2,8,z,POLISHED_DEEPSLATE);
+            box(x-1,10,z-1,x+1,11,z+1,CHISELED_TUFF);
+            box(x-1,12,z-1,x+1,12,z+1,POLISHED_BLACKSTONE_BRICKS);
+            put(x,13,z,CHISELED_TUFF_BRICKS);
+            if(!ruined){
+                box(x+3,1,z+1,x+3,8,z+1,POLISHED_BASALT);
+                put(x+3,9,z+1,CHISELED_TUFF);
+            }
+        }
+        void fountain(int cx,int cz,int radius){
+            // The Wells of Remembrance: two-tier stone basin, stepped
+            // rim, cracked spillways and a carved central fountainhead.
+            // Dry by design: no new fluid palette or ticking water.
+            for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++){
+                double d=Math.hypot(x,z);
+                if(d>radius+.2)continue;
+                put(cx+x,1,cz+z,d>=radius-1?POLISHED_DEEPSLATE:SMOOTH_STONE);
+                if(d>=radius-1.1)put(cx+x,2,cz+z,
+                    Math.floorMod(x+z,4)==0?CHISELED_POLISHED_BLACKSTONE:DEEPSLATE_BRICKS);
+            }
+            box(cx-1,2,cz-1,cx+1,5,cz+1,POLISHED_BLACKSTONE_BRICKS);
+            for(int x=-2;x<=2;x++)for(int z=-2;z<=2;z++)if(x*x+z*z<=6){
+                put(cx+x,6,cz+z,CHISELED_TUFF_BRICKS);
+                if(Math.abs(x)==2||Math.abs(z)==2)put(cx+x,7,cz+z,DEEPSLATE_BRICK_SLAB);
+            }
+            put(cx,7,cz,CHISELED_POLISHED_BLACKSTONE);
+            put(cx,8,cz,CHISELED_TUFF);
+        }
+        void square(){
+            int q=(int)(r*.68);
+            paving(-q,-q,q,q,0);
+            int rad=Math.max(3,Math.min(5,q/3)),c=q-rad-1;
+            // Keep the avenue clear, with the monumental basin in
+            // a deliberately expanded side court instead of blocking it.
+            fountain(c,c,rad);
+            pedestal(-c,-c,13,true);
+            for(int x:new int[]{-q+2,q-2})for(int z:new int[]{-q+2,q-2}){
+                if(x>0&&z>0||x<0&&z<0)continue;
+                box(x,1,z,x,3,z,POLISHED_BASALT);
+                put(x,4,z,SOUL_LANTERN);
+            }
+            for(int x=-q;x<=q;x++)for(int z:new int[]{-q,q})
+                if(Math.abs(x)>3&&Math.abs(x)%5==0)put(x,1,z,CHISELED_TUFF);
+            landings.add(p(-3,0,-3));landings.add(p(3,0,3));
+        }
+        void arena(){
+            int rx=r-2,rz=Math.max(8,(int)(rx*.76)),height=Math.min(13,s.clearance()-3);
+            int inner=Math.max(5,rx-7);
+            // Oval arena floor; ascending stone seating ring; gates on
+            // both axes. Outer facade is independent of the seating.
+            for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++){
+                double d=Math.sqrt(x*x/(double)(rx*rx)+z*z/(double)(rz*rz));
+                if(d>1.0)continue;
+                put(x,0,z,d<.56?POLISHED_ANDESITE:DEEPSLATE_TILES);
+                boolean gate=Math.abs(x)<=2||Math.abs(z)<=2;
+                if(!gate&&d>.57&&d<.89){
+                    int h=Math.max(1,Math.min(5,(int)Math.floor((d-.55)*15)));
+                    for(int y=1;y<=h;y++)put(x,y,z,y==h?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                }
+                if(d>=.88){
+                    double angle=Math.atan2(z/(double)rz,x/(double)rx);
+                    int phase=Math.floorMod((int)Math.floor((angle+Math.PI)*rx*1.1),8);
+                    for(int y=1;y<=height;y++){
+                        if(gate&&y<=5)continue;
+                        if(y<=height-3&&phase>=2&&phase<=5&&y>=2&&
+                            (y<=height-5||phase==3||phase==4))continue;
+                        put(x,y,z,y==height||y==height-3?POLISHED_DEEPSLATE:
+                            phase<2?DEEPSLATE_BRICKS:POLISHED_BLACKSTONE_BRICKS);
+                    }
+                    if(phase==0)put(x,height+1,z,DEEPSLATE_BRICK_WALL);
+                }
+            }
+            // Access from the ring concourse, not a decorative sealed bowl.
+            for(int t=0;t<=5;t++)for(int w=3;w<=4;w++){
+                int x=inner+t,z=w;
+                if(inside(x,z)){
+                    put(x,t,z,POLISHED_DEEPSLATE);
+                    for(int h=1;h<=3;h++)open(x,t+h,z);
+                }
+            }
+            landings.add(p(0,0,Math.max(3,rz-3)));
+            landings.add(p(0,0,-Math.max(3,rz-3)));
+        }
+        void hall(int x0,int z0,int x1,int z1,int height,Use program){
+            paving(x0,z0,x1,z1,0);
+            for(int y=1;y<=height;y++)for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                boolean side=x==x0||x==x1,end=z==z0||z==z1;
+                if(!side&&!end)continue;
+                int along=side?z-z0:x-x0;
+                int bay=Math.floorMod(along,6);
+                if(y<=height-3&&bay>=1&&bay<=4&&
+                    (program==Use.MARKET||y>=3)&&
+                    (y<=height-5||bay==2||bay==3))continue;
+                if(end&&Math.abs(x-(x0+x1)/2)<=1&&y<=4)continue;
+                put(x,y,z,y==1||y>=height-1?POLISHED_DEEPSLATE:
+                    bay==0?CHISELED_TUFF:DEEPSLATE_BRICKS);
+            }
+            // Stone barrel-like stepped roof and repeated interior ribs.
+            for(int t=0;t<=(x1-x0)/2;t++)for(int z=z0;z<=z1;z++){
+                int y=height+t/2+1;
+                put(x0+t,y,z,DEEPSLATE_TILES);put(x1-t,y,z,DEEPSLATE_TILES);
+                if(z==z0||z==z1)for(int x=x0+t;x<=x1-t;x++)put(x,y,z,DEEPSLATE_BRICKS);
+            }
+            for(int z=z0+3;z<z1-2;z+=5)for(int x:new int[]{x0+2,x1-2}){
+                put(x,1,z,POLISHED_BLACKSTONE_BRICKS);
+                switch(program){
+                    case MARKET -> {put(x,2,z,STONE_BRICK_SLAB);put(x,2,z+1,DEEPSLATE_TILE_SLAB);}
+                    case ARCHIVE -> {box(x,2,z,x,4,z+1,CHISELED_STONE_BRICKS);}
+                    case GUARD -> {put(x,2,z,ANVIL);}
+                    case CISTERN -> {put(x,2,z,CAULDRON);}
+                    default -> {put(x,2,z,SOUL_LANTERN);}
+                }
+            }
+            int cx=(x0+x1)/2;
+            if(program==Use.COUNCIL){
+                box(cx-2,1,z1-3,cx+2,1,z1-2,POLISHED_BLACKSTONE_BRICKS);
+                put(cx,2,z1-2,CHISELED_TUFF_BRICKS);
+                put(cx,3,z1-2,CHISELED_POLISHED_BLACKSTONE);
+            }
+            landings.add(p(cx,0,(z0+z1)/2));
+        }
+        void halls(){
+            int q=(int)(r*.68),h=Math.min(s.clearance()-7,use==Use.COUNCIL?16:use==Use.ARCHIVE?13:use==Use.GUARD?12:9);
+            // Parallel urban wings with a public lane down their middle,
+            // distinct rooflines and an inner crossing.
+            for(int side:new int[]{-1,1}){
+                int a=side<0?-q:4,b=side<0?-4:q;
+                hall(a,-q,b,-3,h,use);
+                hall(a,3,b,q,Math.max(7,h-3),use);
+                int cx=(a+b)/2;
+                for(int z=-3;z<=3;z++){
+                    put(cx,0,z,DEEPSLATE_TILES);
+                    for(int y=1;y<=3;y++)open(cx,y,z);
+                }
+            }
+            paving(-q,-2,q,2,0);
+        }
+        void build(){
+            switch(use){
+                case FOUNTAIN_SQUARE -> square();
+                case ARENA -> arena();
+                default -> halls();
+            }
+            street(use==Use.FOUNTAIN_SQUARE?2:1);
+            // Destination checks for every building wing and axial exit.
+            for(int a:new int[]{-1,1}){
+                landings.add(p(a*r,0,0));landings.add(p(0,0,a*r));
+            }
+        }
+    }
+}
