@@ -47,10 +47,26 @@ public final class MonumentalKingdom {
         final List<Hub> hubs=new ArrayList<>();
         boolean referenceStyle;
         CivicCore.Use civicUse;
+        final Map<String,Integer> civicRejects=new TreeMap<>();
+        boolean civicReject(String reason){if(civicUse!=null)civicRejects.merge(reason,1,Integer::sum);return false;}
+        int civicFloor(int x,int z,int radius){
+            int min=Integer.MAX_VALUE,max=Integer.MIN_VALUE;
+            for(int dx=-radius;dx<=radius;dx++)for(int dz=-radius;dz<=radius;dz++){
+                if(dx*dx+dz*dz>radius*radius)continue;
+                int f=terrain.floor(x+dx,z+dz);
+                if(f==Integer.MAX_VALUE)return f;
+                min=Math.min(min,f);max=Math.max(max,f);
+            }
+            // Terraces may be raised over moderately uneven rock, with
+            // continuous foundations and the existing full geometry audit.
+            return max-min<=48?max:Integer.MAX_VALUE;
+        }
         boolean addCivic(int x,int z,int radius,int height,CivicCore.Use use){
             civicUse=use;
             try{
-                boolean ok=addDistrict(x,z,radius,height,CityPlanner.Kind.HALL);
+                int y=civicFloor(x,z,radius);
+                if(y==Integer.MAX_VALUE)return civicReject("terrain");
+                boolean ok=addDistrictAt(x,z,y,radius,height,CityPlanner.Kind.HALL,true);
                 if(ok)System.out.println("CIVIC_CORE_PASS type="+use+" x="+x+" z="+z+" radius="+radius);
                 return ok;
             }finally{civicUse=null;}
@@ -60,7 +76,7 @@ public final class MonumentalKingdom {
         int civicPrecincts(List<int[]> sites){
             int added=0;
             for(var use:CivicCore.Use.values()){
-                boolean accepted=false;int attempts=0;
+                boolean accepted=false;int attempts=0;civicRejects.clear();
                 var ranked=new ArrayList<>(sites);
                 ranked.sort(Comparator.comparingDouble(q->hubs.stream()
                     .mapToDouble(h->Math.hypot(q[0]-h.pos().x(),q[1]-h.pos().z())+Math.abs(q[2]-h.pos().y())*.65)
@@ -70,13 +86,13 @@ public final class MonumentalKingdom {
                 int height=use==CivicCore.Use.FOUNTAIN_SQUARE?20:
                     use==CivicCore.Use.COUNCIL?34:use==CivicCore.Use.ARCHIVE?30:26;
                 for(var q:ranked){
-                    if(attempts++>=48)break;
+                    if(attempts++>=300)break;
                     for(int radius:radii)if(addCivic(q[0],q[1],radius,height,use)){
                         accepted=true;added++;break;
                     }
                     if(accepted)break;
                 }
-                if(!accepted)System.out.println("CIVIC_CORE_UNPLACED type="+use);
+                if(!accepted)System.out.println("CIVIC_CORE_UNPLACED type="+use+" reasons="+civicRejects);
             }
             System.out.println("CIVIC_CORE_SUMMARY accepted="+added+" planned="+CivicCore.Use.values().length);
             return added;
@@ -142,7 +158,7 @@ public final class MonumentalKingdom {
             Set<Pos> a=new HashSet<>(),c=new HashSet<>();
             for(var p:List.copyOf(b.keySet())){
                 if(!air(p))return Optional.empty();
-                if(p.y()==s.y()&&!pier(b,a,p.x(),p.y()-1,p.z(),24))return Optional.empty();
+                if(p.y()==s.y()&&!pier(b,a,p.x(),p.y()-1,p.z(),civicUse!=null?52:24))return Optional.empty();
             }
             c.addAll(CityBlueprint.buildingClearance(b,s.y()));
             if(!landings.isEmpty()){
@@ -493,11 +509,11 @@ public final class MonumentalKingdom {
             if(y==Integer.MAX_VALUE)return false;
             var center=new Pos(x,y,z);
             for(var h:hubs)if(Math.hypot(x-h.pos().x(),z-h.pos().z())<radius+h.radius()+4&&
-                (!lower||Math.abs(y-h.pos().y())<height+12))return false;
+                (!lower||Math.abs(y-h.pos().y())<height+12))return civicReject("hub-spacing");
             int id=districts.size();
             var d=new CityPlanner.District(new CityPlanner.Site(id,x,y,z,radius,height,1.0,false),kind);
             var building=fitBuilding(d);
-            if(building.isEmpty()||!canMerge(building.get()))return false;
+            if(building.isEmpty()||!canMerge(building.get()))return civicReject("building-fit-or-collision");
             // Enter via an axial doorway rather than cutting across the facade.
             var nearby=hubs.stream().sorted(Comparator.comparingDouble(h->Math.hypot(x-h.pos().x(),z-h.pos().z())+
                 (lower?2*Math.abs(y-h.pos().y()):0))).limit(lower?14:10).toList();
@@ -505,7 +521,7 @@ public final class MonumentalKingdom {
                 int sx=Integer.signum(h.pos().x()-x),sz=Integer.signum(h.pos().z()-z);
                 var entry=Math.abs(h.pos().x()-x)>=Math.abs(h.pos().z()-z)
                     ?new Pos(x+sx*(radius+2),y,z):new Pos(x,y,z+sz*(radius+2));
-                var access=lower?connectLower(h.pos(),entry):connect(h.pos(),entry);
+                var access=civicUse!=null?connect(h.pos(),entry):lower?connectLower(h.pos(),entry):connect(h.pos(),entry);
                 if(access.isEmpty()||!canMerge(access.get()))continue;
                 // The short approach to the entrance uses the building floor
                 // material where it already exists and checks all headroom.
@@ -517,7 +533,7 @@ public final class MonumentalKingdom {
                     int xx=entry.x()+lx*t,zz=entry.z()+lz*t;var q=new Pos(xx,y,zz);
                     if(!air(q)){ok=false;break;}
                     local.putIfAbsent(q,DEEPSLATE_TILES);
-                    if(!pier(local,a,xx,y-1,zz,16)){ok=false;break;}
+                    if(!pier(local,a,xx,y-1,zz,civicUse!=null?52:16)){ok=false;break;}
                     for(int dy=1;dy<=3;dy++){
                         var head=new Pos(xx,y+dy,zz);
                         if(local.containsKey(head)||!air(head)){ok=false;break;}
@@ -539,8 +555,16 @@ public final class MonumentalKingdom {
                 hubs.add(new Hub(entry,id,radius));
                 return true;
             }
-            return false;
+            return civicReject("no-verified-road");
         }
+    }
+    private static boolean blocksOnEdge(Builder b,Pos q,Set<Pos> reached){
+        for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+            var n=new Pos(q.x()+d[0],q.y(),q.z()+d[1]);
+            if(!reached.contains(n)&&b.air(n)&&!b.blocks.containsKey(n)&&
+                b.air(new Pos(n.x(),n.y()+1,n.z())))return true;
+        }
+        return false;
     }
     /** Reference Lab only: grow a lower city from reachable edges of the
      * authored acropolis. Use the same audited terrain-aware street and
@@ -594,15 +618,26 @@ public final class MonumentalKingdom {
             var civicSites=new ArrayList<int[]>();
             for(var q:options){
                 int y=terrain.floor(q.x(),q.z());
-                if(y!=Integer.MAX_VALUE&&Math.hypot(q.x()-p.x(),q.z()-p.z())<=205)
+                if(y!=Integer.MAX_VALUE&&Math.hypot(q.x()-p.x(),q.z()-p.z())<=255)
                     civicSites.add(new int[]{q.x(),q.z(),y});
             }
             // Sample closer side courts and the forecourt, including
             // positions missed by the sparse radial outer-city survey.
-            for(int x=-118;x<=118;x+=14)for(int z=-90;z<=120;z+=14){
+            for(int x=-190;x<=190;x+=12)for(int z=-160;z<=185;z+=12){
                 if(Math.abs(x)<85&&z>-65&&z<60)continue;
                 int xx=p.x()+x,zz=p.z()+z,y=terrain.floor(xx,zz);
                 if(y!=Integer.MAX_VALUE)civicSites.add(new int[]{xx,zz,y});
+            }
+            // The low and upper rock shelves can be very uneven. Use
+            // actual reachable public floors as additional road junctions.
+            var civicHubCells=new HashSet<String>();
+            for(var q:reached.stream().sorted(ORDER.thenComparingInt(Pos::y)).toList()){
+                int dx=q.x()-p.x(),dz=q.z()-p.z();
+                if(Math.abs(dx)<63&&dz<50&&dz>-55)continue;
+                if(q.y()>root.y()+15||q.y()<root.y()-25)continue;
+                if(!blocksOnEdge(b,q,reached))continue;
+                String cell=Math.floorDiv(q.x(),9)+":"+Math.floorDiv(q.y(),10)+":"+Math.floorDiv(q.z(),9);
+                if(civicHubCells.add(cell))b.hubs.add(new Hub(q,0,1));
             }
             b.civicPrecincts(civicSites);
             int flankMonuments=0;
