@@ -10,6 +10,10 @@ on:
       - 'scripts/test_monumental_native.py'
       - 'src/main/java/**'
       - 'src/main/resources/**'
+      - 'src/test/java/**'
+      - 'build.gradle'
+      - 'gradle.properties'
+      - 'scripts/test_seeded_city.py'
 permissions:
   contents: read
 concurrency:
@@ -32,6 +36,8 @@ jobs:
         run: python3 scripts/rebuild_living_geology_fixture.py
       - name: Compile mod
         run: gradle build --stacktrace
+      - name: Validate full V6 architecture and connected monumental city geometry
+        run: gradle v6ArchitectureChecks walkabilityIndexChecks monumentalCityPreview --stacktrace
       - name: Run actual Living Geology amplified-world integration
         env:
           FROST_FULL_AUDIT: 'true'
@@ -53,4 +59,13 @@ jobs:
             build/seeded-results/
             run/logs/latest.log
             run/crash-reports/
+            build/previews/
           if-no-files-found: warn
+      - name: Publish tested monumental mod candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: frost-inferno-living-geology-monumental-candidate
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
