@@ -59,6 +59,49 @@ public final class MonumentalKingdom {
             }
             return false;
         }
+        // Enrich a verified road without sacrificing its original path.
+        // Vault-shaped spandrels and broad piers are optional only where
+        // every extra voxel fits the measured cavern and existing city.
+        void bridgeDetails(Pos a,Pos b,int width,Map<Column,Integer> deck,
+                Map<Pos,Stone> masonry,Set<Pos> open,Set<Pos> supports){
+            int dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.max(Math.abs(dx),Math.abs(dz));
+            boolean alongX=Math.abs(dx)>=Math.abs(dz);
+            for(int start=0;start+12<=dist;start+=12){
+                var additions=new HashMap<Pos,Stone>();var anchors=new HashSet<Pos>();
+                boolean valid=true;int exposed=0;
+                for(int i=start;i<=start+12&&valid;i++){
+                    int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
+                    Integer y=deck.get(new Column(x,z));
+                    if(y==null){valid=false;break;}
+                    double t=(i-start)/12.0;
+                    int rise=2+(int)Math.round(6*Math.pow(2*t-1,2));
+                    for(int w=-1;w<=1&&valid;w++){
+                        int xx=x+(alongX?0:w),zz=z+(alongX?w:0);
+                        for(int yy=y-rise;yy<y;yy++){
+                            var q=new Pos(xx,yy,zz);
+                            var terrainState=terrain.at(xx,yy,zz);
+                            if(terrainState==CaveSurvey.Material.BLOCKED||open.contains(q)||clear.contains(q)){valid=false;break;}
+                            if(terrainState==CaveSurvey.Material.ROCK){anchors.add(q);continue;}
+                            if(blocks.containsKey(q)&&!masonry.containsKey(q)){valid=false;break;}
+                            if(!masonry.containsKey(q)){
+                                additions.put(q,yy==y-rise?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);exposed++;
+                            }
+                        }
+                    }
+                }
+                // Strengthen the main supporting pier on both sides.
+                int x=a.x()+(int)Math.round(dx*start/(double)dist),z=a.z()+(int)Math.round(dz*start/(double)dist);
+                Integer y=deck.get(new Column(x,z));
+                if(valid&&y!=null&&exposed>=12){
+                    for(int w=-1;w<=1;w++){
+                        if(!pier(additions,anchors,x+(alongX?0:w),y-1,z+(alongX?w:0),100)){valid=false;break;}
+                    }
+                    if(valid)for(var q:additions.keySet())if(open.contains(q)||clear.contains(q)||
+                        (blocks.containsKey(q)&&!masonry.containsKey(q))){valid=false;break;}
+                    if(valid){additions.forEach(masonry::putIfAbsent);supports.addAll(anchors);}
+                }
+            }
+        }
         // Continuous, cardinally walkable three-wide route. Supports are
         // sampled every twelve blocks and must reach actual retained rock.
         Optional<CityBlueprint.Piece> street(Pos a,Pos b,int width){
@@ -94,10 +137,15 @@ public final class MonumentalKingdom {
             // two/three-wide rasterization may include a step's own side.
             open.removeAll(masonry.keySet());
             if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
+            bridgeDetails(a,b,width,deck,masonry,open,supports);
+            supports.removeAll(masonry.keySet());
+            if(!Walkability.connects(masonry,terrain,a,b))return Optional.empty();
             return Optional.of(new CityBlueprint.Piece(masonry,open,supports));
         }
         Optional<CityBlueprint.Piece> connect(Pos a,Pos b){
-            var direct=street(a,b,1);
+            var direct=street(a,b,2);
+            if(direct.isPresent()&&canMerge(direct.get()))return direct;
+            direct=street(a,b,1);
             if(direct.isPresent()&&canMerge(direct.get()))return direct;
             double dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.hypot(dx,dz);
             if(dist<14||dist>190)return Optional.empty();
