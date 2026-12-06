@@ -66,7 +66,11 @@ public final class MonumentalCavern {
             lerp(value(seed,ix,iz+1),value(seed,ix+1,iz+1),tx),tz);
     }
     public record Column(int floor,int roof){public boolean open(){return roof-floor>=5;}}
-    private record Shelf(double angle,double distance,double width,double length,int elevation){}
+    private record Shelf(double angle,double distance,double width,double length,int elevation,double ca,double sa){
+        Shelf(double angle,double distance,double width,double length,int elevation){
+            this(angle,distance,width,length,elevation,Math.cos(angle),Math.sin(angle));
+        }
+    }
     public static final class Field implements CaveSurvey.Terrain {
         private final Profile p;
         private final int min,max;
@@ -83,11 +87,14 @@ public final class MonumentalCavern {
             Sample(Column raw,int cap){this.raw=raw;this.cap=cap;}
         }
         private final Map<ColumnKey,Sample> columns=new HashMap<>();
-        private final double rotation;
+        private final double rotation,rotationCos,rotationSin;
+        private int lastX,lastZ;
+        private Sample lastSample;
         public Field(Profile profile,int minY,int maxY,IntBinaryOperator ceiling,SeededKingdom.Reservation reservation){
             p=profile;min=minY;max=maxY;this.ceiling=ceiling;this.reservation=reservation;
             var r=new SplittableRandom(p.seed()^0x75A385L);
             rotation=r.nextDouble(0,Math.PI*2);
+            rotationCos=Math.cos(rotation);rotationSin=Math.sin(rotation);
             List<Shelf> list=new ArrayList<>();
             for(int i=0;i<6;i++)list.add(new Shelf(rotation+i*Math.PI/3+r.nextDouble(-0.2,0.2),
                 r.nextDouble(135,180),r.nextDouble(43,65),r.nextDouble(85,125),r.nextInt(-98,-56)));
@@ -116,7 +123,7 @@ public final class MonumentalCavern {
                 roof+=outer*12*relief;
                 // Winding, branching deep trenches separate the elevated rock
                 // masses. Sculpt the valley before restoring natural summits.
-                double ca=Math.cos(rotation),sa=Math.sin(rotation);
+                double ca=rotationCos,sa=rotationSin;
                 double along=dx*ca+dz*sa,across=-dx*sa+dz*ca;
                 double winding=30*Math.sin(along/92.0)+14*noise(p.seed()^0x524156494e45L,along/75,0);
                 double d1=Math.abs(across-winding);
@@ -133,7 +140,7 @@ public final class MonumentalCavern {
             double massWeight=1-smooth((mass-0.79)/(p.ry()>=170?0.34:0.42));
             floor=Math.max(floor,lerp(floor,crown,massWeight));
             for(var shelf:shelves){
-                double ca=Math.cos(shelf.angle()),sa=Math.sin(shelf.angle());
+                double ca=shelf.ca(),sa=shelf.sa();
                 double along=dx*ca+dz*sa-shelf.distance(),across=-dx*sa+dz*ca;
                 double ell=Math.hypot(along/shelf.length(),across/shelf.width());
                 double edge=1-smooth((ell-0.68)/(p.ry()>=170?0.29:0.37));
@@ -178,10 +185,13 @@ public final class MonumentalCavern {
             return new Column(lo,hi);
         }
         private Sample sample(int x,int z){
-            return columns.computeIfAbsent(new ColumnKey(x,z),ignored->{
+            if(lastSample!=null&&x==lastX&&z==lastZ)return lastSample;
+            var sample=columns.computeIfAbsent(new ColumnKey(x,z),ignored->{
                 int cap=ceiling.applyAsInt(x,z);
                 return new Sample(compute(x,z,cap),cap);
             });
+            lastX=x;lastZ=z;lastSample=sample;
+            return sample;
         }
         public Column column(int x,int z){return sample(x,z).raw;}
         public boolean inside(int x,int y,int z){
