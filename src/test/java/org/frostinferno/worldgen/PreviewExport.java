@@ -39,6 +39,13 @@ public final class PreviewExport {
             case CAULDRON -> 0x43494b;
             case SOUL_LANTERN -> 0x5c9ca3;
             case LANTERN -> 0xd5a36a;
+            case POLISHED_BLACKSTONE_BRICKS -> 0x34343b;
+            case CHISELED_POLISHED_BLACKSTONE -> 0x49474e;
+            case POLISHED_ANDESITE -> 0x909395;
+            case CHISELED_TUFF_BRICKS -> 0x84887b;
+            case SMOOTH_STONE -> 0xb0b0ab;
+            case DEEPSLATE_TILE_SLAB, POLISHED_BLACKSTONE_BRICK_WALL -> 0x484951;
+            case STONE_BRICK_SLAB, IRON_BARS -> 0x96999b;
         };
     }
     private record Face(Pos p,int axis,double depth) {}
