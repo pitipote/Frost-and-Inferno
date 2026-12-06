@@ -50,6 +50,9 @@ public final class AgedStoneDetail {
                     if(m==STONE_BRICKS)next=TUFF_BRICKS;
                     if(m==POLISHED_DEEPSLATE)next=POLISHED_TUFF;
                 }
+                // Continuous basalt pilasters and carved mineral medallions.
+                if(m==POLISHED_DEEPSLATE&&(rank(new Pos(p.x(),0,p.z()),seed^0x434f4c554d4eL)&15)==3)next=POLISHED_BASALT;
+                if(m==CHISELED_STONE_BRICKS&&(age&7)==5)next=CHISELED_TUFF;
                 if(next!=m){blocks.put(p,next);weathered++;}
             }
             if((h&15)!=0||!m.fullCube())continue;
@@ -60,7 +63,15 @@ public final class AgedStoneDetail {
                 &&!original.containsKey(at(above,1,0,0))&&!original.containsKey(at(above,-1,0,0))
                 &&!original.containsKey(at(above,0,0,1))&&!original.containsKey(at(above,0,0,-1))
                 &&(m==POLISHED_DEEPSLATE||m==CHISELED_STONE_BRICKS||m==DEEPSLATE_TILES)){
-                ornaments.add(new Ornament(above,(h&64)==0?DEEPSLATE_BRICK_SLAB:DEEPSLATE_BRICK_WALL));
+                Stone cap=(h&64)==0?DEEPSLATE_BRICK_SLAB:DEEPSLATE_BRICK_WALL;
+                // Restrict functional metal objects to carved plinths or
+                // isolated polished stone pedestals, never random floor tiles.
+                if(m==CHISELED_STONE_BRICKS){
+                    if((h&0x300)==0)cap=ANVIL;
+                    else if((h&0x300)==0x100)cap=CAULDRON;
+                    else if((h&0x700)==0x200)cap=SOUL_LANTERN;
+                }else if(m==POLISHED_DEEPSLATE&&(h&0x700)==0x300)cap=SOUL_LANTERN;
+                ornaments.add(new Ornament(above,cap));
             }
             // Default north-facing stair bracket under an exposed stone
             // projection. It is decorative, never counted as a walking tread.
@@ -70,7 +81,7 @@ public final class AgedStoneDetail {
                 ornaments.add(new Ornament(below,DEEPSLATE_BRICK_STAIRS));
         }
         ornaments.sort(Comparator.comparing(Ornament::q,ORDER).thenComparingInt(o->o.material.ordinal()));
-        int detail=0;
+        int detail=0,metal=0,lights=0;
         for(var o:ornaments){
             var q=o.q();
             if(detail>=12000)break;
@@ -84,13 +95,22 @@ public final class AgedStoneDetail {
                     ||blocks.containsKey(at(q,0,0,1))||blocks.containsKey(at(q,0,0,-1)))continue;
             }else if(blocks.get(at(q,1,0,0))==DEEPSLATE_BRICK_WALL||blocks.get(at(q,-1,0,0))==DEEPSLATE_BRICK_WALL
                 ||blocks.get(at(q,0,0,1))==DEEPSLATE_BRICK_WALL||blocks.get(at(q,0,0,-1))==DEEPSLATE_BRICK_WALL)continue;
+            boolean vessel=o.material==ANVIL||o.material==CAULDRON;
+            boolean light=o.material==SOUL_LANTERN;
+            if(vessel||light){
+                // Full masonry support is mandatory for falling anvils and
+                // standing lanterns. Bound salvage and light per kingdom.
+                if(!full(blocks,at(q,0,-1,0)))continue;
+                if(vessel&&metal>=96||light&&lights>=96)continue;
+                if(vessel)metal++;else lights++;
+            }
             blocks.put(q,o.material);detail++;
         }
         var result=new CityBlueprint.SurveyedCity(base.districts(),base.routes(),
             new CityBlueprint.Piece(blocks,clear,anchors),works);
         if(!Walkability.audit(result,terrain).complete())return base;
         if(Boolean.getBoolean("frostinferno.worldgenDebug"))
-            System.out.println("FROST_STONE_DETAIL weathered="+weathered+" shaped="+detail);
+            System.out.println("FROST_STONE_DETAIL weathered="+weathered+" shaped="+detail+" metal="+metal+" lights="+lights);
         return result;
     }
 }
