@@ -271,6 +271,49 @@ public final class MonumentalKingdom {
                 if(valid){masonry.putAll(additions);return;}
             }
         }
+        // Add an integral moulded edge to deep roads. The fascia is
+        // attached to the deck, and rails sit OUTSIDE the walking lanes.
+        // Leave entrances and junctions untouched; no isolated ornaments.
+        int promenadeEdges(Pos a,Pos b,int width,Map<Column,Integer> deck,
+                Map<Pos,Stone> masonry,Set<Pos> open,Set<Pos> roots){
+            int dx=b.x()-a.x(),dz=b.z()-a.z(),dist=Math.max(Math.abs(dx),Math.abs(dz));
+            if(dist<14)return 0;
+            boolean alongX=Math.abs(dx)>=Math.abs(dz);
+            int decorated=0;
+            for(int side:new int[]{-1,1})for(int start=4;start+5<=dist-4;start+=6){
+                var detail=new HashMap<Pos,Stone>();
+                boolean valid=true;int exposed=0;
+                for(int i=start;i<=start+5&&valid;i++){
+                    int x=a.x()+(int)Math.round(dx*i/(double)dist),z=a.z()+(int)Math.round(dz*i/(double)dist);
+                    Integer y=deck.get(new Column(x,z));
+                    if(y==null){valid=false;break;}
+                    int xx=x+(alongX?0:side*width),zz=z+(alongX?side*width:0);
+                    var edge=new Pos(xx,y,zz);
+                    if(!masonry.containsKey(edge)){valid=false;break;}
+                    int ox=xx+(alongX?0:side),oz=zz+(alongX?side:0);
+                    for(int h=0;h>=-2;h--){
+                        var q=new Pos(ox,y+h,oz);
+                        if(terrain.at(q.x(),q.y(),q.z())!=CaveSurvey.Material.AIR||
+                            open.contains(q)||clear.contains(q)||blocks.containsKey(q)||
+                            masonry.containsKey(q)||roots.contains(q)||anchors.contains(q)){valid=false;break;}
+                        detail.put(q,h==0?POLISHED_DEEPSLATE:h==-1?DEEPSLATE_TILES:
+                            i==start||i==start+5?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
+                    }
+                    if(!valid)break;
+                    var rail=new Pos(ox,y+1,oz);
+                    var cap=new Pos(ox,y+2,oz);
+                    if(!air(rail)||open.contains(rail)||clear.contains(rail)||blocks.containsKey(rail)||
+                        masonry.containsKey(rail)||roots.contains(rail)||anchors.contains(rail)){valid=false;break;}
+                    detail.put(rail,i==start||i==start+5?POLISHED_BLACKSTONE_BRICKS:DEEPSLATE_BRICK_WALL);
+                    if(i==start&&air(cap)&&!open.contains(cap)&&!clear.contains(cap)&&!blocks.containsKey(cap)&&
+                        !masonry.containsKey(cap)&&!roots.contains(cap)&&!anchors.contains(cap))
+                        detail.put(cap,DEEPSLATE_TILE_SLAB);
+                    if(air(new Pos(ox,y-4,oz)))exposed++;
+                }
+                if(valid&&exposed>=4){masonry.putAll(detail);decorated++;}
+            }
+            return decorated;
+        }
         // Continuous, cardinally walkable three-wide route. Supports are
         // sampled every twelve blocks and must reach actual retained rock.
         Optional<CityBlueprint.Piece> street(Pos a,Pos b,int width){return street(a,b,width,false);}
@@ -373,6 +416,14 @@ public final class MonumentalKingdom {
                 int arches=bridgeDetails(a,b,width,deck,built,walking,foot,span);
                 if(span>=24&&arches!=dist/span)continue;
                 bridgeLoggia(a,b,width,deck,built,walking);
+                var styled=new HashMap<>(built);
+                int edgeBays=promenadeEdges(a,b,width,deck,styled,walking,foot);
+                if(edgeBays>0&&canMerge(new CityBlueprint.Piece(styled,walking,foot))&&
+                    Walkability.connects(styled,terrain,a,b)){
+                    built=styled;
+                    if(Boolean.getBoolean("frostinferno.worldgenDebug")||referenceStyle)
+                        System.out.println("V30_BRIDGE_EDGES bays="+edgeBays+" length="+dist);
+                }
                 foot.removeAll(built.keySet());
                 if(!Walkability.connects(built,terrain,a,b))continue;
                 var result=new CityBlueprint.Piece(built,walking,foot);
@@ -718,6 +769,7 @@ public final class MonumentalKingdom {
             city=CirculationPolish.enrich(city,terrain,true);
             city=UrbanDetail.enrich(city,terrain);
             city=AncientRelics.enrich(city,terrain,true);
+            city=CarvedPassages.enrich(city,terrain);
             city=CirculationPolish.finalAudit(city,terrain);
             GrandCauseway.audit(approach,city,terrain);
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
@@ -882,6 +934,7 @@ public final class MonumentalKingdom {
         city=CirculationPolish.enrich(city,terrain,false);
         // V25: avoid the old scattered-furniture finish on planned rooms.
         city=AncientRelics.enrich(city,terrain,false);
+        city=CarvedPassages.enrich(city,terrain);
         city=CirculationPolish.finalAudit(city,terrain);
         stage("stone-detail",start);start=System.nanoTime();
         var plan=SeededKingdom.partition(p.cavern(),city);
