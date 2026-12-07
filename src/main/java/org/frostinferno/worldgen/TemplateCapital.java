@@ -28,6 +28,8 @@ final class TemplateCapital {
         final List<Pos> landings=new ArrayList<>();
         final List<Room> pieces=new ArrayList<>();
         final List<Lot> lots=new ArrayList<>();
+        final Set<Pos> galleryFloors=new HashSet<>();
+        int doubleHeightHalls=0;
         final Map<Kind,Integer> counts=new EnumMap<>(Kind.class);
         Build(int x,int y,int z,long seed){ox=x;oy=y;oz=z;rng=new SplittableRandom(seed);}
         Pos p(int x,int y,int z){return new Pos(ox+x,oy+y,oz+z);}
@@ -113,8 +115,13 @@ final class TemplateCapital {
                     // a long nave rather than two shallow end slices.
                     int seam=l.z0+12;
                     pieces.add(new Room(l.x0,l.x1,l.z0,seam,y,l.height,Kind.VESTIBULE,false,true,false,false,variant));
-                    planChambers(l,seam+1,l.z1,y,f==0?Kind.NAVE:f%3==0?Kind.SANCTUARY:Kind.ARCHIVE,
-                        true,f==0,variant);
+                    if(f==0){
+                        // Two storeys belong to a single monumental nave.
+                        // The mezzanine is an independently authored ring,
+                        // not an accidental hole punched through a slab.
+                        pieces.add(new Room(l.x0,l.x1,seam+1,l.z1,0,2*l.height,Kind.NAVE,true,true,false,false,variant));
+                        doubleHeightHalls++;
+                    }else if(f!=1)planChambers(l,seam+1,l.z1,y,f%3==0?Kind.SANCTUARY:Kind.ARCHIVE,true,false,variant);
                     if(f<l.floors-1)stairs(l,y);
                     doorFloors.add(p(cx,y,seam));doorFloors.add(p(cx,y,seam+1));
                     if(f==0)doorFloors.add(p(cx,0,l.z1));
@@ -153,6 +160,8 @@ final class TemplateCapital {
         }
         boolean portal(Room r,int x,int y,int z){
             int cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,h=y-r.y;
+            if(r.kind==Kind.NAVE&&r.h>=24&&r.north&&z<=r.z0+1&&h>=17&&h<=21)
+                return Math.abs(x-cx)<=(h<=20?1:0);
             if(h<1||h>5)return false;
             int w=h<=4?1:0;
             return (r.north&&z<=r.z0+1||r.south&&z>=r.z1-1)&&Math.abs(x-cx)<=w||
@@ -162,6 +171,13 @@ final class TemplateCapital {
             // Only an exterior face has windows. Internal connectors
             // are authored doors, never accidental window-to-wall seams.
             int h=y-r.y,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2;
+            // Tall halls have two independently framed window tiers,
+            // not a thirty-block slit.
+            if(r.kind==Kind.NAVE&&r.h>=24){
+                if(h==15||h==16||h==17)return false;
+                h=(h-1)%16+1;
+                if(h<4||h>13)return false;
+            }
             if(h<3||h>r.h-3||r.kind==Kind.VESTIBULE&&h<5)return false;
             boolean xedge=x<=r.x0+1||x>=r.x1-1;
             boolean zedge=z<=r.z0+1||z>=r.z1-1;
@@ -169,9 +185,10 @@ final class TemplateCapital {
             if(!xedge||!exterior(r,x))return false;
             int axis=z-cz,bay=Math.abs(Math.floorMod(axis+3,7)-3);
             int w=r.kind==Kind.GUARD?0:r.kind==Kind.NAVE||r.kind==Kind.SANCTUARY?2:1;
-            if(h>=r.h-4)w=Math.min(w,1);
-            if(h==r.h-3)w=0;
-            if(r.kind==Kind.NAVE&&bay==0&&h>=5&&h<=r.h-5)return false;
+            int tier=r.kind==Kind.NAVE&&r.h>=24?16:r.h;
+            if(h>=tier-4)w=Math.min(w,1);
+            if(h==tier-3)w=0;
+            if(r.kind==Kind.NAVE&&bay==0&&h>=5&&h<=tier-5)return false;
             return bay<=w;
         }
         void detail(Room r,int x,int y,int z,Stone m){
@@ -254,7 +271,7 @@ final class TemplateCapital {
                             h==1||h==r.h-2?CHISELED_TUFF_BRICKS:h==2||h>=r.h-3?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                         for(int dz:new int[]{-1,1})detail(r,x,r.y+1,z+dz,DEEPSLATE_TILE_SLAB);
                         for(int i=1;i<=pier;i++){
-                            int h=r.h-1-(int)Math.round(Math.pow(i/(double)pier,2)*4);
+                            int h=r.h-1-(int)Math.round(Math.pow(i/(double)pier,1.7)*(r.kind==Kind.NAVE?10:4));
                             for(int yy=h;yy<r.h;yy++)detail(r,cx+sign*i,r.y+yy,z,yy==h?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                         }
                     }
@@ -304,7 +321,123 @@ final class TemplateCapital {
                     detail(r,x,r.y+2,z+1,CHISELED_POLISHED_BLACKSTONE);
                 }
             }
+            sculpt(r);
             landings.add(p(cx,r.y,cz));
+        }
+        // Every treatment belongs to the room buffer, so ornament can
+        // never overwrite neighboring templates or their reserved sockets.
+        void sculpt(Room r){
+            int cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2;
+            int w=(r.x1-r.x0)/2,d=(r.z1-r.z0)/2,H=r.h,y=r.y;
+            if(w<5||d<4)return;
+            switch(r.kind){
+                case NAVE -> {
+                    // The nave is surrounded by a second, lower arcade
+                    // with layered plinth, shaft, impost and arch.
+                    for(int z=r.z0+3;z<=r.z1-3;z+=6){
+                        for(int sign:new int[]{-1,1}){
+                            int x=cx+sign*9;
+                            for(int h=1;h<=15;h++){
+                                detail(r,x,y+h,z,h==1||h==14?CHISELED_TUFF_BRICKS:
+                                    h<=3||h>=12?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                                if(h<=2||h>=12)detail(r,x+sign,y+h,z,POLISHED_DEEPSLATE);
+                                if(h<=2||h>=13)detail(r,x,y+h,z+1,DEEPSLATE_BRICKS);
+                            }
+                            for(int u=9;u<=w-3;u++){
+                                int h=15-(int)Math.round(Math.pow((u-9)/(double)Math.max(1,w-12),2)*5);
+                                detail(r,cx+sign*u,y+h,z,POLISHED_DEEPSLATE);
+                                detail(r,cx+sign*u,y+h+1,z,DEEPSLATE_BRICKS);
+                            }
+                        }
+                    }
+                    // Deeply articulated high clerestory and upper cornice.
+                    for(int side:new int[]{-1,1})for(int z=r.z0+2;z<=r.z1-2;z++){
+                        int x=cx+side*(w-3);
+                        for(int h:new int[]{14,15,28,29})if(h<H-1)
+                            detail(r,x,y+h,z,h%2==0?POLISHED_DEEPSLATE:DEEPSLATE_TILE_SLAB);
+                    }
+                    // Broad ceiling coffers rather than an empty flat lid.
+                    for(int x=cx-7;x<=cx+7;x+=7)for(int z=r.z0+3;z<=r.z1-3;z+=5){
+                        for(int a=-2;a<=2;a++)for(int b=-2;b<=2;b++)
+                            if(Math.abs(a)==2||Math.abs(b)==2)
+                                detail(r,x+a,y+H-2,z+b,POLISHED_DEEPSLATE);
+                        detail(r,x,y+H-3,z,CHISELED_TUFF_BRICKS);
+                        detail(r,x,y+H-2,z,DEEPSLATE_BRICKS);
+                    }
+                }
+                case ARCHIVE -> {
+                    // Tall recessed stone cabinets; an open shelf bay
+                    // is bordered on all four sides by actual masonry.
+                    for(int side:new int[]{-1,1})for(int z=r.z0+4;z<=r.z1-4;z+=5){
+                        if(Math.abs(z-cz)<=3&&(r.west||r.east))continue;
+                        int x=cx+side*(w-3);
+                        for(int a:new int[]{-1,1})for(int h=1;h<=Math.min(H-3,8);h++)
+                            detail(r,x,y+h,z+a,h==1||h==8?CHISELED_TUFF_BRICKS:POLISHED_DEEPSLATE);
+                        for(int h:new int[]{1,3,5,8})if(h<H-2)
+                            detail(r,x,y+h,z,h==8?DEEPSLATE_BRICKS:DEEPSLATE_TILE_SLAB);
+                        for(int h=1;h<=Math.min(H-3,8);h++)
+                            detail(r,x+side,y+h,z,DEEPSLATE_BRICKS);
+                    }
+                    // Reading tables in the side aisle only, with
+                    // coherent three-block stone seats.
+                    for(int side:new int[]{-1,1}){
+                        int x=cx+side*Math.max(3,w/2);
+                        if(Math.abs(x-cx)<3)continue;
+                        for(int z=cz-1;z<=cz+1;z++){
+                            detail(r,x,y+1,z,POLISHED_BLACKSTONE_BRICKS);
+                            detail(r,x,y+2,z,DEEPSLATE_TILE_SLAB);
+                        }
+                    }
+                }
+                case SANCTUARY -> {
+                    int z=r.south?r.z0+3:r.z1-3;
+                    for(int side:new int[]{-1,1}){
+                        int x=cx+side*Math.max(3,w/2);
+                        for(int a=-2;a<=2;a++)for(int b=-1;b<=1;b++)
+                            detail(r,x+a,y+1,z+b,POLISHED_BLACKSTONE_BRICKS);
+                        for(int h=2;h<=5;h++)detail(r,x,y+h,z,h==3?CHISELED_TUFF_BRICKS:POLISHED_DEEPSLATE);
+                        for(int a:new int[]{-2,2})for(int h=2;h<=7&&h<H-1;h++)
+                            detail(r,x+a,y+h,z,POLISHED_BASALT);
+                        for(int a=-2;a<=2;a++)detail(r,x+a,y+7,z,DEEPSLATE_BRICKS);
+                    }
+                }
+                case RESIDENCE,WORKSHOP,GUARD -> {
+                    // Recessed end niches with built-in benches and
+                    // differentiated low ceiling alcoves.
+                    for(int side:new int[]{-1,1}){
+                        int x=cx+side*Math.max(3,w-3);
+                        for(int z:new int[]{r.z0+3,r.z1-3}){
+                            if(Math.abs(z-cz)<=2&&(r.west||r.east))continue;
+                            for(int a=-1;a<=1;a++)detail(r,x,y+1,z+a,DEEPSLATE_TILE_SLAB);
+                            for(int h=2;h<=4;h++)for(int a:new int[]{-2,2})
+                                detail(r,x,y+h,z+a,POLISHED_DEEPSLATE);
+                            for(int a=-2;a<=2;a++)detail(r,x,y+5,z+a,DEEPSLATE_BRICKS);
+                        }
+                    }
+                }
+                default -> {}
+            }
+        }
+        void royalGallery(Lot l){
+            if(l.side!=0)return;
+            int y=l.height,z0=l.z0+13,z1=l.z1;
+            // Gallery wraps around a central open volume; the rear
+            // vestibule's paired upper socket is the public access.
+            for(int x=l.x0+2;x<=l.x1-2;x++)for(int z=z0;z<=z1-2;z++){
+                if(z>z0+3&&Math.abs(x)<12)continue;
+                Pos q=p(x,y,z);
+                if(openings.contains(q)||stairAir.contains(q))continue;
+                blocks.put(q,Math.abs(x)==12||z==z0+3?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+                if(z==z0+3&&Math.abs(x)<12||Math.abs(x)==12&&z>z0+3){
+                    Pos rail=p(x,y+1,z);
+                    if(!openings.contains(rail)&&!blocks.containsKey(rail))
+                        blocks.put(rail,DEEPSLATE_BRICK_WALL);
+                }else if(Math.abs(x)<=10||Math.abs(x)>=13&&Math.abs(x)<=16)galleryFloors.add(q);
+            }
+            // Keep both aligned sides of the actual upper connector open.
+            for(int x=-1;x<=1;x++)for(int z=z0;z<=z0+2;z++)
+                blocks.put(p(x,y,z),DEEPSLATE_TILES);
+            landings.add(p(0,y,z0+1));
         }
         void roof(Lot l){
             int y=l.floors*l.height,cx=(l.x0+l.x1)/2,cz=(l.z0+l.z1)/2;
@@ -354,7 +487,7 @@ final class TemplateCapital {
                         throw new AssertionError("Template volume overlap "+entry.getKey());
             }
             blocks=assembled;
-            for(var l:lots)roof(l);
+            for(var l:lots){roof(l);royalGallery(l);}
             for(var q:stairAir)blocks.remove(q); // reserved before emission
             blocks.putAll(stairs);
             for(var q:wall)if(!blocks.containsKey(q))throw new AssertionError("Template wall hole "+q);
@@ -367,6 +500,9 @@ final class TemplateCapital {
                 throw new AssertionError("Disconnected template sockets "+landings.stream().filter(q->!reached.contains(q)).limit(12).toList()+
                     " doors="+doorFloors.stream().filter(q->!reached.contains(q)).limit(12).toList());
             landings.addAll(doorFloors);
+            long reachableGallery=galleryFloors.stream().filter(reached::contains).count();
+            if(reachableGallery<30)throw new AssertionError("Royal gallery inaccessible "+reachableGallery);
+            System.out.println("V31_GRAND_HALL_PASS doubleHeight="+doubleHeightHalls+" galleryReachable="+reachableGallery+"/"+galleryFloors.size());
             roomAir.removeAll(blocks.keySet());
             for(var q:reached)for(int h=1;h<=3;h++)roomAir.add(new Pos(q.x(),q.y()+h,q.z()));
             roomAir.removeAll(blocks.keySet());
