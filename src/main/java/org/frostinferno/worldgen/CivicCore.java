@@ -310,7 +310,7 @@ final class CivicCore {
             int dx=turn==1?-1:turn==3?1:0,dz=turn==0?1:turn==2?-1:0;
             var room=InteriorGrammar.plan(half,len,h+1,program==Use.COUNCIL?7:5,roomUse(program));
             var candidate=new HashMap<>(blocks);
-            InteriorGrammar.apply(candidate,p((x0+x1)/2,0,(z0+z1)/2),dx,dz,room);
+            InteriorGrammar.apply(candidate,p((x0+x1)/2,0,(z0+z1)/2),dx,dz,room,Math.min(8,half));
             // Keep the entire work inside the surveyed civic parcel.
             for(var e:candidate.entrySet()){
                 var q=e.getKey();
