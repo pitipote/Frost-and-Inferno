@@ -1,0 +1,277 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** Vanilla-jigsaw-inspired assembly of complete, independently owned
+ * room pieces. No interior fitting into overlapping exterior shells.
+ * The piece graph, including vertical circulation, precedes block emission.
+ * This is a custom voxel template system, not Minecraft's JigsawPlacement API. */
+final class TemplateCapital {
+    private TemplateCapital(){}
+    enum Kind { NAVE, SANCTUARY, ARCHIVE, RESIDENCE, WORKSHOP, GUARD, VESTIBULE }
+    record Lot(int x0,int x1,int z0,int z1,int floors,int height,int side,int roof,Kind use){}
+    record Room(int x0,int x1,int z0,int z1,int y,int h,Kind kind,
+                boolean north,boolean south,boolean west,boolean east,int variant){}
+    static ReferenceAcropolis.Design generate(int ox,int oy,int oz,long seed){
+        return new Build(ox,oy,oz,seed).build();
+    }
+    private static final class Build{
+        final int ox,oy,oz;final SplittableRandom rng;
+        final Map<Pos,Stone> blocks=new HashMap<>(),stairs=new HashMap<>();
+        final Set<Pos> stairAir=new HashSet<>(),owned=new HashSet<>(),wall=new HashSet<>(),
+            openings=new HashSet<>(),floorCells=new HashSet<>(),foundations=new HashSet<>(),
+            street=new HashSet<>(),roomAir=new HashSet<>(),doorFloors=new HashSet<>();
+        final List<Pos> landings=new ArrayList<>();
+        final List<Room> pieces=new ArrayList<>();
+        final List<Lot> lots=new ArrayList<>();
+        final Map<Kind,Integer> counts=new EnumMap<>(Kind.class);
+        Build(int x,int y,int z,long seed){ox=x;oy=y;oz=z;rng=new SplittableRandom(seed);}
+        Pos p(int x,int y,int z){return new Pos(ox+x,oy+y,oz+z);}
+        void road(int x0,int x1,int z0,int z1){
+            for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                Pos q=p(x,0,z);street.add(q);foundations.add(q);
+                blocks.put(q,Math.abs(x)==4||Math.abs(x)==7?POLISHED_DEEPSLATE:
+                    Math.abs(x)==2?POLISHED_BLACKSTONE_BRICKS:
+                    Math.floorMod(z,9)==0&&Math.abs(x)<=1?CHISELED_TUFF_BRICKS:DEEPSLATE_TILES);
+            }
+        }
+        void lot(Lot l){
+            for(int x=l.x0;x<=l.x1;x++)for(int z=l.z0;z<=l.z1;z++){
+                if(street.contains(p(x,0,z))||!owned.add(p(x,0,z)))
+                    throw new AssertionError("Overlapping template parcel "+l);
+                foundations.add(p(x,0,z));
+            }
+            lots.add(l);
+        }
+        // A 12- or 16-step spiral around an empty central well.
+        // Every tread and its headroom are reserved BEFORE any room voxels.
+        void stairs(Lot l,int base){
+            int cx=(l.x0+l.x1)/2,cz=(l.z0+l.z1)/2;
+            int side=l.height/4;
+            int sx=cx+5,sz=cz+1;
+            if(l.side>0)sx=cx+5;
+            if(l.side<0)sx=cx-5-side;
+            for(int k=0;k<=l.height;k++){
+                int edge=Math.min(3,k/side),i=k-edge*side;
+                int x=sx,z=sz;
+                switch(edge){
+                    case 0 -> x+=i;
+                    case 1 -> {x+=side;z+=i;}
+                    case 2 -> {x+=side-i;z+=side;}
+                    case 3 -> z+=side-i;
+                }
+                Pos tread=p(x,base+k,z);
+                stairs.put(tread,POLISHED_DEEPSLATE);
+                for(int h=1;h<=3;h++)stairAir.add(p(x,base+k+h,z));
+                // Solid masonry stringer supports the steps and is not
+                // a later operation that cuts an unrelated room.
+                if(k>0&&k<l.height)for(int y=base+1;y<base+k;y++)
+                    stairs.put(p(x,y,z),DEEPSLATE_BRICKS);
+                if(k==0||k==l.height)landings.add(tread);
+            }
+        }
+        void planLot(Lot l){
+            int cz=(l.z0+l.z1)/2,cx=(l.x0+l.x1)/2;
+            // Each floor owns its own bottom slab; ceiling is the next
+            // floor's slab. Each room owns both walls at matched portals.
+            for(int f=0;f<l.floors;f++){
+                int y=f*l.height,variant=rng.nextInt(4);
+                Kind front=f==0?l.use:f%3==0?Kind.ARCHIVE:Kind.RESIDENCE;
+                Kind rear=f==0?switch(l.use){
+                    case NAVE -> Kind.SANCTUARY;case GUARD -> Kind.WORKSHOP;
+                    case RESIDENCE -> Kind.RESIDENCE;default -> Kind.ARCHIVE;
+                }:f%3==1?Kind.GUARD:f%3==2?Kind.ARCHIVE:Kind.SANCTUARY;
+                pieces.add(new Room(l.x0,l.x1,l.z0,cz-7,y,l.height,rear,false,true,false,false,variant));
+                pieces.add(new Room(l.x0,l.x1,cz-6,cz+6,y,l.height,Kind.VESTIBULE,true,true,
+                    f==0&&l.side>0,f==0&&l.side<0,variant));
+                pieces.add(new Room(l.x0,l.x1,cz+7,l.z1,y,l.height,front,true,
+                    f==0&&l.side==0,false,false,variant));
+                if(f<l.floors-1)stairs(l,y);
+                for(int z:new int[]{cz-7,cz-6,cz+6,cz+7})doorFloors.add(p(cx,y,z));
+                if(f==0){
+                    if(l.side==0)doorFloors.add(p(cx,0,l.z1));
+                    else doorFloors.add(p(l.side>0?l.x0:l.x1,0,cz));
+                }
+            }
+        }
+        boolean portal(Room r,int x,int y,int z){
+            int cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,h=y-r.y;
+            if(h<1||h>5)return false;
+            int w=h<=4?1:0;
+            return (r.north&&z<=r.z0+1||r.south&&z>=r.z1-1)&&Math.abs(x-cx)<=w||
+                (r.west&&x<=r.x0+1||r.east&&x>=r.x1-1)&&Math.abs(z-cz)<=w;
+        }
+        boolean window(Room r,int x,int y,int z){
+            // Only an exterior face has windows. Internal connectors
+            // are authored doors, never accidental window-to-wall seams.
+            int h=y-r.y,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2;
+            if(h<3||h>r.h-3||r.kind==Kind.VESTIBULE&&h<5)return false;
+            boolean xedge=x<=r.x0+1||x>=r.x1-1;
+            boolean zedge=z<=r.z0+1||z>=r.z1-1;
+            if(xedge&&zedge)return false;
+            if(!xedge)return false;
+            int axis=z-cz,bay=Math.abs(Math.floorMod(axis+3,7)-3);
+            int w=r.kind==Kind.GUARD?0:r.kind==Kind.NAVE||r.kind==Kind.SANCTUARY?2:1;
+            if(h>=r.h-4)w=Math.min(w,1);
+            if(h==r.h-3)w=0;
+            if(r.kind==Kind.NAVE&&bay==0&&h>=5&&h<=r.h-5)return false;
+            return bay<=w;
+        }
+        void detail(Room r,int x,int y,int z,Stone m){
+            Pos q=p(x,y,z);
+            if(x<=r.x0+1||x>=r.x1-1||z<=r.z0+1||z>=r.z1-1||
+                y<=r.y||y>=r.y+r.h||stairAir.contains(q)||stairs.containsKey(q)||
+                blocks.containsKey(q))return;
+            blocks.put(q,m);
+        }
+        void emit(Room r){
+            int cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2;
+            int w=(r.x1-r.x0)/2,depth=r.z1-r.z0;
+            counts.merge(r.kind,1,Integer::sum);
+            for(int x=r.x0;x<=r.x1;x++)for(int z=r.z0;z<=r.z1;z++){
+                int a=Math.abs(x-cx),b=Math.abs(z-cz);
+                Pos q=p(x,r.y,z);
+                if(!stairAir.contains(q)){
+                    Stone tile=(x<=r.x0+2||x>=r.x1-2||z<=r.z0+2||z>=r.z1-2)?POLISHED_DEEPSLATE:
+                        a==2?POLISHED_BLACKSTONE_BRICKS:
+                        r.kind==Kind.NAVE&&a+b==4?POLISHED_ANDESITE:
+                        r.kind==Kind.SANCTUARY&&a+b==3?CHISELED_TUFF_BRICKS:
+                        a<=1&&b%5==0?CHISELED_TUFF_BRICKS:DEEPSLATE_TILES;
+                    blocks.put(q,tile);floorCells.add(q);
+                }
+                for(int y=r.y+1;y<r.y+r.h;y++){
+                    int d=Math.min(Math.min(x-r.x0,r.x1-x),Math.min(z-r.z0,r.z1-z)),h=y-r.y;
+                    Pos pos=p(x,y,z);
+                    if(d>1){roomAir.add(pos);continue;}
+                    if(portal(r,x,y,z)||window(r,x,y,z)){
+                        openings.add(pos);roomAir.add(pos);continue;
+                    }
+                    // Exterior reveal belongs to one wall plane;
+                    // continuous inner plane remains unless a real window.
+                    if(d==0&&(x==r.x0||x==r.x1)&&Math.abs(Math.floorMod(z-cz+3,7)-3)<=1&&h>=3&&h<=r.h-3){
+                        openings.add(pos);continue;
+                    }
+                    if(stairAir.contains(pos)||stairs.containsKey(pos))
+                        throw new AssertionError("Stair intersects template wall "+pos);
+                    wall.add(pos);
+                    int axis=x<=r.x0+1||x>=r.x1-1?z-cz:x-cx;
+                    int bay=Math.abs(Math.floorMod(axis+3,7)-3);
+                    blocks.put(pos,h==1||h>=r.h-2?POLISHED_DEEPSLATE:
+                        bay==3?POLISHED_BASALT:bay==2&&h==2?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
+                }
+            }
+            // Complete room-specific architectural composition. No use of
+            // InteriorGrammar or AncientInteriors. Never touch the portals.
+            if(r.kind!=Kind.VESTIBULE){
+                int pier=w>=13?w-4:w-3;
+                for(int z=r.z0+3;z<=r.z1-3;z+=7){
+                    if(Math.abs(z-cz)<2)continue;
+                    for(int sign:new int[]{-1,1}){
+                        int x=cx+sign*pier;
+                        for(int h=1;h<r.h;h++)detail(r,x,r.y+h,z,
+                            h==1||h==r.h-2?CHISELED_TUFF_BRICKS:h==2||h>=r.h-3?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                        for(int dz:new int[]{-1,1})detail(r,x,r.y+1,z+dz,DEEPSLATE_TILE_SLAB);
+                        for(int i=1;i<=pier;i++){
+                            int h=r.h-1-(int)Math.round(Math.pow(i/(double)pier,2)*4);
+                            for(int yy=h;yy<r.h;yy++)detail(r,cx+sign*i,r.y+yy,z,yy==h?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                        }
+                    }
+                    detail(r,cx,r.y+r.h-1,z,CHISELED_TUFF_BRICKS);
+                }
+                // Furnish complete recessed side bays with deterministic
+                // purpose-specific groupings, not scattered single props.
+                for(int sign:new int[]{-1,1})for(int z=r.z0+3;z<=r.z1-3;z+=5){
+                    int x=cx+sign*(w-3),y=r.y;
+                    if(r.kind==Kind.ARCHIVE){
+                        for(int j:new int[]{-1,1})for(int h=1;h<=4;h++)detail(r,x,y+h,z+j,POLISHED_DEEPSLATE);
+                        detail(r,x,y+1,z,CHISELED_STONE_BRICKS);detail(r,x,y+2,z,DEEPSLATE_TILE_SLAB);
+                        detail(r,x,y+4,z,DEEPSLATE_BRICKS);
+                    }else if(r.kind==Kind.RESIDENCE){
+                        for(int j=-1;j<=1;j++)detail(r,x,y+1,z+j,DEEPSLATE_TILE_SLAB);
+                        detail(r,x-sign*2,y+1,z,POLISHED_DEEPSLATE);
+                        detail(r,x-sign*2,y+2,z,DEEPSLATE_TILE_SLAB);
+                    }else if(r.kind==Kind.WORKSHOP||r.kind==Kind.GUARD){
+                        detail(r,x,y+1,z,POLISHED_BLACKSTONE_BRICKS);
+                        detail(r,x,y+2,z,ANVIL);detail(r,x,y+1,z+1,CAULDRON);
+                        detail(r,x-sign,y+1,z-1,DEEPSLATE_TILE_SLAB);
+                    }else{
+                        detail(r,x,y+1,z,POLISHED_BLACKSTONE_BRICKS);
+                        detail(r,x,y+2,z,CHISELED_TUFF_BRICKS);
+                        detail(r,x,y+3,z,CHISELED_POLISHED_BLACKSTONE);
+                    }
+                }
+            }else{
+                // Long cross-corridor: coffered stone ceiling and wall
+                // jambs frame the staircase without obstructing its core.
+                for(int x=r.x0+3;x<=r.x1-3;x+=5){
+                    for(int z=r.z0+2;z<=r.z1-2;z++)
+                        detail(r,x,r.y+r.h-1,z,POLISHED_DEEPSLATE);
+                }
+            }
+            landings.add(p(cx,r.y,cz));
+        }
+        void roof(Lot l){
+            int y=l.floors*l.height,cx=(l.x0+l.x1)/2,cz=(l.z0+l.z1)/2;
+            for(int x=l.x0;x<=l.x1;x++)for(int z=l.z0;z<=l.z1;z++)
+                blocks.put(p(x,y,z),DEEPSLATE_TILES);
+            if(l.roof==0){
+                for(int x=l.x0;x<=l.x1;x++)for(int z=l.z0;z<=l.z1;z++)
+                    if((x==l.x0||x==l.x1||z==l.z0||z==l.z1)&&Math.floorMod(x+z,3)!=1)
+                        blocks.put(p(x,y+1,z),DEEPSLATE_BRICK_WALL);
+            }else{
+                int rx=(l.x1-l.x0)/2,rz=(l.z1-l.z0)/2,ht=l.roof==2?Math.min(rx,rz)+3:7;
+                for(int h=1;h<=ht;h++){
+                    double t=h/(double)ht;
+                    int a=l.roof==2?(int)Math.round(rx*Math.sqrt(1-t*t)):Math.max(1,rx-h);
+                    int b=l.roof==2?(int)Math.round(rz*Math.sqrt(1-t*t)):Math.max(1,rz-h/2);
+                    for(int x=-a;x<=a;x++)for(int z=-b;z<=b;z++)
+                        if(Math.abs(x)==a||Math.abs(z)==b||h==ht)
+                            blocks.put(p(cx+x,y+h,cz+z),DEEPSLATE_TILES);
+                }
+            }
+        }
+        ReferenceAcropolis.Design build(){
+            road(-7,7,-39,30);road(-4,4,31,34);
+            road(-41,41,-14,-10);road(-41,41,12,16);
+            road(-41,41,29,30);
+            for(int side:new int[]{-1,1})for(int i=0;i<2;i++){
+                int a=8,b=41,z0=i==0?-39:-9,z1=i==0?-15:11;
+                // 25-block depth leaves two proper side rooms and an
+                // independent 13-block stair hall. The shorter second
+                // parcel is lengthened via the next street below.
+                if(i==1){z0=-9;z1=11;}
+                int x0=side>0?a:-b,x1=side>0?b:-a;
+                lot(new Lot(x0,x1,z0,z1,i==0?4+rng.nextInt(2):3,12,side,i==0?2:1,
+                    i==0?Kind.ARCHIVE:side>0?Kind.GUARD:Kind.RESIDENCE));
+            }
+            // Independent, dominant rear palace, never overlapping a wing.
+            lot(new Lot(-21,21,-66,-40,6,16,0,2,Kind.NAVE));
+            for(var l:lots)planLot(l);
+            stairAir.removeAll(stairs.keySet());
+            for(var r:pieces)emit(r);
+            for(var l:lots)roof(l);
+            for(var q:stairAir)blocks.remove(q); // reserved before emission
+            blocks.putAll(stairs);
+            for(var q:wall)if(!blocks.containsKey(q))throw new AssertionError("Template wall hole "+q);
+            for(var q:openings)if(blocks.containsKey(q))throw new AssertionError("Template portal filled "+q);
+            for(var q:street)for(int h=1;h<=3;h++)if(blocks.containsKey(new Pos(q.x(),q.y()+h,q.z())))
+                throw new AssertionError("Template street blocked "+q);
+            Pos root=p(0,0,30);
+            var reached=Walkability.reachable(blocks,(x,y,z)->CaveSurvey.Material.AIR,root);
+            if(!reached.containsAll(landings)||!reached.containsAll(doorFloors)||!reached.containsAll(street))
+                throw new AssertionError("Disconnected template sockets "+landings.stream().filter(q->!reached.contains(q)).limit(12).toList()+
+                    " doors="+doorFloors.stream().filter(q->!reached.contains(q)).limit(12).toList());
+            roomAir.removeAll(blocks.keySet());
+            for(var q:reached)for(int h=1;h<=3;h++)roomAir.add(new Pos(q.x(),q.y()+h,q.z()));
+            roomAir.removeAll(blocks.keySet());
+            System.out.println("V29_TEMPLATE_CAPITAL_PASS lots="+lots.size()+" pieces="+pieces.size()+" types="+counts+
+                " matchedPortals="+doorFloors.size()+" requiredWalls="+wall.size()+" unintendedHoles=0"+
+                " reachableLandings="+landings.size()+" streetCells="+street.size());
+            return new ReferenceAcropolis.Design(Map.copyOf(blocks),root,List.copyOf(new LinkedHashSet<>(landings)),
+                Set.copyOf(roomAir),Set.copyOf(foundations));
+        }
+    }
+}
