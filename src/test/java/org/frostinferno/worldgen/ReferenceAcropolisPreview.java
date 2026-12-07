@@ -54,6 +54,7 @@ public final class ReferenceAcropolisPreview {
                 var d=TemplateCapital.generate(0,0,0,seed);
                 Path out=Path.of("build/template-study",Long.toString(seed));Files.createDirectories(out);
                 PreviewExport.render(d.blocks(),out.resolve("overview.png"),"V29 template capital "+seed);
+                if(seed==42)AbyssalView.exportTemplateStudy(d,out);
                 try(var f=Files.newBufferedWriter(out.resolve("blocks.tsv"))){
                     f.write("x\ty\tz\tstone\n");
                     for(var e:d.blocks().entrySet())f.write(e.getKey().x()+"\t"+e.getKey().y()+"\t"+e.getKey().z()+"\t"+e.getValue()+"\n");
