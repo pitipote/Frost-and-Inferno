@@ -131,6 +131,10 @@ final class AncientRelics {
         // A natural anchor is the first air cell next to a real rock
         // face. Require a solid core several blocks deep; never build a
         // freestanding tower, artificial stalagmite, or vertical column.
+        boolean originalRock(Pos q){
+            return t.at(q.x(),q.y(),q.z())==CaveSurvey.Material.ROCK&&
+                !cuts.contains(q)&&!blocks.containsKey(q);
+        }
         RockAnchor naturalAnchor(Pos face,int dx,int dz){
             if(!safe(face))return null;
             int solid=0;
@@ -138,8 +142,7 @@ final class AncientRelics {
                 boolean backed=true;
                 for(int d=1;d<=4;d++){
                     Pos q=at(face,-dx*d-dz*w,h,-dz*d+dx*w);
-                    if(rock(q)!=CaveSurvey.Material.ROCK||blocks.containsKey(q)||
-                        cuts.contains(q)){backed=false;break;}
+                    if(!originalRock(q)){backed=false;break;}
                 }
                 if(backed)solid++;
             }
@@ -190,10 +193,10 @@ final class AncientRelics {
                     Vec v=base.plus(direction.times(d));
                     Pos q=new Pos((int)Math.round(v.x),(int)Math.round(v.y),(int)Math.round(v.z));
                     if(rock(q)==CaveSurvey.Material.ROCK){
-                        if(blocks.containsKey(q)||cuts.contains(q))return null;
+                        if(!originalRock(q))return null;
                         // Reject a detached paper-thin flake.
                         Pos back=at(q,-a.dx,0,-a.dz);
-                        if(rock(back)!=CaveSurvey.Material.ROCK)return null;
+                        if(!originalRock(back))return null;
                         root=q;break;
                     }
                     if(!safe(q))return null;
@@ -335,10 +338,10 @@ final class AncientRelics {
             // If one band genuinely cannot fit, use other surveyed faces.
             for(int wanted:new int[]{2,1,0,2,1,0,2,1,2,0}){
                 if(installed>=8||attempt>=3200)break;
-                final int target=wanted==0?base-35:wanted==1?base+42:base+(top-base)*3/4;
+                final int target=wanted==0?base-35:wanted==1?base+42:base+(top-base)*(counts[2]==0?9:7)/10;
                 var options=pairs.stream().filter(pair->band((pair.a.face.y()+pair.b.face.y())/2,base,top)==wanted)
                     .sorted(Comparator.comparingDouble(pair->pair.rank+Math.abs((pair.a.face.y()+pair.b.face.y())*.5-target)*1.1-
-                        (types.containsKey(typeKey(pair))?0:14))).toList();
+                        (types.containsKey(typeKey(pair))?0:32))).toList();
                 int local=0;
                 for(var pair:options){
                     if(local>=320||attempt>=3200)break;
@@ -361,7 +364,16 @@ final class AncientRelics {
                         installed++;counts[wanted]++;used.add(pair.a.face);used.add(pair.b.face);
                         int elevation=(pair.a.face.y()+pair.b.face.y())/2;
                         elevations.add(elevation);types.merge(typeKey(pair),1,Integer::sum);
-                        System.out.println("V23_CHAIN_BAND band="+wanted+" elevation="+elevation+" roofDatum="+top+" type="+typeKey(pair));
+                        int roofGap=0,roofSamples=0;
+                        for(int i=1;i<=5;i++){
+                            Vec v=curve(a,b,i/6.0,sag);
+                            int xx=(int)Math.round(v.x),yy=(int)Math.round(v.y),zz=(int)Math.round(v.z);
+                            for(var air:t.airIntervals(xx,zz))if(yy>=air.floor()&&yy<=air.roof()){
+                                roofGap+=air.roof()-yy;roofSamples++;break;
+                            }
+                        }
+                        System.out.println("V23_CHAIN_BAND band="+wanted+" elevation="+elevation+" roofDatum="+top+
+                            " meanLocalRoofGap="+(roofSamples==0?-1:roofGap/roofSamples)+" type="+typeKey(pair));
                         break;
                     }
                 }
