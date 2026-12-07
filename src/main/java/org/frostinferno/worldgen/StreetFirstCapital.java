@@ -79,9 +79,16 @@ final class StreetFirstCapital {
                         Pos q=p(x,y,z);
                         boolean aperture=base==0&&door(l,x,y,z)||window(l,x,y,z,base,H);
                         if(aperture){allowed.add(q);continue;}
-                        requiredWall.add(q);
                         int axis=(x<=l.x0+1||x>=l.x1-1)?z-cz:x-cx;
                         int bay=Math.abs(Math.floorMod(axis+3,7)-3);
+                        // The inner masonry plane is continuous except
+                        // declared apertures. The outer plane has real
+                        // one-block recesses framed by deep shafts, sills
+                        // and capitals, not random missing wall blocks.
+                        if(depth==0&&bay<2&&y>base+2&&y<base+H-2){
+                            allowed.add(q);continue;
+                        }
+                        requiredWall.add(q);
                         Stone m=y==base+1||y==base+H-1?POLISHED_DEEPSLATE:
                             bay==3&&depth==0?POLISHED_BASALT:DEEPSLATE_BRICKS;
                         if(depth==1&&bay==3&&y==base+2)m=CHISELED_TUFF_BRICKS;
@@ -106,15 +113,28 @@ final class StreetFirstCapital {
             int sx=cx-3,sz=l.z0+4;
             for(int f=0;f<l.floors-1;f++){
                 int base=levels[f],rise=levels[f+1]-base;
+                // Two supported flights: dedicated stringers underneath
+                // the step sequence, within the stair core only.
                 // Two flights, the first half-rise, second remaining.
                 int first=rise/2,second=rise-first;
-                int dir=f%2==0?1:-1,start=dir>0?sx:sx+Math.max(first,second);
+                int dir=1,start=sx;
                 int turn=start+dir*first;
                 int end=turn-dir*second;
-                for(int k=0;k<=first;k++)tread(l,start+dir*k,base+k,sz);
-                for(int k=0;k<=second;k++)tread(l,turn-dir*k,base+first+k,sz+4);
-                for(int zz=sz;zz<=sz+4;zz++)tread(l,turn,base+first,zz);
-                for(int zz=sz;zz<=sz+4;zz++)tread(l,end,base+rise,zz);
+                for(int k=0;k<=first;k++){
+                    for(int h=base;h<base+k;h++)put(start+dir*k,h,sz,DEEPSLATE_BRICKS);
+                    tread(l,start+dir*k,base+k,sz);
+                }
+                for(int k=0;k<=second;k++){
+                    for(int h=base;h<base+first+k;h++)put(turn-dir*k,h,sz+4,DEEPSLATE_BRICKS);
+                    tread(l,turn-dir*k,base+first+k,sz+4);
+                }
+                for(int zz=sz;zz<=sz+4;zz++){
+                    for(int h=base;h<base+first;h++)put(turn,h,zz,DEEPSLATE_BRICKS);
+                    tread(l,turn,base+first,zz);
+                }
+                // Reach the full upper floor outside the stairwell;
+                // never clear a long slot through an occupied room.
+                for(int zz=sz+4;zz<=sz+5;zz++)tread(l,end,base+rise,zz);
             }
             // Explicit doorway connects to the actual street; approach
             // crosses only the door's reserved wall opening.
@@ -159,17 +179,27 @@ final class StreetFirstCapital {
         Design generate(){
             // The complete street graph exists BEFORE allocating lots.
             road(-4,4,-43,43,true);
-            road(-34,34,-18,-14,false);
-            road(-34,34,10,14,false);
+            road(-35,35,-18,-14,false);
+            road(-35,35,10,14,false);
             for(int side:new int[]{-1,1})for(int i=0;i<3;i++){
                 int inner=5+(i==1?1:0),outer=28+rng.nextInt(0,5);
                 int z0=new int[]{-39,-13,15}[i],z1=new int[]{-19,9,39}[i];
                 int x0=side>0?inner:-outer,x1=side>0?outer:-inner;
                 var use=i==0?InteriorGrammar.Use.ARCHIVE:i==1?InteriorGrammar.Use.RESIDENCE:
                     side>0?InteriorGrammar.Use.GUARD:InteriorGrammar.Use.SANCTUARY;
-                reserve(new Lot(x0,x1,z0,z1,10,i==1?3:2+rng.nextInt(0,2),side,use,i%3));
+                int height=i==0?12:i==1?9:13;
+                reserve(new Lot(x0,x1,z0,z1,height,i==1?3:2+rng.nextInt(0,3),side,use,i%3));
+                // Continuous pavement outside both faces of each plot.
+                // No unowned single-block trenches between street and wall.
+                if(side>0){
+                    if(inner>5)road(5,inner-1,z0,z1,true);
+                    road(outer+1,35,z0,z1,true);
+                }else{
+                    if(inner>5)road(-inner+1,-5,z0,z1,true);
+                    road(-35,-outer-1,z0,z1,true);
+                }
             }
-            reserve(new Lot(-17,17,-64,-44,14,4,0,InteriorGrammar.Use.AUDIENCE,2));
+            reserve(new Lot(-17,17,-64,-44,14,6,0,InteriorGrammar.Use.AUDIENCE,2));
             for(var l:lots)building(l);
             // Retain every original street cell with clear headroom.
             for(var q:street)for(int h=1;h<=3;h++)
@@ -181,9 +211,9 @@ final class StreetFirstCapital {
             var reached=Walkability.reachable(blocks,(x,y,z)->CaveSurvey.Material.AIR,root);
             if(!reached.containsAll(street)||!reached.containsAll(doors))
                 throw new AssertionError("Street or doorway disconnected");
-            // Ground room access is an explicit requirement; upper
-            // rooms are recorded for further stair/landing validation.
-            for(var q:rooms)if(q.y()==0&&!reached.contains(q))throw new AssertionError("Ground room disconnected "+q);
+            // No room centre can silently fail while the district root
+            // passes. Require all authored occupied storeys.
+            for(var q:rooms)if(!reached.contains(q))throw new AssertionError("Occupied room disconnected "+q);
             System.out.println("V27_STREET_FIRST_PASS lots="+lots.size()+" street="+street.size()+
                 " doors="+doors.size()+" walls="+requiredWall.size()+" unplannedHoles="+holes+
                 " reachableRooms="+rooms.stream().filter(reached::contains).count()+"/"+rooms.size());
