@@ -486,6 +486,9 @@ final class UrbanDetail {
         for(var d:old.districts()){var s=d.site();required.add(new Pos(s.x(),s.y(),s.z()));}
         var root=old.districts().getFirst().site();
         required.addAll(ReferenceAcropolis.generate(root.x(),root.y(),root.z()-30,terrain.profile().seed()).landings());
+        // Preserve the grand causeway's complete walking width.
+        for(var q:Walkability.reachableCity(old,terrain))
+            if(Math.abs(q.x()-root.x())<=7&&q.z()>root.z()+4)required.add(q);
         return new Finish(old,terrain,required).run();
     }
 }
