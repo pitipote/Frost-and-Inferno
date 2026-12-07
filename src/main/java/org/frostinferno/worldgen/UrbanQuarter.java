@@ -86,9 +86,11 @@ public final class UrbanQuarter {
                 }
             }
             int half=Math.min((x1-x0)/2,(z1-z0)/2);
-            AncientInteriors.compact(blocks,pos(cx,0,cz),half,AncientInteriors.Program.RESIDENCE);
-            if(half>=5)VaultedHall.furnish(blocks,pos(cx,0,cz),0,1,half-1,
-                Math.max(3,half-2),h>=13?7:h,false);
+            int hw=(x1-x0)/2-1,hl=(z1-z0)/2-1;
+            if(hw>=2&&hl>=2){
+                InteriorGrammar.apply(blocks,pos(cx,0,cz),0,1,InteriorGrammar.plan(hw,hl,h>=13?7:h,5,InteriorGrammar.Use.RESIDENCE));
+                if(h>=13)InteriorGrammar.apply(blocks,pos(cx,7,cz),0,1,InteriorGrammar.plan(hw,hl,h-7,5,InteriorGrammar.Use.ARCHIVE));
+            }
             // Interior stair to the second floor. A full block staircase,
             // not a decorative inaccessible balcony; headroom is reserved.
             if(h>=13&&x1-x0>=8){
