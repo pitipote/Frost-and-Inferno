@@ -69,8 +69,10 @@ final class TemplateCapital {
                 for(int h=1;h<=3;h++)stairAir.add(p(x,base+k+h,z));
                 // Solid masonry stringer supports the steps and is not
                 // a later operation that cuts an unrelated room.
-                if(k>0&&k<l.height)for(int y=base+1;y<base+k;y++)
-                    stairs.put(p(x,y,z),DEEPSLATE_BRICKS);
+                // One-block continuous stepped stringer joins each
+                // tread to its predecessor. Full-height columns on an
+                // upper flight would bury the previous flight's headroom.
+                if(k>0)stairs.putIfAbsent(p(x,base+k-1,z),DEEPSLATE_BRICKS);
                 if(k==0||k==l.height)landings.add(tread);
             }
         }
@@ -250,7 +252,7 @@ final class TemplateCapital {
                     int a=l.roof==2?(int)Math.round(rx*Math.sqrt(1-t*t)):Math.max(1,rx-h);
                     int b=l.roof==2?(int)Math.round(rz*Math.sqrt(1-t*t)):Math.max(1,rz-h/2);
                     for(int x=-a;x<=a;x++)for(int z=-b;z<=b;z++)
-                        if(Math.abs(x)==a||Math.abs(z)==b||h==ht)
+                        if(Math.abs(x)>=Math.max(0,a-1)||Math.abs(z)>=Math.max(0,b-1)||h==ht)
                             blocks.put(p(cx+x,y+h,cz+z),DEEPSLATE_TILES);
                 }
             }
@@ -272,7 +274,7 @@ final class TemplateCapital {
             // Independent, dominant rear palace, never overlapping a wing.
             lot(new Lot(-21,21,-66,-40,6,16,0,2,Kind.NAVE));
             for(var l:lots)planLot(l);
-            stairAir.removeAll(stairs.keySet());
+            if(!Collections.disjoint(stairAir,stairs.keySet()))throw new AssertionError("Stair stringer intrudes into reserved headroom");
             // Each template is compiled into an independent voxel buffer.
             // A collision is a planning failure, not an overwrite rule.
             var assembled=blocks;
@@ -295,6 +297,7 @@ final class TemplateCapital {
             if(!reached.containsAll(landings)||!reached.containsAll(doorFloors)||!reached.containsAll(street))
                 throw new AssertionError("Disconnected template sockets "+landings.stream().filter(q->!reached.contains(q)).limit(12).toList()+
                     " doors="+doorFloors.stream().filter(q->!reached.contains(q)).limit(12).toList());
+            landings.addAll(doorFloors);
             roomAir.removeAll(blocks.keySet());
             for(var q:reached)for(int h=1;h<=3;h++)roomAir.add(new Pos(q.x(),q.y()+h,q.z()));
             roomAir.removeAll(blocks.keySet());
