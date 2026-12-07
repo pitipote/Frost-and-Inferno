@@ -157,7 +157,21 @@ final class AncientRelics {
                 b.block(8,24,2,13,25,3,CHISELED_TUFF);
                 b.block(9,12,2,12,23,3,CRACKED_DEEPSLATE_TILES);
             }
-            return m;
+            // Keep the plinth signature and foundation footprint, but
+            // contract the warrior above it. Muted stone preserves the
+            // gladiator identity without rivaling the royal silhouette.
+            var quieter=new HashMap<Pos,Stone>();
+            m.entrySet().stream().sorted(Map.Entry.comparingByKey(ORDER)).forEach(entry->{
+                var q=entry.getKey();int h=q.y()-c.y();
+                if(h<=8){quieter.put(q,entry.getValue());return;}
+                int x=(int)Math.round((q.x()-c.x())*.72);
+                int z=(int)Math.round((q.z()-c.z())*.72);
+                int y=8+(int)Math.round((h-8)*.58);
+                Stone material=entry.getValue()==POLISHED_TUFF||entry.getValue()==POLISHED_ANDESITE?
+                    POLISHED_DEEPSLATE:entry.getValue()==CHISELED_TUFF_BRICKS?CHISELED_POLISHED_BLACKSTONE:entry.getValue();
+                quieter.put(at(c,x,y,z),material);
+            });
+            return quieter;
         }
         Pos root(){var s=old.districts().getFirst().site();return new Pos(s.x(),s.y(),s.z());}
         record MonumentSite(Pos center,int turn,int sector,double rank){}
@@ -240,18 +254,18 @@ final class AncientRelics {
             for(int x=-Math.min(270,p.rx()-30);x<=Math.min(270,p.rx()-30);x+=7)
                 for(int z=-Math.min(260,p.rz()-30);z<=Math.min(260,p.rz()-30);z+=7){
                     double dist=Math.hypot(x,z);
-                    if(dist<95||dist>290)continue;
+                    if(dist<125||dist>290||Math.abs(x)<40&&z>royal.z()-p.z())continue;
                     int xx=p.x()+x,zz=p.z()+z;
                     for(var air:t.airIntervals(xx,zz)){
                         int y=air.floor();
-                        if(y<royal.y()-100||y>royal.y()+65||air.roof()-y<66)continue;
+                        if(y<royal.y()-100||y>royal.y()+65||air.roof()-y<44)continue;
                         var center=new Pos(xx,y,zz);
                         if(blocks.containsKey(center)||!originalRock(at(center,0,-1,0)))continue;
                         int good=0,total=0;
                         for(int dx:new int[]{-7,0,7})for(int dz:new int[]{-7,0,7}){
                             total++;
                             if(originalRock(at(center,dx,-2,dz))&&free(at(center,dx,5,dz),true)&&
-                                free(at(center,dx,35,dz),true))good++;
+                                free(at(center,dx,24,dz),true))good++;
                         }
                         if(good<5)continue;
                         int vx=royal.x()-xx,vz=royal.z()-zz;
@@ -262,20 +276,20 @@ final class AncientRelics {
                         for(int i=2;i<=10;i++){
                             double f=i/12.0;
                             Pos q=new Pos((int)Math.round(xx+(royal.x()-xx)*f),
-                                (int)Math.round(y+43+(royal.y()+12-y-43)*f),
+                                (int)Math.round(y+29+(royal.y()+12-y-29)*f),
                                 (int)Math.round(zz+(royal.z()-zz)*f));
                             if(free(q,false))visible++;
                         }
                         if(visible<4)continue;
                         int sector=Math.floorMod((int)Math.round(Math.atan2(z,x)*4/Math.PI),8);
-                        candidates.add(new MonumentSite(center,turn,sector,Math.abs(dist-155)*.3+
-                            Math.abs(y-royal.y()+25)*.35-visible*5));
+                        candidates.add(new MonumentSite(center,turn,sector,Math.abs(dist-205)*.3+
+                            Math.abs(y-royal.y()+45)*.55-visible*2));
                     }
                 }
             candidates.sort(Comparator.comparingDouble(MonumentSite::rank).thenComparing(MonumentSite::center,ORDER));
             var installed=new ArrayList<Pos>();var sectors=new HashSet<Integer>();int tried=0;
             for(int pass=0;pass<2;pass++)for(var q:candidates){
-                if(installed.size()>=4||tried>=1500)break;
+                if(installed.size()>=2||tried>=1500)break;
                 if(pass==0&&sectors.contains(q.sector))continue;
                 if(installed.stream().anyMatch(a->Math.hypot(a.x()-q.center.x(),a.z()-q.center.z())<65))continue;
                 tried++;
@@ -284,7 +298,7 @@ final class AncientRelics {
                     if(installStatue(adjusted,installed.size()%3)){installed.add(adjusted.center);sectors.add(q.sector);break;}
                 }
             }
-            System.out.println("V24_GLADIATORS accepted="+installed.size()+" candidates="+candidates.size()+" tried="+tried+" sectors="+sectors+" rejected="+statueRejects);
+            System.out.println("V30_DISCREET_GLADIATORS accepted="+installed.size()+" candidates="+candidates.size()+" tried="+tried+" sectors="+sectors+" rejected="+statueRejects);
             return installed.size();
         }
         // Great Chains: hollow circular stone rings follow the tangent of
