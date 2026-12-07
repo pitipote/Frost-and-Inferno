@@ -102,16 +102,22 @@ public final class ReferenceAcropolis {
                 for(int z=z0+1;z<z1;z++)for(int x:new int[]{x0,x1})put(x,top+1,z,DEEPSLATE_BRICK_WALL);
             }
             stair(cx,cz,base,levels);
+            int doubleRooms=0;
+            boolean grand=roofStyle==1&&levels>=3&&(x1-x0)>=26&&(z1-z0)>=28;
+            int width=(x1-x0)/2-2,backLength=(z1-cz-7)/2;
+            if(grand&&backLength>=4){
+                int rear=cz+5+backLength;
+                doubleRooms=InteriorGrammar.duplex(blocks,p(cx,base,rear),width,backLength,pitch);
+            }
             for(int l=0;l<levels;l++){
                 int y=base+l*10;
-                InteriorGrammar.apply(blocks,p(cx,y,cz),0,1,plans.get(l));
+                if(doubleRooms>0&&l<2){
+                    int len=(cz-z0-6)/2;
+                    InteriorGrammar.apply(blocks,p(cx,y,z0+1+len),0,1,
+                        InteriorGrammar.plan(width,Math.max(2,len),10,pitch,plans.get(l).use()));
+                }else InteriorGrammar.apply(blocks,p(cx,y,cz),0,1,plans.get(l));
             }
-            // The ceremonial wing has actual upper galleries opening
-            // into the lower volume, leaving the central stair core and
-            // the surrounding shared circulation plate intact.
-            if(roofStyle==1&&levels>=3&&(x1-x0)>=26&&(z1-z0)>=28){
-                InteriorGrammar.galleryVoid(blocks,p(cx,base,cz),(x1-x0)/2,(z1-z0)/2,10);
-            }
+
         }
         boolean oct(int x,int z,int r){return Math.max(Math.abs(x),Math.abs(z))<=r&&Math.abs(x)+Math.abs(z)<=r*3/2;}
         void disk(int cx,int cz,int y,int r,Stone m){
