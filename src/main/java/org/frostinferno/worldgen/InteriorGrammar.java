@@ -1,0 +1,183 @@
+package org.frostinferno.worldgen;
+
+import java.util.*;
+import static org.frostinferno.worldgen.StoneArchitecture.Pos;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone;
+import static org.frostinferno.worldgen.StoneArchitecture.Stone.*;
+
+/** V25: a room-first architectural grammar. A plan fixes the axis, room
+ * proportions, structural bays and usable side aisles before the shell is
+ * authored. Its same bay profile drives exterior apertures and interior ribs.
+ * All coordinates are actual Minecraft voxels, never an illustrative render. */
+final class InteriorGrammar {
+    private InteriorGrammar(){}
+    enum Use { AUDIENCE, SANCTUARY, ARCHIVE, GUARD, WORKSHOP, RESIDENCE, CORRIDOR, MARKET, CISTERN }
+    record Plan(int width,int length,int height,int pitch,Use use){
+        Plan{
+            if(width<5||length<5||height<5||pitch<5)throw new IllegalArgumentException("Invalid room proportions");
+        }
+        int bay(int axis){return Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2);}
+        int aperture(int y){
+            if(y<2||y>height-2)return -1;
+            int span=use==Use.GUARD||use==Use.ARCHIVE?1:use==Use.CORRIDOR?1:Math.max(1,pitch/2-2);
+            return y>=height-2?0:y>=height-3?Math.max(0,span-1):span;
+        }
+        boolean window(int axis,int y){return bay(axis)<=aperture(y);}
+        boolean grand(){return use==Use.AUDIENCE||use==Use.SANCTUARY;}
+    }
+    static Plan plan(int width,int length,int height,int pitch,Use use){return new Plan(width,length,height,pitch,use);}
+    static boolean full(Map<Pos,Stone> b,Pos p){Stone m=b.get(p);return m!=null&&m.fullCube();}
+    static Pos at(Pos c,int dx,int dz,int u,int y,int v){
+        return new Pos(c.x()+dx*v-dz*u,c.y()+y,c.z()+dz*v+dx*u);
+    }
+    static int apply(Map<Pos,Stone> blocks,Pos c,int dx,int dz,Plan spec){
+        int w=spec.width,l=spec.length,H=spec.height;
+        var add=new LinkedHashMap<Pos,Stone>();var floor=new LinkedHashMap<Pos,Stone>();
+        class Room{
+            Pos p(int u,int y,int v){return at(c,dx,dz,u,y,v);}
+            boolean support(int u,int y,int v){return full(blocks,p(u,y,v))||full(add,p(u,y,v));}
+            void put(int u,int y,int v,Stone m){
+                Pos q=p(u,y,v);
+                if(Math.abs(u)>w||Math.abs(v)>l||y<=0||y>=H||blocks.containsKey(q))return;
+                add.put(q,m);
+            }
+            void tile(int u,int v,Stone m){Pos q=p(u,0,v);if(full(blocks,q))floor.put(q,m);}
+            void solid(int u,int y,int v,Stone m){if(support(u,y-1,v))put(u,y,v,m);}
+            void table(int u,int v){solid(u,1,v,POLISHED_DEEPSLATE);solid(u,2,v,DEEPSLATE_TILE_SLAB);}
+            void niche(int u,int v){
+                solid(u,1,v,POLISHED_BLACKSTONE_BRICKS);
+                solid(u,2,v,CHISELED_TUFF_BRICKS);
+                // Empty socket, never an active lantern.
+            }
+        }
+        var r=new Room();
+        // Full-room floor composition: border, axial path, repeated
+        // diamonds and a framed central medallion. Low contrast stone.
+        for(int u=-w;u<=w;u++)for(int v=-l;v<=l;v++){
+            int a=Math.abs(u),b=Math.abs(v),phase=Math.abs(Math.floorMod(v+spec.pitch/2,spec.pitch)-spec.pitch/2);
+            Stone m=a==w||b==l?POLISHED_BLACKSTONE_BRICKS:
+                a==w-1||b==l-1?POLISHED_DEEPSLATE:
+                a==2?CHISELED_TUFF_BRICKS:
+                spec.grand()&&a+b==Math.min(w-2,5)?POLISHED_ANDESITE:
+                a<=1&&phase==0?CHISELED_STONE_BRICKS:
+                a>2&&a+phase==w-2?TUFF_BRICKS:DEEPSLATE_TILES;
+            r.tile(u,v,m);
+        }
+        // Three-dimensional bay rhythm, coordinated with facade axis.
+        // Leave the central 5-wide nave and both cross-axis doors clear.
+        int pier=w>=8?w-3:w-1,bays=0;
+        for(int v=-l+2;v<=l-2;v++){
+            if(spec.bay(v)!=spec.pitch/2||Math.abs(v)<3)continue;
+            boolean fit=true;
+            for(int u:new int[]{-pier,pier})if(!r.support(u,0,v)||!r.support(u,H,v))fit=false;
+            if(!fit)continue;
+            var rib=new LinkedHashMap<Pos,Stone>();
+            // Pillars with broad feet, shaft, stepped capital, springer.
+            for(int side:new int[]{-1,1}){
+                int u=side*pier;
+                for(int y=1;y<H;y++){
+                    r.put(u,y,v,y==1?CHISELED_TUFF_BRICKS:y==2||y>=H-2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    if(y<=2||y>=H-3)for(int dz2:new int[]{-1,1})r.put(u,y,v+dz2,y==2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                }
+                // Continuous side aisle wall ribs, attached to wall at
+                // the same bay station as its exterior pilaster.
+                for(int u2=pier+1;u2<=w;u2++)for(int y=H-3;y<H;y++)
+                    r.put(side*u2,y,v,y==H-3?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                if(H>=9){
+                    int y=H/2;
+                    r.put(side*(pier-1),y,v,POLISHED_DEEPSLATE);
+                    r.put(side*(pier-1),y+1,v,CHISELED_TUFF_BRICKS);
+                    r.put(side*(pier-1),y+2,v,DEEPSLATE_BRICKS);
+                }
+            }
+            // Stepped arch voussoirs, thickened in three planes. Fill
+            // to roof so each block belongs to the structural rib.
+            for(int u=-pier+1;u<pier;u++){
+                if(!r.support(u,H,v))continue;
+                int start=Math.max(4,H-1-(int)Math.round(Math.abs(u)*(H*.48-1)/pier));
+                for(int y=start;y<H;y++)r.put(u,y,v,y==start?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                for(int off:new int[]{-1,1})if(r.support(u,H,v+off))
+                    for(int y=start+1;y<H;y++)r.put(u,y,v+off,DEEPSLATE_BRICKS);
+            }
+            bays++;
+        }
+        // Framed blind/window bays. The actual opening remains untouched.
+        // Deep sill, paired jambs and moulded crown on the inside face.
+        for(int side:new int[]{-1,1})for(int v=-l+2;v<=l-2;v++){
+            int u=side*w,edge=spec.bay(v);
+            if(Math.abs(v)<=2)continue;
+            if(!r.support(u,0,v)||!r.support(u,H,v))continue;
+            boolean backed=full(blocks,r.p(u+side,2,v));
+            if(edge>=spec.pitch/2-1&&backed){
+                for(int y=1;y<H;y++)if(full(blocks,r.p(u+side,y,v)))
+                    r.put(u,y,v,y==1||y==H-2?CHISELED_TUFF_BRICKS:POLISHED_DEEPSLATE);
+            }else if(edge<=1){
+                if(backed){r.solid(u,1,v,DEEPSLATE_BRICKS);r.solid(u,2,v,POLISHED_DEEPSLATE);}
+                if(r.support(u,H,v))r.put(u,H-1,v,POLISHED_DEEPSLATE);
+            }
+        }
+        // Purpose is assigned per room, not random objects per cell.
+        // A central aisle and the door cross remain empty at every scale.
+        for(int side:new int[]{-1,1})for(int v=-l+3;v<=l-3;v+=spec.pitch){
+            if(Math.abs(v)<=3)continue;
+            int u=side*Math.max(3,w-1);
+            switch(spec.use){
+                case RESIDENCE -> {
+                    for(int k=-1;k<=1;k++)r.solid(u,1,v+k,DEEPSLATE_TILE_SLAB);
+                    r.table(u-side,v);r.niche(u,v+2);
+                }
+                case ARCHIVE -> {
+                    for(int k=-1;k<=1;k++)for(int y=1;y<=Math.min(4,H-3);y++)
+                        r.solid(u,y,v+k,y%2==0?CHISELED_STONE_BRICKS:DEEPSLATE_BRICKS);
+                    if(w>=7)r.table(u-side,v);
+                }
+                case WORKSHOP,GUARD -> {
+                    r.solid(u,1,v,POLISHED_BLACKSTONE_BRICKS);r.solid(u,2,v,ANVIL);
+                    r.solid(u,1,v+1,CAULDRON);r.table(u-side,v-1);
+                }
+                case MARKET -> {for(int k=-1;k<=1;k++)r.table(u,v+k);}
+                case CISTERN -> {for(int k=-1;k<=1;k++)r.solid(u,1,v+k,POLISHED_DEEPSLATE);}
+                case AUDIENCE,SANCTUARY -> {r.niche(u,v);r.solid(u-side,1,v,DEEPSLATE_BRICK_SLAB);}
+                case CORRIDOR -> {if(spec.bay(v)==0)r.niche(u,v);}
+            }
+        }
+        // End focal wall is architecturally framed, while the central
+        // doorway is never blocked. Side alcoves can be entered.
+        if(spec.grand()&&w>=7)for(int side:new int[]{-1,1}){
+            int u=side*(w-3),v=l-2;
+            if(!full(blocks,r.p(u,0,v)))continue;
+            for(int k=-1;k<=1;k++)r.solid(u+k,1,v,POLISHED_BLACKSTONE_BRICKS);
+            r.solid(u,2,v,CHISELED_TUFF_BRICKS);r.solid(u,3,v,CHISELED_POLISHED_BLACKSTONE);
+        }
+        // Remove unsupported decorative fragments before applying.
+        var linked=new HashSet<Pos>();var todo=new ArrayDeque<Pos>();
+        int[][] faces={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+        for(var q:add.keySet())for(var d:faces){
+            var n=new Pos(q.x()+d[0],q.y()+d[1],q.z()+d[2]);
+            if(full(blocks,n)){if(linked.add(q))todo.add(q);break;}
+        }
+        while(!todo.isEmpty()){
+            var q=todo.removeFirst();
+            for(var d:faces){var n=new Pos(q.x()+d[0],q.y()+d[1],q.z()+d[2]);
+                if(add.containsKey(n)&&linked.add(n))todo.add(n);}
+        }
+        add.keySet().retainAll(linked);
+        blocks.putAll(floor);blocks.putAll(add);
+        return add.size();
+    }
+    /** Create a genuine upper gallery by opening a long central volume
+     * in the intermediate floor. Only used in a freshly authored hall,
+     * before its circulation and other wings are assembled. */
+    static int galleryVoid(Map<Pos,Stone> b,Pos floor,int half,int length,int mid){
+        if(half<10||length<12)return 0;
+        int n=0;
+        // The narrow opening is entirely on one side of the stair core.
+        // Both long edges and end routes remain walkable.
+        for(int u=-half+5;u<=half-5;u++)for(int v=5;v<=length-5;v++){
+            if(Math.abs(u)<=4||v<=5)continue;
+            Pos p=at(floor,0,1,u,mid,v);
+            if(b.remove(p)!=null)n++;
+        }
+        return n;
+    }
+}
