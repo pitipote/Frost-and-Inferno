@@ -49,6 +49,20 @@ public final class ReferenceAcropolisPreview {
         System.out.println("V25_DUPLEX_PASS openFloorCells="+opening+" height=20");
     }
     public static void main(String[] args)throws Exception{
+        if(args.length>0&&args[0].equals("street")){
+            for(long seed:new long[]{42,57,93}){
+                var design=StreetFirstCapital.generate(seed);
+                Path out=Path.of("build/street-study",Long.toString(seed));Files.createDirectories(out);
+                PreviewExport.render(design.blocks(),out.resolve("overview.png"),"Street-first architecture study "+seed);
+                AbyssalView.exportStreetStudy(design,out);
+                try(var f=Files.newBufferedWriter(out.resolve("blocks.tsv"))){
+                    f.write("x\ty\tz\tstone\n");
+                    for(var e:design.blocks().entrySet())f.write(e.getKey().x()+"\t"+e.getKey().y()+"\t"+e.getKey().z()+"\t"+e.getValue()+"\n");
+                }
+            }
+            System.out.println("V27_STREET_STUDY_COMPLETE");
+            return;
+        }
         var field=ArchitectureLab.field();
         if(args.length>0&&args[0].equals("geology")){
             Path out=Path.of("build/geology-preview");Files.createDirectories(out);
