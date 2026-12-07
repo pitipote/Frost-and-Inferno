@@ -330,7 +330,13 @@ public final class ReferenceAcropolis {
                 Set.copyOf(rooms),Set.copyOf(foundations));
         }
     }
-    public static Design generate(int x,int y,int z,long seed){return new Builder(x,y,z).build(seed);}
+    public static Design generate(int x,int y,int z,long seed){
+        // The lab now uses the new room-piece assembly as its actual
+        // capital. Legacy is an explicit comparison option, never a
+        // silent fallback when a template fails.
+        if(Boolean.getBoolean("frostinferno.legacyAcropolis"))return new Builder(x,y,z).build(seed);
+        return TemplateCapital.generate(x,y,z,seed);
+    }
     public static SeededKingdom.Plan plan(MonumentalCavern.Field terrain){
         var profile=terrain.profile();
         int ox=profile.x(),oz=profile.z()+20;
