@@ -44,7 +44,7 @@ final class ReferenceLowerQuarter {
                     int local=(y-1)%6+1;
                     if(street&&Math.abs(x-cx)<=1&&y<=3)continue;
                     boolean corner=ex&&ez;
-                    if(!corner&&Math.floorMod(axis+2,5)==2&&local>=2&&local<=4)continue;
+                    if(!corner&&InteriorGrammar.plan(Math.max(2,(x1-x0)/2-1),Math.max(2,(z1-z0)/2-1),6,5,InteriorGrammar.Use.RESIDENCE).window(axis,local))continue;
                     put(x,y,z,corner?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                     if(street&&Math.abs(x-cx)>=2&&Math.floorMod(axis,5)==0){
                         put(x,y,z+front,local==1||local==5?CHISELED_TUFF:POLISHED_DEEPSLATE);
@@ -69,6 +69,14 @@ final class ReferenceLowerQuarter {
                     if(step<half)for(int x=a;x<=c;x++)for(int z:new int[]{z0,z1})
                         put(x,y,z,DEEPSLATE_BRICKS);
                 }
+            }
+            int half=(x1-x0)/2-1,length=(z1-z0)/2-1;
+            if(half>=2&&length>=2){
+                int first=h>=12?6:h;
+                InteriorGrammar.apply(blocks,p(cx,0,cz),0,1,
+                    InteriorGrammar.plan(half,length,first,5,style==2?InteriorGrammar.Use.WORKSHOP:InteriorGrammar.Use.RESIDENCE));
+                if(h>=12)InteriorGrammar.apply(blocks,p(cx,6,cz),0,1,
+                    InteriorGrammar.plan(half,length,h-6,5,InteriorGrammar.Use.RESIDENCE));
             }
             // An interior stair follows a side wall and opens to the floor.
             if(h>=12&&z1-z0>=6){
