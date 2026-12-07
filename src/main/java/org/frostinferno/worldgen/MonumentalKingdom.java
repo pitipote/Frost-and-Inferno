@@ -697,7 +697,7 @@ public final class MonumentalKingdom {
             city=VerticalDistricts.enrich(city,terrain,p.seed(),5);
             city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),12,true);
             city=RoyalSkyline.enrich(city,terrain);
-            city=RoyalInteriors.enrich(city,terrain);
+            // Room geometry is now authored inside each building before assembly.
             // Preserve the accepted V15 plan as a baseline. Each new
             // wave explores exits from the preceding wave, so cliff
             // neighborhoods can grow across and around a rock massif.
@@ -874,7 +874,7 @@ public final class MonumentalKingdom {
         city=RoyalSkyline.enrich(city,terrain);
         city=AgedStoneDetail.enrich(city,terrain,p.seed());
         city=CirculationPolish.enrich(city,terrain,false);
-        city=UrbanDetail.enrichNative(city,terrain);
+        // V25: avoid the old scattered-furniture finish on planned rooms.
         city=AncientRelics.enrich(city,terrain,false);
         city=CirculationPolish.finalAudit(city,terrain);
         stage("stone-detail",start);start=System.nanoTime();
