@@ -49,6 +49,19 @@ public final class ReferenceAcropolisPreview {
         System.out.println("V25_DUPLEX_PASS openFloorCells="+opening+" height=20");
     }
     public static void main(String[] args)throws Exception{
+        if(args.length>0&&args[0].equals("templates")){
+            for(long seed:new long[]{42,57,93}){
+                var d=TemplateCapital.generate(0,0,0,seed);
+                Path out=Path.of("build/template-study",Long.toString(seed));Files.createDirectories(out);
+                PreviewExport.render(d.blocks(),out.resolve("overview.png"),"V29 template capital "+seed);
+                try(var f=Files.newBufferedWriter(out.resolve("blocks.tsv"))){
+                    f.write("x\ty\tz\tstone\n");
+                    for(var e:d.blocks().entrySet())f.write(e.getKey().x()+"\t"+e.getKey().y()+"\t"+e.getKey().z()+"\t"+e.getValue()+"\n");
+                }
+            }
+            System.out.println("V29_TEMPLATE_STUDY_COMPLETE");
+            return;
+        }
         if(args.length>0&&args[0].equals("causeway")){
             var field=ArchitectureLab.field();
             var core=ReferenceAcropolis.plan(field);
