@@ -188,6 +188,11 @@ final class GrandCauseway {
             " straight=true surveyedRockFraction="+survey.buried+"/"+survey.samples);
         return Optional.of(new Result(city,List.copyOf(axis),Set.copyOf(promenade),start.z()+wall,stations.size(),15));
     }
+    static boolean reservedApproach(CityBlueprint.SurveyedCity city,Pos q){
+        var site=city.districts().getFirst().site();
+        if(Math.abs(q.x()-site.x())>9||q.z()<=site.z()+4)return false;
+        return city.geometry().blocks().get(new Pos(site.x(),site.y(),site.z()+12))==CHISELED_TUFF_BRICKS;
+    }
     static void audit(Result r,CityBlueprint.SurveyedCity finalCity,MonumentalCavern.Field t){
         var reached=Walkability.reachableCity(finalCity,t);
         if(!reached.containsAll(r.axis))throw new AssertionError("V28 grand causeway axis obstructed after city assembly");
