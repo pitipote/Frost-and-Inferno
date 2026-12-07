@@ -20,7 +20,8 @@ final class TemplateCapital {
     }
     private static final class Build{
         final int ox,oy,oz;final SplittableRandom rng;
-        final Map<Pos,Stone> blocks=new HashMap<>(),stairs=new HashMap<>();
+        Map<Pos,Stone> blocks=new HashMap<>();
+        final Map<Pos,Stone> stairs=new HashMap<>();
         final Set<Pos> stairAir=new HashSet<>(),owned=new HashSet<>(),wall=new HashSet<>(),
             openings=new HashSet<>(),floorCells=new HashSet<>(),foundations=new HashSet<>(),
             street=new HashSet<>(),roomAir=new HashSet<>(),doorFloors=new HashSet<>();
@@ -84,11 +85,10 @@ final class TemplateCapital {
                     case NAVE -> Kind.SANCTUARY;case GUARD -> Kind.WORKSHOP;
                     case RESIDENCE -> Kind.RESIDENCE;default -> Kind.ARCHIVE;
                 }:f%3==1?Kind.GUARD:f%3==2?Kind.ARCHIVE:Kind.SANCTUARY;
-                pieces.add(new Room(l.x0,l.x1,l.z0,cz-7,y,l.height,rear,false,true,false,false,variant));
+                planChambers(l,l.z0,cz-7,y,rear,false,true,variant);
                 pieces.add(new Room(l.x0,l.x1,cz-6,cz+6,y,l.height,Kind.VESTIBULE,true,true,
                     f==0&&l.side>0,f==0&&l.side<0,variant));
-                pieces.add(new Room(l.x0,l.x1,cz+7,l.z1,y,l.height,front,true,
-                    f==0&&l.side==0,false,false,variant));
+                planChambers(l,cz+7,l.z1,y,front,true,f==0&&l.side==0,variant);
                 if(f<l.floors-1)stairs(l,y);
                 for(int z:new int[]{cz-7,cz-6,cz+6,cz+7})doorFloors.add(p(cx,y,z));
                 if(f==0){
@@ -96,6 +96,25 @@ final class TemplateCapital {
                     else doorFloors.add(p(l.side>0?l.x0:l.x1,0,cz));
                 }
             }
+        }
+        void planChambers(Lot l,int z0,int z1,int y,Kind use,boolean north,boolean south,int variant){
+            int cx=(l.x0+l.x1)/2;
+            if(use==Kind.NAVE||use==Kind.SANCTUARY||use==Kind.ARCHIVE&&variant%2==0){
+                pieces.add(new Room(l.x0,l.x1,z0,z1,y,l.height,use,north,south,false,false,variant));
+                return;
+            }
+            // Small functional chambers are real enclosed volumes, joined
+            // to a central corridor by matched horizontal sockets.
+            int cz=(z0+z1)/2;
+            pieces.add(new Room(cx-3,cx+3,z0,z1,y,l.height,Kind.VESTIBULE,north,south,true,true,variant));
+            pieces.add(new Room(l.x0,cx-4,z0,z1,y,l.height,use,false,false,false,true,variant));
+            pieces.add(new Room(cx+4,l.x1,z0,z1,y,l.height,
+                use==Kind.RESIDENCE&&variant==1?Kind.WORKSHOP:use,false,false,true,false,(variant+1)%4));
+            for(int x:new int[]{cx-4,cx-3,cx+3,cx+4})doorFloors.add(p(x,y,cz));
+        }
+        boolean exterior(Room r,int x){
+            return lots.stream().anyMatch(l->r.z0>=l.z0&&r.z1<=l.z1&&r.x0>=l.x0&&r.x1<=l.x1&&
+                (x<=l.x0+1||x>=l.x1-1));
         }
         boolean portal(Room r,int x,int y,int z){
             int cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,h=y-r.y;
@@ -112,7 +131,7 @@ final class TemplateCapital {
             boolean xedge=x<=r.x0+1||x>=r.x1-1;
             boolean zedge=z<=r.z0+1||z>=r.z1-1;
             if(xedge&&zedge)return false;
-            if(!xedge)return false;
+            if(!xedge||!exterior(r,x))return false;
             int axis=z-cz,bay=Math.abs(Math.floorMod(axis+3,7)-3);
             int w=r.kind==Kind.GUARD?0:r.kind==Kind.NAVE||r.kind==Kind.SANCTUARY?2:1;
             if(h>=r.h-4)w=Math.min(w,1);
@@ -139,7 +158,9 @@ final class TemplateCapital {
                         a==2?POLISHED_BLACKSTONE_BRICKS:
                         r.kind==Kind.NAVE&&a+b==4?POLISHED_ANDESITE:
                         r.kind==Kind.SANCTUARY&&a+b==3?CHISELED_TUFF_BRICKS:
-                        a<=1&&b%5==0?CHISELED_TUFF_BRICKS:DEEPSLATE_TILES;
+                        a<=1&&b%5==0?CHISELED_TUFF_BRICKS:
+                        r.variant==1&&r.kind==Kind.ARCHIVE?DEEPSLATE_BRICKS:
+                        r.variant==2&&a+b==Math.max(3,w-3)?POLISHED_TUFF:DEEPSLATE_TILES;
                     blocks.put(q,tile);floorCells.add(q);
                 }
                 for(int y=r.y+1;y<r.y+r.h;y++){
@@ -151,7 +172,7 @@ final class TemplateCapital {
                     }
                     // Exterior reveal belongs to one wall plane;
                     // continuous inner plane remains unless a real window.
-                    if(d==0&&(x==r.x0||x==r.x1)&&Math.abs(Math.floorMod(z-cz+3,7)-3)<=1&&h>=3&&h<=r.h-3){
+                    if(d==0&&(x==r.x0||x==r.x1)&&exterior(r,x)&&Math.abs(Math.floorMod(z-cz+3,7)-3)<=1&&h>=3&&h<=r.h-3){
                         openings.add(pos);continue;
                     }
                     if(stairAir.contains(pos)||stairs.containsKey(pos))
@@ -167,8 +188,8 @@ final class TemplateCapital {
             // InteriorGrammar or AncientInteriors. Never touch the portals.
             if(r.kind!=Kind.VESTIBULE){
                 int pier=w>=13?w-4:w-3;
-                for(int z=r.z0+3;z<=r.z1-3;z+=7){
-                    if(Math.abs(z-cz)<2)continue;
+                for(int z=r.z0+3;z<=r.z1-3;z+=r.variant==2?5:7){
+                    if(Math.abs(z-cz)<2||r.west||r.east)continue;
                     for(int sign:new int[]{-1,1}){
                         int x=cx+sign*pier;
                         for(int h=1;h<r.h;h++)detail(r,x,r.y+h,z,
@@ -184,7 +205,8 @@ final class TemplateCapital {
                 // Furnish complete recessed side bays with deterministic
                 // purpose-specific groupings, not scattered single props.
                 for(int sign:new int[]{-1,1})for(int z=r.z0+3;z<=r.z1-3;z+=5){
-                    int x=cx+sign*(w-3),y=r.y;
+                    int x=cx+sign*Math.max(2,w-3),y=r.y;
+                    if(Math.abs(z-cz)<=2&&(r.west||r.east))continue;
                     if(r.kind==Kind.ARCHIVE){
                         for(int j:new int[]{-1,1})for(int h=1;h<=4;h++)detail(r,x,y+h,z+j,POLISHED_DEEPSLATE);
                         detail(r,x,y+1,z,CHISELED_STONE_BRICKS);detail(r,x,y+2,z,DEEPSLATE_TILE_SLAB);
@@ -251,7 +273,16 @@ final class TemplateCapital {
             lot(new Lot(-21,21,-66,-40,6,16,0,2,Kind.NAVE));
             for(var l:lots)planLot(l);
             stairAir.removeAll(stairs.keySet());
-            for(var r:pieces)emit(r);
+            // Each template is compiled into an independent voxel buffer.
+            // A collision is a planning failure, not an overwrite rule.
+            var assembled=blocks;
+            for(var r:pieces){
+                blocks=new HashMap<>();emit(r);
+                for(var entry:blocks.entrySet())
+                    if(assembled.putIfAbsent(entry.getKey(),entry.getValue())!=null)
+                        throw new AssertionError("Template volume overlap "+entry.getKey());
+            }
+            blocks=assembled;
             for(var l:lots)roof(l);
             for(var q:stairAir)blocks.remove(q); // reserved before emission
             blocks.putAll(stairs);
