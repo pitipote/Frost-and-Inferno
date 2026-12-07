@@ -488,6 +488,35 @@ final class AbyssalView {
             }
         }
         System.out.println("V22_CIVIC_PREVIEWS placed="+civicPlaced+" rendered="+civicViews);
+        // Inspect the placed gladiator sculptures, with genuine host rock
+        // and cave background. These are actual plan voxels, not concept art.
+        int gladiators=0;
+        for(var c:AncientRelics.monumentCenters(city.geometry().blocks())){
+            Camera best=null;
+            var target=new Vec(c.x()+.5,c.y()+31.5,c.z()+.5);
+            for(int radius:new int[]{50,65,85,110})for(int angle=0;angle<16;angle++)
+                for(int dy:new int[]{12,24,36}){
+                    double a=angle*Math.PI/8;
+                    var eye=new Vec(c.x()+Math.cos(a)*radius,c.y()+dy+.5,c.z()+Math.sin(a)*radius);
+                    if(scene.cell((int)Math.floor(eye.x),(int)Math.floor(eye.y),(int)Math.floor(eye.z))>=0)continue;
+                    var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();var up=right.cross(f).unit();
+                    int seen=0,near=0,upper=0,lower=0;
+                    for(int u=-3;u<=3;u++)for(int v=-4;v<=4;v++){
+                        var hit=scene.ray(eye,f.add(right.scale(u*.09)).add(up.scale(v*.13)).unit(),180);
+                        if(hit.distance<10)near++;
+                        else if(hit.type>0&&Math.hypot(hit.x-c.x(),hit.z-c.z())<19&&hit.y>=c.y()&&hit.y<=c.y()+63){
+                            seen++;if(hit.y>=c.y()+35)upper++;if(hit.y<=c.y()+15)lower++;
+                        }
+                    }
+                    if(near>2||seen<8||upper<2||lower<2)continue;
+                    double score=seen*3+Math.min(upper,lower)*4-near*12-Math.abs(radius-65)*.05;
+                    if(best==null||score>best.score)best=new Camera(eye,target,score);
+                }
+            if(best!=null)scene.render(best,out.resolve("gladiator-"+(++gladiators)+".png"));
+        }
+        long lights=city.geometry().blocks().values().stream().filter(m->m==Stone.LANTERN||m==Stone.SOUL_LANTERN).count();
+        if(lights!=0)throw new AssertionError("Abandoned city has active generated lanterns: "+lights);
+        System.out.println("V24_DARK_CITY_AUDIT lanterns="+lights+" monumentCenters="+AncientRelics.monumentCenters(city.geometry().blocks()).size()+" gladiatorViews="+gladiators);
         int hangingViews=0;
         for(var district:city.districts()){
             if(district.kind()!=CityPlanner.Kind.CLIFF_HOMES&&!(district.kind()==CityPlanner.Kind.TOWER&&district.site().cliff()))continue;
