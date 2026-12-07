@@ -69,6 +69,14 @@ public final class FusedCapital {
             // Towers narrow on both sides; long halls keep their full nave.
             return Math.min(stairX-7,q.inner+(y/32)*(q.form==Form.BELVEDERE?4:q.form==Form.TERRACED_COURT?2:0));
         }
+        InteriorGrammar.Plan roomPlan(Wing q,int y){
+            int outer=outerAt(q,y),in=innerAt(q,y),inset=endInset(q,y);
+            int half=Math.max(2,(outer-in)/2-2),length=Math.max(5,(q.z1-q.z0)/2-inset-2);
+            var use=q.form==Form.LONG_HALL?(y==0?InteriorGrammar.Use.AUDIENCE:InteriorGrammar.Use.ARCHIVE):
+                q.form==Form.BELVEDERE?(y==0?InteriorGrammar.Use.SANCTUARY:InteriorGrammar.Use.GUARD):
+                    y==0?InteriorGrammar.Use.WORKSHOP:InteriorGrammar.Use.RESIDENCE;
+            return InteriorGrammar.plan(half,length,8,q.form==Form.BELVEDERE?8:q.form==Form.LONG_HALL?14:10,use);
+        }
         void wing(Wing q){
             int cz=(q.z0+q.z1)/2;
             for(int y=0;y<=q.top;y++){
@@ -91,10 +99,9 @@ public final class FusedCapital {
                     boolean ex=x==x0||x==x1,ez=z==z0||z==z1;
                     if(!ex&&!ez)continue;
                     int axis=ex?z-cz:x-center;
-                    int pitch=q.form==Form.BELVEDERE?8:q.form==Form.LONG_HALL?14:10;
-                    int bay=Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2);
-                    int aperture=level<=10?pitch/2-2:level<=12?pitch/2-3:level<=14?1:0;
-                    if(!(ex&&ez)&&bay<=aperture&&level<=14)continue;
+                    var plan=roomPlan(q,y/8*8);
+                    int pitch=plan.pitch(),bay=plan.bay(axis);
+                    if(!(ex&&ez)&&plan.window(axis,y%8))continue;
                     set(x,y,z,bay>=pitch/2-1?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                     // Real deep piers and moulded shoulders in a unified
                     // dark palette. Don't lighten every structural band.
@@ -307,14 +314,22 @@ public final class FusedCapital {
                 for(int y=0;y<q.top;y+=8){
                     passage(cx-2,cx+2,cz-1,cz+3,y);
                     landings.add(p(cx,y,cz+2));
-                    AncientInteriors.compact(b,p(q.side*(q.inner+5),y,cz+5),4,
-                        y==0?AncientInteriors.Program.RESIDENCE:AncientInteriors.Program.ARCHIVE);
+                    var room=roomPlan(q,y);
+                    int center=q.side*((innerAt(q,y)+outerAt(q,y))/2);
+                    InteriorGrammar.apply(b,p(center,y,cz),0,1,room);
                 }
                 // Stair headroom is carved last, after floor and room edits.
                 stairs(cx,cz,q.top);
             }
             stairs(0,rearZ,coreTop);
-            AncientInteriors.furnish(b,p(0,0,rearZ+4),6,AncientInteriors.Program.SHRINE,true);
+            for(int y=0;y<coreTop;y+=8){
+                int shrink=Math.max(0,(y-common)/32)*2;
+                int a=Math.max(10,rx-shrink),c=Math.max(8,rz-shrink);
+                InteriorGrammar.apply(b,p(0,y,rearZ),0,1,InteriorGrammar.plan(a-2,c-2,8,10,
+                    y==0?InteriorGrammar.Use.SANCTUARY:InteriorGrammar.Use.AUDIENCE));
+            }
+            // Restore the exact stair core after the authored rooms.
+            stairs(0,rearZ,coreTop);
             var root=p(0,0,d-3);
             landings.add(p(-w+4,0,0));landings.add(p(w-4,0,0));landings.add(p(0,0,-d+3));
             return new Design(b,root,landings,wings.size(),galleries);
