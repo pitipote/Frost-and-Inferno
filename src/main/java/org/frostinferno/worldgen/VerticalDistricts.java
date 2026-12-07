@@ -25,6 +25,7 @@ public final class VerticalDistricts {
         var walking=new HashSet<Pos>();for(var p:reached)for(int y=1;y<=3;y++)walking.add(new Pos(p.x(),p.y()+y,p.z()));
         List<Candidate> candidates=new ArrayList<>();
         for(var p:reached){
+            if(GrandCauseway.reservedApproach(base,p))continue;
             if(Math.floorMod(p.x()+p.z(),7)!=0||
                Math.hypot(p.x()-palace.x(),p.z()-palace.z())<palace.radius()+24)continue;
             int local=terrain.floor(p.x(),p.z());
