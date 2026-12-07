@@ -23,10 +23,19 @@ public final class ReferenceAcropolisPreview {
                     if(!spec.window(axis,y))b.put(new Pos(x,y,z),StoneArchitecture.Stone.DEEPSLATE_BRICKS);
                 }
             }
+            var before=Walkability.reachable(b,air,new Pos(0,0,0));
             int added=InteriorGrammar.apply(b,new Pos(0,0,0),0,1,spec);
             var reached=Walkability.reachable(b,air,new Pos(0,0,0));
             for(int z=-l;z<=l;z++)if(!reached.contains(new Pos(0,0,z)))
                 throw new AssertionError("V25 room axis disconnected "+use+" z="+z);
+            for(var q:before)if(q.y()==0&&(Math.abs(q.x())>=w||Math.abs(q.z())>=l)&&!reached.contains(q))
+                throw new AssertionError("V26 blocked pre-existing boundary access "+use+" "+q);
+            int centralRoof=0;
+            for(int z=-l;z<=l;z++)for(int y=4;y<h-2;y++)
+                if(b.containsKey(new Pos(0,y,z)))centralRoof++;
+            if(use==InteriorGrammar.Use.AUDIENCE&&centralRoof>0)
+                throw new AssertionError("V26 audience nave obstructed");
+            System.out.println("V26_ROOM_ACCESS_PASS type="+use+" boundaryPreserved=true naveObstructions="+centralRoof+" added="+added);
             long lamps=b.values().stream().filter(m->m==StoneArchitecture.Stone.LANTERN||m==StoneArchitecture.Stone.SOUL_LANTERN).count();
             if(lamps!=0||added==0)throw new AssertionError("V25 room not authored "+use);
             System.out.println("V25_GRAMMAR_PASS type="+use+" height="+h+" windowTier="+spec.windowTier()+" authored="+added+" reachable="+reached.size());
