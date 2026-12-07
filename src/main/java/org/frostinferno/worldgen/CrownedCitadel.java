@@ -160,8 +160,9 @@ public final class CrownedCitadel {
                 if(!reached.contains(q))return Optional.empty();
             var original=new HashMap<>(blocks);
             for(int side:new int[]{-1,1})for(int y:new int[]{0,12,24})
-                AncientInteriors.furnish(blocks,p(side*c,y,0),rr-1,
-                    y==0?AncientInteriors.Program.GUARD:AncientInteriors.Program.SHRINE,false);
+                InteriorGrammar.apply(blocks,p(side*c,y,0),0,1,
+                    InteriorGrammar.plan(Math.max(2,rr*2/3-1),Math.max(2,rr*2/3-1),12,7,
+                        y==0?InteriorGrammar.Use.GUARD:InteriorGrammar.Use.SANCTUARY));
             if(!Walkability.reachable(blocks,empty,p(0,0,0)).containsAll(landings)){
                 blocks.clear();blocks.putAll(original);
             }
