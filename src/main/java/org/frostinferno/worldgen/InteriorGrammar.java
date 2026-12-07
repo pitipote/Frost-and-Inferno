@@ -38,7 +38,8 @@ final class InteriorGrammar {
             return true;
         }
         boolean grand(){return use==Use.AUDIENCE||use==Use.SANCTUARY;}
-        boolean partition(int v){return length>=12&&Math.abs(v)>=7&&Math.abs(v)<=length-4&&bay(v)==pitch/2&&(use==Use.RESIDENCE||use==Use.ARCHIVE||use==Use.GUARD||use==Use.WORKSHOP);}
+        boolean rib(int v){return Math.floorMod(v+pitch/2,pitch)==0;}
+        boolean partition(int v){return length>=12&&Math.abs(v)>=7&&Math.abs(v)<=length-4&&rib(v)&&(use==Use.RESIDENCE||use==Use.ARCHIVE||use==Use.GUARD||use==Use.WORKSHOP);}
     }
     static Plan plan(int width,int length,int height,int pitch,Use use){return new Plan(width,length,height,pitch,use);}
     static boolean full(Map<Pos,Stone> b,Pos p){Stone m=b.get(p);return m!=null&&m.fullCube();}
@@ -85,9 +86,9 @@ final class InteriorGrammar {
         }
         // Three-dimensional bay rhythm, coordinated with facade axis.
         // Leave the central 5-wide nave and both cross-axis doors clear.
-        int pier=w>=8?w-3:w-1,bays=0;
+        int pier=w>=9&&spec.grand()?w-3:w,bays=0;
         for(int v=-l+2;v<=l-2;v++){
-            if(spec.bay(v)!=spec.pitch/2||Math.abs(v)<3)continue;
+            if(!spec.rib(v)||Math.abs(v)<3)continue;
             boolean fit=true;
             for(int u:new int[]{-pier,pier})if(!r.support(u,0,v)||r.roof(u,v)<0)fit=false;
             if(!fit)continue;
@@ -96,31 +97,37 @@ final class InteriorGrammar {
                 int u=side*pier;
                 for(int y=1;y<r.roof(u,v);y++){
                     r.put(u,y,v,y==1?CHISELED_TUFF_BRICKS:y==2||y>=H-2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
-                    if(y<=2||y>=H-3)for(int dz2:new int[]{-1,1})r.put(u,y,v+dz2,y==2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    if(y==1||y==H-2)for(int dz2:new int[]{-1,1})
+                        r.put(u,y,v+dz2,y==1?DEEPSLATE_BRICK_SLAB:DEEPSLATE_TILES);
+                    if(y==2||y==H-3)r.put(side*(pier-1),y,v,
+                        y==2?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICK_SLAB);
                 }
                 // Continuous side aisle wall ribs, attached to wall at
                 // the same bay station as its exterior pilaster.
                 for(int u2=pier+1;u2<=w;u2++)for(int y=H-3;y<H;y++)
                     r.put(side*u2,y,v,y==H-3?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                 if(H>=9){
-                    int y=H/2;
-                    r.put(side*(pier-1),y,v,POLISHED_DEEPSLATE);
-                    r.put(side*(pier-1),y+1,v,CHISELED_TUFF_BRICKS);
-                    r.put(side*(pier-1),y+2,v,DEEPSLATE_BRICKS);
+                    int y=H-4;
+                    r.put(side*(pier-1),y,v,DEEPSLATE_BRICKS);
+                    r.put(side*(pier-1),y-1,v,DEEPSLATE_BRICK_SLAB);
+                    if(w>=7)r.put(side*(pier-2),y+1,v,POLISHED_DEEPSLATE);
                 }
             }
             // Stepped arch voussoirs, thickened in three planes. Fill
             // to roof so each block belongs to the structural rib.
             for(int u=-pier+1;u<pier;u++){
                 if(r.roof(u,v)<0)continue;
-                int start=Math.max(4,H-1-(int)Math.round(Math.abs(u)*(H*.48-1)/pier));
+                double t=Math.abs(u)/(double)pier;
+                int start=Math.max(4,H-1-(int)Math.round(Math.pow(t,1.8)*Math.min(5,H*.32)));
                 for(int y=start;y<r.roof(u,v);y++)r.put(u,y,v,y==start?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
-                for(int off:new int[]{-1,1})if(r.roof(u,v+off)>0)
-                    for(int y=start+1;y<r.roof(u,v+off);y++)r.put(u,y,v+off,DEEPSLATE_BRICKS);
+                // Only a shallow moulded edge, never three solid arch
+                // planes merging into an enormous transverse barrier.
+                if(r.roof(u,v-1)>0&&start+1<r.roof(u,v-1))
+                    r.put(u,start+1,v-1,DEEPSLATE_BRICK_SLAB);
             }
             // Secondary rooms are separated by substantial transverse
             // screens. Three doorways connect the nave and both side aisles.
-            if(spec.partition(v)){
+            if(spec.partition(v)&&Math.floorMod(v+spec.pitch/2,spec.pitch*2)==0){
                 for(int u=-w;u<=w;u++){
                     int sideDoor=Math.abs(Math.abs(u)-Math.max(3,w-2));
                     for(int y=1;y<H;y++){
@@ -145,8 +152,12 @@ final class InteriorGrammar {
                 for(int y=1;y<H;y++)if(full(blocks,r.p(u+side,y,v)))
                     r.put(u,y,v,y==1||y==H-2?CHISELED_TUFF_BRICKS:POLISHED_DEEPSLATE);
             }else if(edge<=1){
-                if(backed){r.solid(u,1,v,DEEPSLATE_BRICKS);r.solid(u,2,v,POLISHED_DEEPSLATE);}
-                if(r.support(u,H,v))r.put(u,H-1,v,POLISHED_DEEPSLATE);
+                if(backed){
+                    r.solid(u,1,v,DEEPSLATE_BRICKS);
+                    r.solid(u,2,v,DEEPSLATE_TILE_SLAB);
+                }
+                // A dark recessed window remains open behind its sill.
+                if(r.support(u,H,v))r.put(u,H-1,v,DEEPSLATE_BRICK_SLAB);
             }
         }
         // Purpose is assigned per room, not random objects per cell.
@@ -173,6 +184,21 @@ final class InteriorGrammar {
                 case AUDIENCE,SANCTUARY -> {r.niche(u,v);r.solid(u-side,1,v,DEEPSLATE_BRICK_SLAB);}
                 case CORRIDOR -> {if(spec.bay(v)==0)r.niche(u,v);}
             }
+        }
+        // Continuous, shallow wall panels: corners of a recessed bay
+        // are picked out in chiseled masonry, while the actual window
+        // opening remains entirely intact.
+        for(int side:new int[]{-1,1})for(int v=-l+1;v<l;v++){
+            if(Math.abs(v)<=2)continue;
+            int u=side*w,phase=spec.bay(v);
+            if(!r.support(u,0,v))continue;
+            for(int y:new int[]{1,H-2,H-1}){
+                if(y<=0||!full(blocks,r.p(u+side,y,v)))continue;
+                r.put(u,y,v,y==1?DEEPSLATE_BRICK_SLAB:
+                    phase==0?CHISELED_POLISHED_BLACKSTONE:POLISHED_DEEPSLATE);
+            }
+            if(H>=8&&phase==0&&full(blocks,r.p(u+side,H/2,v)))
+                r.put(u,H/2,v,CHISELED_TUFF_BRICKS);
         }
         // Small domestic rooms get wall-aligned recessed stone rests
         // and a table at separate corners, not a scaled-down palace.
@@ -204,6 +230,59 @@ final class InteriorGrammar {
             var q=todo.removeFirst();
             for(var d:faces){var n=new Pos(q.x()+d[0],q.y()+d[1],q.z()+d[2]);
                 if(add.containsKey(n)&&linked.add(n))todo.add(n);}
+        }
+        add.keySet().retainAll(linked);
+        // Keep pre-existing access lanes, including side doors and stairs.
+        // Work in the room envelope, not the entire city map.
+        var local=new HashMap<Pos,Stone>();
+        for(int u=-w-2;u<=w+2;u++)for(int v=-l-2;v<=l+2;v++)
+            for(int y=-2;y<=H+roofExtra+2;y++){
+                var q=r.p(u,y,v);var m=blocks.get(q);if(m!=null)local.put(q,m);
+            }
+        var air=(CaveSurvey.Terrain)(x,y,z)->CaveSurvey.Material.AIR;
+        var before=Walkability.reachable(local,air,c);
+        if(!before.isEmpty()){
+            var after=new HashMap<>(local);after.putAll(add);
+            var reached=Walkability.reachable(after,air,c);
+            // Existing walkable portals must remain reachable. Restore
+            // only offending modules, not the deliberately patterned floor.
+            var lost=new ArrayList<Pos>();
+            for(var q:before){
+                int du=-(q.x()-c.x())*dz+(q.z()-c.z())*dx;
+                int dv=(q.x()-c.x())*dx+(q.z()-c.z())*dz;
+                if(q.y()==c.y()&&(Math.abs(du)>=w||Math.abs(dv)>=l)&&!reached.contains(q))lost.add(q);
+            }
+            if(!lost.isEmpty()){
+                // Clear a two-high, three-wide path to the threatened
+                // boundary by removing additions only, never shell blocks.
+                for(var q:lost){
+                    int du=-(q.x()-c.x())*dz+(q.z()-c.z())*dx;
+                    int dv=(q.x()-c.x())*dx+(q.z()-c.z())*dz;
+                    for(int i=0;i<=Math.max(Math.abs(du),Math.abs(dv));i++){
+                        int n=Math.max(1,Math.max(Math.abs(du),Math.abs(dv)));
+                        int u=(int)Math.round(du*i/(double)n),v=(int)Math.round(dv*i/(double)n);
+                        for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++)for(int y=1;y<=3;y++)
+                            add.remove(r.p(u+a,y,v+b));
+                    }
+                }
+                after.clear();after.putAll(local);after.putAll(add);
+                if(!Walkability.reachable(after,air,c).containsAll(lost))add.clear();
+            }
+        }
+        // Removing a pier may disconnect its ornament. Recheck attachment
+        // using the surviving voxel set, not the earlier proposal.
+        linked.clear();todo.clear();
+        for(var q:add.keySet())for(var d:faces){
+            if(full(blocks,new Pos(q.x()+d[0],q.y()+d[1],q.z()+d[2]))){
+                if(linked.add(q))todo.add(q);break;
+            }
+        }
+        while(!todo.isEmpty()){
+            var q=todo.removeFirst();
+            for(var d:faces){
+                var n=new Pos(q.x()+d[0],q.y()+d[1],q.z()+d[2]);
+                if(add.containsKey(n)&&linked.add(n))todo.add(n);
+            }
         }
         add.keySet().retainAll(linked);
         blocks.putAll(floor);blocks.putAll(add);
