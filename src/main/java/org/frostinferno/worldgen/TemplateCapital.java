@@ -52,7 +52,7 @@ final class TemplateCapital {
         void stairs(Lot l,int base){
             int cx=(l.x0+l.x1)/2,cz=(l.z0+l.z1)/2;
             int side=l.height/4;
-            int sx=cx+5,sz=cz+(side==4?0:1);
+            int sx=cx+5,sz=cz-2;
             if(l.side>0)sx=cx+5;
             if(l.side<0)sx=cx-5-side;
             for(int k=0;k<=l.height;k++){
@@ -73,8 +73,29 @@ final class TemplateCapital {
                 // tread to its predecessor. Full-height columns on an
                 // upper flight would bury the previous flight's headroom.
                 if(k>0)stairs.putIfAbsent(p(x,base+k-1,z),DEEPSLATE_BRICKS);
+                // Outside companion lane and square corner landings.
+                // The inner lane remains the certified reference path.
+                int[] dx={0,1,0,-1},dz={-1,0,1,0};
+                var offsets=new ArrayList<int[]>();offsets.add(new int[]{dx[edge],dz[edge]});
+                if(k%side==0){
+                    int previous=(edge+3)%4;
+                    if(k==l.height)previous=0;
+                    offsets.add(new int[]{dx[previous],dz[previous]});
+                    offsets.add(new int[]{dx[edge]+dx[previous],dz[edge]+dz[previous]});
+                }
+                for(var off:offsets){
+                    Pos extra=p(x+off[0],base+k,z+off[1]);
+                    stairs.put(extra,k%side==0?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+                    if(k>0)stairs.putIfAbsent(p(x+off[0],base+k-1,z+off[1]),DEEPSLATE_BRICKS);
+                    for(int h=1;h<=3;h++)stairAir.add(p(x+off[0],base+k+h,z+off[1]));
+                }
                 if(k==0||k==l.height)landings.add(tread);
             }
+            // Central carved newel, continuously supported from floor
+            // to floor and kept outside both walking lanes.
+            for(int h=1;h<l.height;h++)stairs.put(p(sx+1,base+h,sz+1),
+                h==1||h==l.height-1?CHISELED_TUFF_BRICKS:
+                h==2||h==l.height-2?POLISHED_DEEPSLATE:POLISHED_BASALT);
         }
         void planLot(Lot l){
             int cz=(l.z0+l.z1)/2,cx=(l.x0+l.x1)/2;
