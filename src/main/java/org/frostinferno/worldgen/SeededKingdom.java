@@ -24,7 +24,34 @@ public final class SeededKingdom {
         Fragment freeze(){return new Fragment(new CityBlueprint.Piece(blocks,clear,anchors),
             new CityBlueprint.RockWorks(cuts,replacements,shell));}
     }
+    /** The Silent Crown is abandoned: no working artificial light.
+     * Remove both types of lantern from every final blueprint, including
+     * the civic, residential, native and reference generation paths.
+     * Retain the masonry brackets, pedestals and empty light niches. */
+    static CityBlueprint.SurveyedCity extinguish(CityBlueprint.SurveyedCity city){
+        var lights=city.geometry().blocks().entrySet().stream().filter(e->
+            e.getValue()==StoneArchitecture.Stone.LANTERN||e.getValue()==StoneArchitecture.Stone.SOUL_LANTERN)
+            .map(Map.Entry::getKey).toList();
+        if(lights.isEmpty())return city;
+        var blocks=new HashMap<>(city.geometry().blocks());
+        var clear=new HashSet<>(city.geometry().clearance());
+        var cuts=new HashSet<>(city.rockWorks().excavations());
+        var replacements=new HashSet<>(city.rockWorks().replacements());
+        for(var q:lights){
+            blocks.remove(q);
+            // A lamp previously substituted for geological rock must
+            // become an explicitly excavated empty niche, not refill.
+            if(replacements.remove(q)){cuts.add(q);clear.remove(q);}
+            else clear.add(q);
+        }
+        clear.removeAll(cuts);
+        System.out.println("V24_DARK_CITY removedLightBlocks="+lights.size()+" activeArtificialLights=0");
+        return new CityBlueprint.SurveyedCity(city.districts(),city.routes(),
+            new CityBlueprint.Piece(blocks,clear,city.geometry().anchors()),
+            new CityBlueprint.RockWorks(cuts,replacements,city.rockWorks().retainedShell()));
+    }
     public static Plan partition(MegacaveField.Cavern cave,CityBlueprint.SurveyedCity city) {
+        city=extinguish(city);
         Map<ChunkKey,Part> parts=new HashMap<>();
         java.util.function.Function<Pos,Part> at=p->parts.computeIfAbsent(key(p),k->new Part());
         city.geometry().blocks().forEach((p,s)->at.apply(p).blocks.put(p,s));
