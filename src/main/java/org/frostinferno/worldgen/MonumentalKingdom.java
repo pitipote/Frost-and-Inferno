@@ -572,10 +572,13 @@ public final class MonumentalKingdom {
      * house generator as survival, but never replace the central study. */
     static SeededKingdom.Plan referenceLowerCity(SeededKingdom.Plan core,MonumentalCavern.Field terrain){
         try(var audit=Walkability.session()){
-            var base=core.city();var b=new Builder(terrain);b.referenceStyle=true;
+            var original=core.city();
+            var approach=GrandCauseway.build(original,terrain).orElseThrow(()->new IllegalStateException("No safe straight front causeway fits the reference geology"));
+            var base=approach.city();var b=new Builder(terrain);b.referenceStyle=true;
             b.merge(base.geometry());b.districts.addAll(base.districts());b.routes.addAll(base.routes());
             var root=base.districts().getFirst().site();
-            var reached=Walkability.reachableCity(base,terrain);
+            // Outer districts may not use the monumental approach as a side-road hub.
+            var reached=Walkability.reachableCity(original,terrain);
             // Real reachable edge exits, not imaginary connection points.
             for(int[] edge:new int[][]{{-84,-30},{86,-30},{0,0},{-62,-74},{66,-71},{-62,5},{66,6}}){
                 var q=new Pos(root.x()+edge[0],root.y(),root.z()+edge[1]);
@@ -597,6 +600,7 @@ public final class MonumentalKingdom {
                     double a=offset+i*6.283185307/n;
                     int x=p.x()+(int)Math.round(radius*Math.cos(a)),z=p.z()+(int)Math.round(radius*.77*Math.sin(a));
                     if(Math.abs(x-p.x())<95&&z-p.z()>-59&&z-p.z()<65)continue;
+                    if(Math.abs(x-root.x())<35&&z>root.z()+4)continue;
                     int y=terrain.floor(x,z);
                     if(y==Integer.MAX_VALUE||y>=root.y()+3)continue;
                     options.add(new Option(x,z,Math.abs(y-root.y()+15)+radius*.15+rng.nextDouble(0,15)));
@@ -626,6 +630,7 @@ public final class MonumentalKingdom {
             // positions missed by the sparse radial outer-city survey.
             for(int x=-190;x<=190;x+=12)for(int z=-160;z<=185;z+=12){
                 if(Math.abs(x)<85&&z>-65&&z<60)continue;
+                if(Math.abs(p.x()+x-root.x())<35&&p.z()+z>root.z()+4)continue;
                 int xx=p.x()+x,zz=p.z()+z,y=terrain.floor(xx,zz);
                 if(y!=Integer.MAX_VALUE)civicSites.add(new int[]{xx,zz,y});
             }
@@ -645,7 +650,7 @@ public final class MonumentalKingdom {
             // Keep the old west/east landmarks, but survey the fore and
             // rear ravines and diagonal shelves as independent sectors.
             // Every accepted building must still fit and connect.
-            for(int[] target:new int[][]{{-169,-42},{182,64},{0,155},{0,-155},
+            for(int[] target:new int[][]{{-169,-42},{182,64},{-65,155},{0,-155},
                 {-110,125},{105,-125},{110,125},{-105,-125}}){
                 boolean accepted=false;
                 for(int offset:new int[]{0,-12,12,-24,24}){
@@ -714,6 +719,7 @@ public final class MonumentalKingdom {
             city=UrbanDetail.enrich(city,terrain);
             city=AncientRelics.enrich(city,terrain,true);
             city=CirculationPolish.finalAudit(city,terrain);
+            GrandCauseway.audit(approach,city,terrain);
             System.out.println("REFERENCE_LOWER_CITY houses="+lower+" totalDistricts="+city.districts().size());
             return SeededKingdom.partition(p.cavern(),city);
         }
