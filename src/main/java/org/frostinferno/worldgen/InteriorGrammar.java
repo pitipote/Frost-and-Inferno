@@ -24,6 +24,7 @@ final class InteriorGrammar {
         }
         boolean window(int axis,int y){return bay(axis)<=aperture(y);}
         boolean grand(){return use==Use.AUDIENCE||use==Use.SANCTUARY;}
+        boolean partition(int v){return length>=12&&Math.abs(v)>=7&&Math.abs(v)<=length-4&&bay(v)==pitch/2&&(use==Use.RESIDENCE||use==Use.ARCHIVE||use==Use.GUARD||use==Use.WORKSHOP);}
     }
     static Plan plan(int width,int length,int height,int pitch,Use use){return new Plan(width,length,height,pitch,use);}
     static boolean full(Map<Pos,Stone> b,Pos p){Stone m=b.get(p);return m!=null&&m.fullCube();}
@@ -98,6 +99,20 @@ final class InteriorGrammar {
                 for(int y=start;y<H;y++)r.put(u,y,v,y==start?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                 for(int off:new int[]{-1,1})if(r.support(u,H,v+off))
                     for(int y=start+1;y<H;y++)r.put(u,y,v+off,DEEPSLATE_BRICKS);
+            }
+            // Secondary rooms are separated by substantial transverse
+            // screens. Three doorways connect the nave and both side aisles.
+            if(spec.partition(v)){
+                for(int u=-w;u<=w;u++){
+                    int sideDoor=Math.abs(Math.abs(u)-Math.max(3,w-2));
+                    for(int y=1;y<H;y++){
+                        boolean portal=Math.abs(u)<=2&&y<=4||w>=7&&sideDoor<=1&&y<=3;
+                        if(portal)continue;
+                        if(!r.support(u,0,v)||!r.support(u,H,v))continue;
+                        r.put(u,y,v,y==1||y==H-2?POLISHED_DEEPSLATE:
+                            Math.abs(u)==3&&y==4?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
+                    }
+                }
             }
             bays++;
         }
@@ -177,6 +192,15 @@ final class InteriorGrammar {
             if(Math.abs(u)<=4||v<=5)continue;
             Pos p=at(floor,0,1,u,mid,v);
             if(b.remove(p)!=null)n++;
+        }
+        for(int u=-half+4;u<=half-4;u++)for(int v=5;v<=length-4;v++){
+            Pos p=at(floor,0,1,u,mid,v);
+            if(!full(b,p))continue;
+            boolean edge=false;
+            for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}})
+                if(!full(b,at(floor,0,1,u+d[0],mid,v+d[1])))edge=true;
+            Pos above=at(floor,0,1,u,mid+1,v);
+            if(edge&&Math.abs(u)>3&&v>5)b.putIfAbsent(above,DEEPSLATE_BRICK_WALL);
         }
         return n;
     }
