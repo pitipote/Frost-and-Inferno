@@ -14,7 +14,7 @@ final class InteriorGrammar {
     enum Use { AUDIENCE, SANCTUARY, ARCHIVE, GUARD, WORKSHOP, RESIDENCE, CORRIDOR, MARKET, CISTERN }
     record Plan(int width,int length,int height,int pitch,Use use){
         Plan{
-            if(width<5||length<5||height<5||pitch<5)throw new IllegalArgumentException("Invalid room proportions");
+            if(width<2||length<5||height<5||pitch<5)throw new IllegalArgumentException("Invalid room proportions");
         }
         int bay(int axis){return Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2);}
         int aperture(int y){
@@ -135,7 +135,7 @@ final class InteriorGrammar {
         // A central aisle and the door cross remain empty at every scale.
         for(int side:new int[]{-1,1})for(int v=-l+3;v<=l-3;v+=spec.pitch){
             if(Math.abs(v)<=3)continue;
-            int u=side*Math.max(3,w-1);
+            int u=side*Math.max(2,w-1);
             switch(spec.use){
                 case RESIDENCE -> {
                     for(int k=-1;k<=1;k++)r.solid(u,1,v+k,DEEPSLATE_TILE_SLAB);
@@ -186,21 +186,33 @@ final class InteriorGrammar {
     static int galleryVoid(Map<Pos,Stone> b,Pos floor,int half,int length,int mid){
         if(half<10||length<12)return 0;
         int n=0;
-        // The narrow opening is entirely on one side of the stair core.
-        // Both long edges and end routes remain walkable.
-        for(int u=-half+5;u<=half-5;u++)for(int v=5;v<=length-5;v++){
-            if(Math.abs(u)<=4||v<=5)continue;
-            Pos p=at(floor,0,1,u,mid,v);
-            if(b.remove(p)!=null)n++;
-        }
-        for(int u=-half+4;u<=half-4;u++)for(int v=5;v<=length-4;v++){
-            Pos p=at(floor,0,1,u,mid,v);
-            if(!full(b,p))continue;
-            boolean edge=false;
-            for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}})
-                if(!full(b,at(floor,0,1,u+d[0],mid,v+d[1])))edge=true;
-            Pos above=at(floor,0,1,u,mid+1,v);
-            if(edge&&Math.abs(u)>3&&v>5)b.putIfAbsent(above,DEEPSLATE_BRICK_WALL);
+        // A whole rectangular opening must be clear of columns, stairs,
+        // upper furnishings and lower arch springers. No isolated holes.
+        for(int side:new int[]{-1,1}){
+            int bestV=0,bestU=0,bestW=0,bestL=0,bestArea=0;
+            for(int u=5;u<=half-7;u++)for(int v=5;v<=length-8;v++)
+                for(int ww=3;ww<=Math.min(7,half-4-u);ww++)for(int ll=4;ll<=Math.min(10,length-4-v);ll++){
+                    if(ww*ll<=bestArea)continue;
+                    boolean ok=true;
+                    for(int i=-1;i<=ww&&ok;i++)for(int j=-1;j<=ll;j++){
+                        Pos p=at(floor,0,1,side*(u+i),mid,v+j);
+                        if(!full(b,p)){ok=false;break;}
+                        if(i<0||i==ww||j<0||j==ll)continue;
+                        for(int h=-3;h<=3;h++)if(h!=0&&b.containsKey(at(floor,0,1,side*(u+i),mid+h,v+j))){ok=false;break;}
+                    }
+                    if(ok){bestU=u;bestV=v;bestW=ww;bestL=ll;bestArea=ww*ll;}
+                }
+            if(bestArea<12)continue;
+            for(int i=-1;i<=bestW;i++)for(int j=-1;j<=bestL;j++){
+                int u=side*(bestU+i),v=bestV+j;
+                if(i>=0&&i<bestW&&j>=0&&j<bestL){
+                    b.remove(at(floor,0,1,u,mid,v));n++;
+                }else if(i==-1||i==bestW||j==-1||j==bestL){
+                    // Railing on the rim; retain a separate circulation
+                    // strip on all four sides outside the opening.
+                    b.putIfAbsent(at(floor,0,1,u,mid+1,v),DEEPSLATE_BRICK_WALL);
+                }
+            }
         }
         return n;
     }
