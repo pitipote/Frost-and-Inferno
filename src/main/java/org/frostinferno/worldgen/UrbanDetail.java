@@ -28,6 +28,8 @@ final class UrbanDetail {
         final Map<Region,Integer> roomUse=new HashMap<>();
         final Set<Pos> lampBases=new HashSet<>(),acceptedAffected=new HashSet<>();
         final List<Map<Pos,Stone>> authoredSets=new ArrayList<>();
+        final List<String> authoredPrograms=new ArrayList<>();
+        int interiorRoomLimit=Integer.MAX_VALUE;
         final Map<Pos,String> fixtureGroup=new HashMap<>();
         final Set<Pos> acceptedDetails=new HashSet<>();
         int wallBays,rails,lamps,benches,repairedGaps,roomSets;
@@ -129,7 +131,7 @@ final class UrbanDetail {
                 }
             }
             if(phase==2||phase==3){
-                int use=roomUse.computeIfAbsent(region(b.floor),k->Math.floorMod(k.x*31+k.y*17+k.z*13,5));
+                int use=roomUse.getOrDefault(region(b.floor),0);
                 // Built-in furnishing sits against a measured solid wall
                 // and is restricted to rooms with ample adjacent aisle.
                 boolean aisle=true;
@@ -244,67 +246,175 @@ final class UrbanDetail {
         }
         // Full furniture arrangements use measured wall runs, not an
         // arbitrary grid of furniture in the middle of circulation.
+        enum Program { RESIDENCE, ARCHIVE, WORKSHOP, SHRINE, CEREMONIAL, GUARD }
+        Program program(Pos q,int height,int width,int depth){
+            var royal=old.districts().getFirst().site();
+            var district=old.districts().stream().min(Comparator.comparingDouble(d->{
+                var a=d.site();return Math.hypot(q.x()-a.x(),q.z()-a.z())+
+                    Math.abs(q.y()-a.y())*.45;
+            })).orElseThrow();
+            if(district.kind()==CityPlanner.Kind.GATE)return Program.GUARD;
+            if(district.kind()==CityPlanner.Kind.CLIFF_HOMES||district.kind()==CityPlanner.Kind.RESIDENCES)
+                return Program.RESIDENCE;
+            double near=Math.hypot(q.x()-royal.x(),q.z()-royal.z());
+            // Use room dimensions and urban function rather than a
+            // coordinate lottery which mixes workshops with shrines.
+            if(near<42&&height>=8&&width>=7)return Program.CEREMONIAL;
+            if(height>=9&&width>=7)return Program.SHRINE;
+            if(height>=7&&depth>=4)return Program.ARCHIVE;
+            if(q.y()<royal.y()-12&&height>=6)return Program.WORKSHOP;
+            return Program.RESIDENCE;
+        }
         void roomSets(){
             var claimed=new HashSet<Region>();
             for(var q:oldWalk.stream().sorted(ORDER).toList()){
+                if(roomSets>=interiorRoomLimit)break;
                 var region=region(q);
                 if(claimed.contains(region)||roof(q)<5||protectedFloor(q))continue;
+                boolean done=false;
                 for(var d:D){
-                    if(!enclosed(q,d[0],d[1]))continue;
+                    if(done||!enclosed(q,d[0],d[1]))continue;
                     int dx=d[0],dz=d[1],tx=-dz,tz=dx;
-                    boolean fits=true;
-                    for(int u=-2;u<=2&&fits;u++)for(int v=0;v<=3;v++){
-                        var a=p(q,tx*u-dx*v,0,tz*u-dz*v);
-                        if(!oldWalk.contains(a)||roof(a)<5||protectedFloor(a)||
-                            (v==0&&!enclosed(a,dx,dz))){fits=false;break;}
+                    for(int half:new int[]{3,2}){
+                        int depth=half==3?4:3;
+                        int ceiling=12;boolean fits=true;
+                        for(int u=-half;u<=half&&fits;u++)for(int v=0;v<=depth;v++){
+                            var a=p(q,tx*u-dx*v,0,tz*u-dz*v);
+                            int h=roof(a);
+                            if(!oldWalk.contains(a)||h<5||
+                                v==0&&(protectedFloor(a)||!enclosed(a,dx,dz))){fits=false;break;}
+                            ceiling=Math.min(ceiling,h);
+                        }
+                        if(!fits)continue;
+                        Program use=program(q,ceiling,half*2+1,depth);
+                        var group=new LinkedHashMap<Pos,Stone>();
+                        var pattern=new LinkedHashMap<Pos,Stone>();
+                        class BayRoom{
+                            Pos at(int u,int h,int v){return p(q,tx*u-dx*v,h,tz*u-dz*v);}
+                            void put(int u,int h,int v,Stone m){group.put(at(u,h,v),m);}
+                            void floor(int u,int v,Stone m){pattern.put(at(u,0,v),m);}
+                            void lamp(int u,int v){put(u,1,v,POLISHED_BLACKSTONE_BRICKS);
+                                put(u,2,v,CHISELED_TUFF_BRICKS);put(u,3,v,LANTERN);}
+                            void bench(int u,int v){put(u,1,v,DEEPSLATE_TILE_SLAB);}
+                            void counter(int u,int v){put(u,1,v,POLISHED_DEEPSLATE);
+                                put(u,2,v,STONE_BRICK_SLAB);}
+                        }
+                        var room=new BayRoom();
+                        // Entire recessed wall composition: projecting
+                        // piers with plinths, capitals, layered arch and
+                        // a lit alcove. Leave a continuous clear aisle.
+                        for(int side:new int[]{-1,1}){
+                            int u=side*half;
+                            for(int y=1;y<=ceiling-1;y++)
+                                room.put(u,y,0,y==1||y==ceiling-2?CHISELED_STONE_BRICKS:
+                                    y==2||y==ceiling-1?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                            if(ceiling>=7){
+                                room.put(u,ceiling-2,1,POLISHED_DEEPSLATE);
+                                room.put(u,ceiling-1,1,DEEPSLATE_BRICKS);
+                            }
+                        }
+                        for(int u=-half+1;u<half;u++){
+                            int spring=Math.max(4,ceiling-1-(Math.abs(u)==half-1?2:0));
+                            for(int y=spring;y<ceiling;y++)
+                                room.put(u,y,0,y==spring?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                        }
+                        // Function-specific furnishings all share a single
+                        // composition, with their backs to the real wall.
+                        switch(use){
+                            case CEREMONIAL -> {
+                                for(int u=-1;u<=1;u++)room.put(u,1,0,POLISHED_BLACKSTONE_BRICKS);
+                                room.put(0,2,0,CHISELED_TUFF_BRICKS);
+                                room.put(0,3,0,CHISELED_POLISHED_BLACKSTONE);
+                                room.lamp(-half+1,1);room.lamp(half-1,1);
+                                if(half==3){room.bench(-2,3);room.bench(2,3);}
+                            }
+                            case SHRINE -> {
+                                for(int u=-1;u<=1;u++)room.put(u,1,0,CHISELED_STONE_BRICKS);
+                                room.put(0,2,0,CHISELED_TUFF);room.put(0,3,0,SOUL_LANTERN);
+                                room.bench(-half+1,2);room.bench(half-1,2);
+                            }
+                            case ARCHIVE -> {
+                                for(int u=-half+1;u<half;u++)for(int y=1;y<=Math.min(3,ceiling-3);y++)
+                                    room.put(u,y,0,y%2==0?CHISELED_STONE_BRICKS:POLISHED_DEEPSLATE);
+                                room.counter(-half+1,2);
+                                if(half==3)room.counter(half-1,2);
+                            }
+                            case WORKSHOP,GUARD -> {
+                                room.put(-1,1,0,POLISHED_BLACKSTONE_BRICKS);room.put(-1,2,0,ANVIL);
+                                room.put(1,1,0,STONE_BRICKS);room.put(1,2,0,CAULDRON);
+                                room.counter(0,0);
+                                if(half==3){room.bench(-2,2);room.bench(2,2);}
+                            }
+                            case RESIDENCE -> {
+                                // Built-in stone couch with backing, a
+                                // table and a matching lit wall niche.
+                                for(int u=-1;u<=1;u++){room.put(u,1,0,DEEPSLATE_BRICKS);
+                                    room.put(u,2,0,DEEPSLATE_TILE_SLAB);}
+                                room.counter(0,2);
+                                if(half==3)room.lamp(2,1);
+                            }
+                        }
+                        for(int u=-half;u<=half;u++)for(int v=0;v<=depth;v++){
+                            Stone m=Math.abs(u)==half||v==depth?POLISHED_BLACKSTONE_BRICKS:
+                                use==Program.CEREMONIAL&&Math.abs(u)<=1?POLISHED_ANDESITE:
+                                use==Program.ARCHIVE&&v==1?CHISELED_TUFF_BRICKS:
+                                Math.abs(u)+v==half?POLISHED_DEEPSLATE:DEEPSLATE_TILES;
+                            room.floor(u,v,m);
+                        }
+                        boolean valid=true;
+                        for(var e:group.entrySet()){
+                            var a=e.getKey();
+                            if(!free(a)){valid=false;break;}
+                            for(int h=1;h<=3;h++)if(required.contains(p(a,0,-h,0))){valid=false;break;}
+                            if(!valid)break;
+                            if(a.y()<=q.y()+3&&protectedFloor(new Pos(a.x(),q.y(),a.z()))){valid=false;break;}
+                            // High arch courses must meet the existing
+                            // backing wall or a neighboring masonry cell.
+                            if(a.y()>q.y()+3&&!solid(p(a,dx,0,dz))&&
+                                !group.containsKey(p(a,0,1,0))&&!group.containsKey(p(a,0,-1,0))&&
+                                !group.containsKey(p(a,tx,0,tz))&&!group.containsKey(p(a,-tx,0,-tz))){
+                                valid=false;break;
+                            }
+                        }
+                        if(!valid)continue;
+                        var name="room:"+authoredSets.size();
+                        group.keySet().forEach(a->fixtureGroup.put(a,name));
+                        authoredSets.add(Map.copyOf(group));authoredPrograms.add(use.name());
+                        fixtures.putAll(group);
+                        // Preserve the program-specific material layout
+                        // against the later generic pavement pass.
+                        pattern.forEach((a,m)->{if(plain(blocks.get(a)))paint.put(a,m);});
+                        claimed.add(region);roomSets++;done=true;
+                        roomUse.put(region,switch(use){case RESIDENCE,GUARD->0;case ARCHIVE->1;case WORKSHOP->2;case SHRINE->3;case CEREMONIAL->4;});
+                        break;
                     }
-                    if(!fits)continue;
-                    var group=new LinkedHashMap<Pos,Stone>();
-                    int use=Math.floorMod(region.x*13+region.y*23+region.z*37,5);
-                    for(int u=-2;u<=2;u++){
-                        var a=p(q,tx*u,0,tz*u);
-                        // Built-in stone bench, archival niches, forge,
-                        // sanctuary, or a long ceremonial stone counter.
-                        group.put(p(a,0,1,0),use==0?DEEPSLATE_TILE_SLAB:
-                            use==1?POLISHED_DEEPSLATE:use==2?POLISHED_BLACKSTONE_BRICKS:
-                            use==3?CHISELED_TUFF_BRICKS:STONE_BRICKS);
-                        if(use==1)group.put(p(a,0,2,0),u%2==0?CHISELED_STONE_BRICKS:DEEPSLATE_BRICKS);
-                        if(use==2&&Math.abs(u)==1)group.put(p(a,0,2,0),ANVIL);
-                        if(use==3&&u==0)group.put(p(a,0,2,0),CHISELED_POLISHED_BLACKSTONE);
-                        if(use==4)group.put(p(a,0,2,0),STONE_BRICK_SLAB);
-                    }
-                    if(use==0||use==3)for(int u:new int[]{-2,2}){
-                        var a=p(q,tx*u,0,tz*u);
-                        group.put(p(a,0,1,0),CHISELED_TUFF);
-                        group.put(p(a,0,2,0),SOUL_LANTERN);
-                    }
-                    if(use==2){
-                        var a=p(q,0,1,0);group.put(a,CAULDRON);
-                    }
-                    if(use==4||use==1)for(int u:new int[]{-2,2}){
-                        var seat=p(q,tx*u-dx*2,0,tz*u-dz*2);
-                        group.put(p(seat,0,1,0),DEEPSLATE_TILE_SLAB);
-                    }
-                    if(group.keySet().stream().anyMatch(a->!free(a)))continue;
-                    var name="room:"+authoredSets.size();
-                    group.keySet().forEach(a->fixtureGroup.put(a,name));
-                    authoredSets.add(Map.copyOf(group));
-                    // Keep the entire arrangement together in a regional
-                    // transaction; never leave partial furniture behind.
-                    fixtures.putAll(group);claimed.add(region);roomSets++;break;
                 }
             }
         }
+        int installGroups(List<Map<Pos,Stone>> groups,int lo,int hi){
+            if(lo>=hi)return 0;
+            var joined=new LinkedHashMap<Pos,Stone>();
+            for(int i=lo;i<hi;i++)joined.putAll(groups.get(i));
+            int installed=install(joined);
+            if(installed!=0||hi-lo==1)return installed;
+            int mid=(lo+hi)/2;
+            return installGroups(groups,lo,mid)+installGroups(groups,mid,hi);
+        }
         int installLocal(Map<Pos,Stone> proposal){
-            int total=install(proposal);
-            if(total!=0||proposal.isEmpty())return total;
+            if(proposal.isEmpty())return 0;
             var groups=new TreeMap<String,Map<Pos,Stone>>();
             proposal.forEach((q,m)->{
                 String key=fixtureGroup.getOrDefault(q,"zone:"+Math.floorDiv(q.x(),32)+":"+Math.floorDiv(q.z(),32)+":"+Math.floorDiv(q.y(),24));
                 groups.computeIfAbsent(key,k->new LinkedHashMap<>()).put(q,m);
             });
-            for(var group:groups.values())total+=install(group);
-            return total;
+            var ordered=new ArrayList<>(groups.values());
+            return installGroups(ordered,0,ordered.size());
+        }
+        Map<String,Integer> programCounts(){
+            var counts=new TreeMap<String,Integer>();
+            for(int i=0;i<authoredSets.size();i++)if(acceptedDetails.containsAll(authoredSets.get(i).keySet()))
+                counts.merge(authoredPrograms.get(i),1,Integer::sum);
+            return counts;
         }
         // Coffered ceiling courses attach directly to measured roof masonry.
         void ceiling(Pos q,int h){
@@ -351,8 +461,27 @@ final class UrbanDetail {
                 " painted="+paint.size()+" upperInstalled="+high+" lowerInstalled="+low+
                 " installedRails="+installedRails+" installedLights="+installedLights+" proposedBenches="+benches+
                 " repairedSlotBlocks="+repairedGaps+" proposedRoomSets="+roomSets+" installedRoomSets="+installedRoomSets);
+            System.out.println("INTERIOR_COMPOSITION_PASS programs="+programCounts()+" completeBays="+installedRoomSets);
             return result;
         }
+        CityBlueprint.SurveyedCity roomsOnly(){
+            // The survival pass is bounded; do not repeat the expensive
+            // whole-city exterior detailing pass in live worldgen.
+            interiorRoomLimit=80;
+            roomSets();blocks.putAll(paint);int installed=installLocal(fixtures);
+            if(!connected(Set.of()))return old;
+            var result=new CityBlueprint.SurveyedCity(old.districts(),old.routes(),
+                new CityBlueprint.Piece(blocks,clear,old.geometry().anchors()),
+                new CityBlueprint.RockWorks(cuts,replaced,old.rockWorks().retainedShell()));
+            if(!Walkability.audit(result,field).complete())return old;
+            System.out.println("NATIVE_INTERIOR_COMPOSITION_PASS programs="+programCounts()+" installed="+installed);
+            return result;
+        }
+    }
+    static CityBlueprint.SurveyedCity enrichNative(CityBlueprint.SurveyedCity old,MonumentalCavern.Field terrain){
+        var required=new HashSet<Pos>();
+        for(var d:old.districts()){var s=d.site();required.add(new Pos(s.x(),s.y(),s.z()));}
+        return new Finish(old,terrain,required).roomsOnly();
     }
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity old,MonumentalCavern.Field terrain){
         var required=new HashSet<Pos>();
