@@ -110,9 +110,12 @@ final class StreetFirstCapital {
             // Stair core at the rear of the room: full supported treads,
             // not floating steps. All cuts stay two blocks inside the walls.
             // Alternate flights and use the same local stair dimensions.
-            int sx=cx-3,sz=l.z0+4;
+            int sx=cx-7;
             for(int f=0;f<l.floors-1;f++){
                 int base=levels[f],rise=levels[f+1]-base;
+                // Alternate independent stairwells so the next flight's
+                // stringers cannot bury the previous upper landing.
+                int sz=l.z0+3+(f%2)*8;
                 // Two supported flights: dedicated stringers underneath
                 // the step sequence, within the stair core only.
                 // Two flights, the first half-rise, second remaining.
