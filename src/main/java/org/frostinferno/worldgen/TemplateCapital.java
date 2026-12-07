@@ -198,6 +198,14 @@ final class TemplateCapital {
         }
         void detail(Room r,int x,int y,int z,Stone m){
             Pos q=p(x,y,z);
+            int cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,h=y-r.y;
+            // Each template owns a clear approach from its centre to
+            // every enabled socket. Furniture and relief never occupy
+            // that approach, even in narrow asymmetrical rooms.
+            if(h>=1&&h<=3&&(
+                Math.abs(x-cx)<=1&&Math.abs(z-cz)<=1||
+                Math.abs(x-cx)<=1&&(r.north&&z<=cz||r.south&&z>=cz)||
+                Math.abs(z-cz)<=1&&(r.west&&x<=cx||r.east&&x>=cx)))return;
             if(x<=r.x0+1||x>=r.x1-1||z<=r.z0+1||z>=r.z1-1||
                 y<=r.y||y>=r.y+r.h||stairAir.contains(q)||stairs.containsKey(q)||galleryAir.contains(q)||galleryFloors.contains(q)||
                 blocks.containsKey(q))return;
