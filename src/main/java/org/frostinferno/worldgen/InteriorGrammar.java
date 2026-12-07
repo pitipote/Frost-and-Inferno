@@ -45,19 +45,20 @@ final class InteriorGrammar {
     static Pos at(Pos c,int dx,int dz,int u,int y,int v){
         return new Pos(c.x()+dx*v-dz*u,c.y()+y,c.z()+dz*v+dx*u);
     }
-    static int apply(Map<Pos,Stone> blocks,Pos c,int dx,int dz,Plan spec){
+    static int apply(Map<Pos,Stone> blocks,Pos c,int dx,int dz,Plan spec){return apply(blocks,c,dx,dz,spec,0);}
+    static int apply(Map<Pos,Stone> blocks,Pos c,int dx,int dz,Plan spec,int roofExtra){
         int w=spec.width,l=spec.length,H=spec.height;
         var add=new LinkedHashMap<Pos,Stone>();var floor=new LinkedHashMap<Pos,Stone>();
         class Room{
             Pos p(int u,int y,int v){return at(c,dx,dz,u,y,v);}
             boolean support(int u,int y,int v){return full(blocks,p(u,y,v))||full(add,p(u,y,v));}
             int roof(int u,int v){
-                for(int y=H;y<=H+8;y++)if(full(blocks,p(u,y,v)))return y;
+                for(int y=H;y<=H+roofExtra;y++)if(full(blocks,p(u,y,v)))return y;
                 return -1;
             }
             void put(int u,int y,int v,Stone m){
                 Pos q=p(u,y,v);
-                if(Math.abs(u)>w||Math.abs(v)>l||y<=0||y>=H+8||blocks.containsKey(q))return;
+                if(Math.abs(u)>w||Math.abs(v)>l||y<=0||y>=H+roofExtra||blocks.containsKey(q))return;
                 add.put(q,m);
             }
             void tile(int u,int v,Stone m){Pos q=p(u,0,v);if(full(blocks,q))floor.put(q,m);}
@@ -90,7 +91,6 @@ final class InteriorGrammar {
             boolean fit=true;
             for(int u:new int[]{-pier,pier})if(!r.support(u,0,v)||r.roof(u,v)<0)fit=false;
             if(!fit)continue;
-            var rib=new LinkedHashMap<Pos,Stone>();
             // Pillars with broad feet, shaft, stepped capital, springer.
             for(int side:new int[]{-1,1}){
                 int u=side*pier;
