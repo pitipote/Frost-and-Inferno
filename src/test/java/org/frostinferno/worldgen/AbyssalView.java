@@ -38,6 +38,20 @@ final class AbyssalView {
         for(var q:city.rockWorks().retainedShell())put(q,(byte)-2);
         for(var q:city.geometry().anchors())if(!city.geometry().blocks().containsKey(q))put(q,(byte)-2);
     }
+    private AbyssalView(Map<Pos,Stone> blocks){
+        field=null;x0=-64;y0=-16;z0=-80;nx=8;ny=8;nz=9;
+        w=nx*16;d=nz*16;floors=new int[w*d];roofs=new int[w*d];
+        sections=new byte[nx*ny*nz][];
+        blocks.forEach((q,m)->put(q,(byte)(m.ordinal()+1)));
+    }
+    static void exportStreetStudy(StreetFirstCapital.Design design,Path out)throws Exception{
+        var scene=new AbyssalView(design.blocks());
+        scene.render(new Camera(new Vec(.5,2.62,41.5),new Vec(.5,17,-40),0),out.resolve("street-entrance.png"));
+        scene.render(new Camera(new Vec(.5,2.62,8.5),new Vec(.5,10,-45),0),out.resolve("street-middle.png"));
+        scene.render(new Camera(new Vec(.5,2.62,-15.5),new Vec(-25,7,-15.5),0),out.resolve("cross-street.png"));
+        var palace=design.lots().getLast();
+        scene.render(new Camera(new Vec(.5,2.62,palace.z1()-2.5),new Vec(.5,6,palace.z0()+4),0),out.resolve("palace-hall.png"));
+    }
     private int section(int x,int y,int z){return ((x>>4)*nz+(z>>4))*ny+(y>>4);}
     private static int local(int x,int y,int z){return (y&15)*256+(z&15)*16+(x&15);}
     private void put(Pos q,byte v){
@@ -49,7 +63,7 @@ final class AbyssalView {
     }
     private int cell(int x,int y,int z){
         int ix=x-x0,iy=y-y0,iz=z-z0;
-        if(ix<0||ix>=w||iz<0||iz>=d||iy<0||iy>=ny*16)return 0;
+        if(ix<0||ix>=w||iz<0||iz>=d||iy<0||iy>=ny*16)return field==null?-1:0;
         var section=sections[section(ix,iy,iz)];
         if(section!=null){
             int m=section[local(ix,iy,iz)];
@@ -57,6 +71,7 @@ final class AbyssalView {
             if(m==-2)return 0;
             if(m>0)return m;
         }
+        if(field==null)return y<0?0:-1;
         int k=iz*w+ix;
         // In the small region where geological columns have multiple air
         // intervals, use the same exact skin predicate as the native planner.
@@ -162,7 +177,7 @@ final class AbyssalView {
             long h=(hit.x*73428767L)^(hit.y*131071L)^(hit.z*912931L);
             shade*=.90+(h&15)*.01;
             double fog=1-Math.exp(-hit.distance/250.0);
-            int color=hit.type==0?LabRockPalette.column(field.profile().seed(),hit.x,hit.z).at(hit.y).rgb:rgb(hit.type);
+            int color=hit.type==0&&field!=null?LabRockPalette.column(field.profile().seed(),hit.x,hit.z).at(hit.y).rgb:rgb(hit.type);
             image.setRGB(x,y,blend(color,shade,hit.type<0?1:fog));
         }
         var g=image.createGraphics();g.setColor(new Color(10,15,20,180));g.fillRect(0,height-50,width,50);
