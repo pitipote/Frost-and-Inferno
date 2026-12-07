@@ -50,7 +50,7 @@ final class TemplateCapital {
         // A 12- or 16-step spiral around an empty central well.
         // Every tread and its headroom are reserved BEFORE any room voxels.
         void stairs(Lot l,int base){
-            int cx=(l.x0+l.x1)/2,cz=(l.z0+l.z1)/2;
+            int cx=(l.x0+l.x1)/2,cz=l.side==0?l.z0+6:(l.z0+l.z1)/2;
             int side=l.height/4;
             int sx=cx+5,sz=cz-2;
             if(l.side>0)sx=cx+5;
@@ -108,6 +108,18 @@ final class TemplateCapital {
                     case NAVE -> Kind.SANCTUARY;case GUARD -> Kind.WORKSHOP;
                     case RESIDENCE -> Kind.RESIDENCE;default -> Kind.ARCHIVE;
                 }:f%3==1?Kind.GUARD:f%3==2?Kind.ARCHIVE:Kind.SANCTUARY;
+                if(l.side==0){
+                    // Rear stair tower and a full-depth royal chamber:
+                    // a long nave rather than two shallow end slices.
+                    int seam=l.z0+12;
+                    pieces.add(new Room(l.x0,l.x1,l.z0,seam,y,l.height,Kind.VESTIBULE,false,true,false,false,variant));
+                    planChambers(l,seam+1,l.z1,y,f==0?Kind.NAVE:f%3==0?Kind.SANCTUARY:Kind.ARCHIVE,
+                        true,f==0,variant);
+                    if(f<l.floors-1)stairs(l,y);
+                    doorFloors.add(p(cx,y,seam));doorFloors.add(p(cx,y,seam+1));
+                    if(f==0)doorFloors.add(p(cx,0,l.z1));
+                    continue;
+                }
                 planChambers(l,l.z0,cz-7,y,rear,false,true,variant);
                 pieces.add(new Room(l.x0,l.x1,cz-6,cz+6,y,l.height,Kind.VESTIBULE,true,true,
                     f==0&&l.side>0,f==0&&l.side<0,variant));
@@ -207,10 +219,33 @@ final class TemplateCapital {
                         bay==3?POLISHED_BASALT:bay==2&&h==2?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
                 }
             }
+            // Deep inner reveals, sills, jambs and moulded crowns
+            // match the exterior apertures. Framing is physically inset
+            // from the two-block outer wall, never a flat color pattern.
+            for(int side:new int[]{-1,1}){
+                int outer=side<0?r.x0:r.x1;
+                if(!exterior(r,outer))continue;
+                int x=outer-side*2;
+                for(int z=r.z0+2;z<=r.z1-2;z++){
+                    if((side<0?r.west:r.east)&&Math.abs(z-cz)<=3)continue;
+                    int bay=Math.abs(Math.floorMod(z-cz+3,7)-3);
+                    int aperture=r.kind==Kind.NAVE||r.kind==Kind.SANCTUARY?2:r.kind==Kind.GUARD?0:1;
+                    if(bay==aperture+1){
+                        for(int h=1;h<r.h;h++)detail(r,x,r.y+h,z,
+                            h==1||h==r.h-2?CHISELED_TUFF_BRICKS:
+                            h==2||h>=r.h-3?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    }else if(bay<=aperture){
+                        detail(r,x,r.y+1,z,POLISHED_BLACKSTONE_BRICKS);
+                        detail(r,x,r.y+2,z,DEEPSLATE_BRICK_SLAB);
+                        detail(r,x,r.y+r.h-2,z,POLISHED_DEEPSLATE);
+                        if(bay>=1)detail(r,x,r.y+r.h-3,z,DEEPSLATE_BRICK_SLAB);
+                    }
+                }
+            }
             // Complete room-specific architectural composition. No use of
             // InteriorGrammar or AncientInteriors. Never touch the portals.
             if(r.kind!=Kind.VESTIBULE){
-                int pier=w>=13?w-4:w-3;
+                int pier=r.kind==Kind.NAVE?Math.min(9,w-4):w>=13?w-4:w-3;
                 for(int z=r.z0+3;z<=r.z1-3;z+=r.variant==2?5:7){
                     if(Math.abs(z-cz)<2||r.west||r.east)continue;
                     for(int sign:new int[]{-1,1}){
@@ -254,6 +289,19 @@ final class TemplateCapital {
                 for(int x=r.x0+3;x<=r.x1-3;x+=5){
                     for(int z=r.z0+2;z<=r.z1-2;z++)
                         detail(r,x,r.y+r.h-1,z,POLISHED_DEEPSLATE);
+                }
+            }
+            // Carved end-wall composition: side niches and paired
+            // recessed memorial plinths frame the nave's doorway.
+            if(r.kind==Kind.NAVE&&depth>=10){
+                for(int side:new int[]{-1,1}){
+                    int x=cx+side*5,z=r.z0+2;
+                    for(int u=-2;u<=2;u++)for(int v=0;v<=2;v++)
+                        detail(r,x+u,r.y+1,z+v,POLISHED_BLACKSTONE_BRICKS);
+                    for(int u:new int[]{-2,2})for(int h=2;h<=7;h++)
+                        detail(r,x+u,r.y+h,z, h==2||h==7?CHISELED_TUFF_BRICKS:POLISHED_DEEPSLATE);
+                    for(int u=-1;u<=1;u++)detail(r,x+u,r.y+7,z,DEEPSLATE_BRICKS);
+                    detail(r,x,r.y+2,z+1,CHISELED_POLISHED_BLACKSTONE);
                 }
             }
             landings.add(p(cx,r.y,cz));
