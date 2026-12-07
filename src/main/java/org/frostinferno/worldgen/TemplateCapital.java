@@ -235,14 +235,14 @@ final class TemplateCapital {
         }
         ReferenceAcropolis.Design build(){
             road(-7,7,-39,30);road(-4,4,31,34);
-            road(-41,41,-14,-10);road(-41,41,12,16);
+            road(-41,41,-9,-5);
             road(-41,41,29,30);
             for(int side:new int[]{-1,1})for(int i=0;i<2;i++){
-                int a=8,b=41,z0=i==0?-39:-9,z1=i==0?-15:11;
+                int a=8,b=41,z0=i==0?-39:-4,z1=i==0?-10:28;
                 // 25-block depth leaves two proper side rooms and an
                 // independent 13-block stair hall. The shorter second
                 // parcel is lengthened via the next street below.
-                if(i==1){z0=-9;z1=11;}
+
                 int x0=side>0?a:-b,x1=side>0?b:-a;
                 lot(new Lot(x0,x1,z0,z1,i==0?4+rng.nextInt(2):3,12,side,i==0?2:1,
                     i==0?Kind.ARCHIVE:side>0?Kind.GUARD:Kind.RESIDENCE));
