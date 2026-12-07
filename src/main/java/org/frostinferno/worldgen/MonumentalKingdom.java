@@ -868,6 +868,7 @@ public final class MonumentalKingdom {
         city=RoyalSkyline.enrich(city,terrain);
         city=AgedStoneDetail.enrich(city,terrain,p.seed());
         city=CirculationPolish.enrich(city,terrain,false);
+        city=UrbanDetail.enrichNative(city,terrain);
         city=AncientRelics.enrich(city,terrain,false);
         city=CirculationPolish.finalAudit(city,terrain);
         stage("stone-detail",start);start=System.nanoTime();
