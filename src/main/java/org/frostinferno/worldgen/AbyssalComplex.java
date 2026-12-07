@@ -241,8 +241,8 @@ public final class AbyssalComplex {
             int half=(r-7)/2;
             if(half>=5)for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1})
                 for(int y=0;y<roof;y+=10)
-                    AncientInteriors.furnish(blocks,p(sx*mid,y,sz*mid),half,
-                        y==0?AncientInteriors.Program.RESIDENCE:AncientInteriors.Program.ARCHIVE,false);
+                    InteriorGrammar.apply(blocks,p(sx*mid,y,sz*mid),0,1,
+                        InteriorGrammar.plan(half-1,half-1,10,7,y==0?InteriorGrammar.Use.RESIDENCE:InteriorGrammar.Use.ARCHIVE));
             var finished=Walkability.reachable(blocks,empty,p(0,0,0));
             if(!finished.containsAll(landings)) {blocks.clear();blocks.putAll(original);}
             return Optional.of(new Design(blocks,landings));
