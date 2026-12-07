@@ -76,6 +76,13 @@ final class AncientRelics {
                         (Math.abs(x)==radius||Math.abs(z)==radius)&&Math.floorMod(x+z,4)==0?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
                 }
             }
+            // Hidden deterministic signature used only to locate the
+            // actual final monument in the visual validation export.
+            b.put(0,4,0,CHISELED_POLISHED_BLACKSTONE);
+            for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+                b.put(d[0],4,d[1],CHISELED_TUFF_BRICKS);
+                b.put(d[0]*2,4,d[1]*2,POLISHED_BASALT);
+            }
             // Contrapposto stance: two different leg poses and detailed
             // greaves, sandals and knees instead of a solid square trunk.
             b.block(-6,9,-2,-1,10,5,POLISHED_DEEPSLATE);
@@ -546,6 +553,15 @@ final class AncientRelics {
             return new CityBlueprint.SurveyedCity(old.districts(),old.routes(),
                 new CityBlueprint.Piece(blocks,clear,anchors),old.rockWorks());
         }
+    }
+    static List<Pos> monumentCenters(Map<Pos,Stone> blocks){
+        return blocks.entrySet().stream().filter(e->e.getValue()==CHISELED_POLISHED_BLACKSTONE)
+            .map(Map.Entry::getKey).filter(q->{
+                for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}})
+                    if(blocks.get(at(q,d[0],0,d[1]))!=CHISELED_TUFF_BRICKS||
+                       blocks.get(at(q,d[0]*2,0,d[1]*2))!=POLISHED_BASALT)return false;
+                return blocks.get(at(q,0,4,0))==POLISHED_DEEPSLATE;
+            }).map(q->at(q,0,-4,0)).sorted(ORDER).toList();
     }
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity old,MonumentalCavern.Field terrain,boolean reference){
         var e=new Edit(old,terrain,reference);
