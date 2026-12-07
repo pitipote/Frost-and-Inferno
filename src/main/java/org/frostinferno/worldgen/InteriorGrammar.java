@@ -76,12 +76,24 @@ final class InteriorGrammar {
         // diamonds and a framed central medallion. Low contrast stone.
         for(int u=-w;u<=w;u++)for(int v=-l;v<=l;v++){
             int a=Math.abs(u),b=Math.abs(v),phase=Math.abs(Math.floorMod(v+spec.pitch/2,spec.pitch)-spec.pitch/2);
-            Stone m=a==w||b==l?POLISHED_BLACKSTONE_BRICKS:
-                a==w-1||b==l-1?POLISHED_DEEPSLATE:
-                a==2?CHISELED_TUFF_BRICKS:
-                spec.grand()&&a+b==Math.min(w-2,5)?POLISHED_ANDESITE:
-                a<=1&&phase==0?CHISELED_STONE_BRICKS:
-                a>2&&a+phase==w-2?TUFF_BRICKS:DEEPSLATE_TILES;
+            // Institution-specific layouts in a coherent dark palette.
+            // Avoid the same bright grid on every floor.
+            Stone m;
+            if(a==w||b==l)m=POLISHED_BLACKSTONE_BRICKS;
+            else if(a==w-1||b==l-1)m=POLISHED_DEEPSLATE;
+            else m=switch(spec.use){
+                case AUDIENCE -> a+b==Math.min(w-2,5)||Math.max(a,b)==Math.min(w-2,7)?
+                    POLISHED_ANDESITE:a==2?POLISHED_DEEPSLATE:
+                    a<=1&&phase==0?CHISELED_TUFF_BRICKS:DEEPSLATE_TILES;
+                case SANCTUARY -> a==0||b==0?POLISHED_DEEPSLATE:
+                    a+b==Math.min(w-2,5)?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS;
+                case ARCHIVE -> a==2||a>=w-3&&phase==0?POLISHED_BLACKSTONE_BRICKS:DEEPSLATE_TILES;
+                case MARKET -> phase==0&&a>=3?TUFF_BRICKS:a==2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS;
+                case GUARD,WORKSHOP -> a==2||phase==0?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS;
+                case CISTERN -> a<=1?SMOOTH_STONE:a==2?POLISHED_BLACKSTONE_BRICKS:POLISHED_ANDESITE;
+                case RESIDENCE -> a+b==Math.max(1,w-2)?POLISHED_DEEPSLATE:DEEPSLATE_TILES;
+                case CORRIDOR -> a==Math.min(2,w-1)?POLISHED_DEEPSLATE:DEEPSLATE_TILES;
+            };
             r.tile(u,v,m);
         }
         // Three-dimensional bay rhythm, coordinated with facade axis.
@@ -183,6 +195,47 @@ final class InteriorGrammar {
                 case CISTERN -> {for(int k=-1;k<=1;k++)r.solid(u,1,v+k,POLISHED_DEEPSLATE);}
                 case AUDIENCE,SANCTUARY -> {r.niche(u,v);r.solid(u-side,1,v,DEEPSLATE_BRICK_SLAB);}
                 case CORRIDOR -> {if(spec.bay(v)==0)r.niche(u,v);}
+            }
+        }
+        // Larger institutions have a deliberate focal composition rather
+        // than identical furniture on both sides of every bay. Keep the
+        // axial doors and an uninterrupted central passage.
+        if(w>=7&&l>=8){
+            for(int side:new int[]{-1,1}){
+                int u=side*(w-2),v=l-3;
+                switch(spec.use){
+                    case AUDIENCE -> {
+                        for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++)
+                            r.solid(u+k,1,v+j,POLISHED_BLACKSTONE_BRICKS);
+                        r.solid(u,2,v,CHISELED_TUFF_BRICKS);
+                        r.solid(u,3,v,CHISELED_POLISHED_BLACKSTONE);
+                        r.solid(u,4,v,POLISHED_DEEPSLATE);
+                    }
+                    case SANCTUARY -> {
+                        for(int j=-2;j<=2;j++)r.solid(u,1,v+j,DEEPSLATE_BRICK_SLAB);
+                        r.solid(u,1,v,POLISHED_BLACKSTONE_BRICKS);
+                        r.solid(u,2,v,CHISELED_STONE_BRICKS);
+                        r.solid(u,3,v,CHISELED_TUFF);
+                    }
+                    case ARCHIVE -> {
+                        // Stone shelves with open recesses and a continuous
+                        // overhead lintel supported by full side jambs.
+                        for(int j:new int[]{-2,2})for(int y=1;y<=4;y++)
+                            r.solid(u,y,v+j,POLISHED_DEEPSLATE);
+                        for(int j=-1;j<=1;j++){
+                            r.solid(u,1,v+j,DEEPSLATE_BRICKS);
+                            r.put(u,2,v+j,DEEPSLATE_TILE_SLAB);
+                            r.put(u,4,v+j,DEEPSLATE_BRICKS);
+                        }
+                    }
+                    case CISTERN -> {
+                        // Dry basin, three-by-five with a recessed centre.
+                        for(int j=-2;j<=2;j++)for(int k=-1;k<=1;k++)
+                            if(Math.abs(j)==2||Math.abs(k)==1)
+                                r.solid(u+k,1,v+j,POLISHED_BLACKSTONE_BRICKS);
+                    }
+                    default -> {}
+                }
             }
         }
         // Continuous, shallow wall panels: corners of a recessed bay
