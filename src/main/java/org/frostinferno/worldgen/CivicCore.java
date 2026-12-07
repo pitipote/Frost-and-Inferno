@@ -12,6 +12,20 @@ final class CivicCore {
     enum Use { FOUNTAIN_SQUARE, ARENA, MARKET, COUNCIL, ARCHIVE, CISTERN, GUARD }
     record Design(Map<Pos,Stone> blocks,List<Pos> landings){}
     private CivicCore(){}
+    // Distinct inlaid civic emblems also let the preview renderer identify
+    // the actual placed building from immutable block geometry.
+    private static final Stone[] EMBLEMS={CHISELED_TUFF_BRICKS,POLISHED_ANDESITE,
+        POLISHED_BLACKSTONE_BRICKS,CHISELED_POLISHED_BLACKSTONE,POLISHED_TUFF,SMOOTH_STONE,TUFF_BRICKS};
+    static Optional<Use> identify(Map<Pos,Stone> blocks,CityPlanner.Site site){
+        var center=new Pos(site.x(),site.y(),site.z());
+        for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+            if(blocks.get(new Pos(center.x()+d[0],center.y(),center.z()+d[1]))!=CHISELED_STONE_BRICKS||
+               blocks.get(new Pos(center.x()+2*d[0],center.y(),center.z()+2*d[1]))!=CHISELED_TUFF)
+                return Optional.empty();
+        }
+        for(var use:Use.values())if(blocks.get(center)==EMBLEMS[use.ordinal()])return Optional.of(use);
+        return Optional.empty();
+    }
     static Design generate(CityPlanner.Site site,Use use,long seed){
         var b=new Builder(site,use,seed);b.build();
         return new Design(Map.copyOf(b.blocks),List.copyOf(b.landings));
@@ -71,6 +85,7 @@ final class CivicCore {
     private static final class Builder{
         final CityPlanner.Site s;final Use use;final int r,turn;
         int furnishedWings=0;
+        final List<Pos> seatingTargets=new ArrayList<>();
         final Map<Pos,Stone> blocks=new HashMap<>();
         final List<Pos> landings=new ArrayList<>();
         Builder(CityPlanner.Site s,Use use,long seed){
@@ -208,11 +223,15 @@ final class CivicCore {
                 }
             }
             // Access from the ring concourse, not a decorative sealed bowl.
-            for(int t=0;t<=5;t++)for(int w=3;w<=4;w++){
-                int x=inner+t,z=w;
+            for(int sign:new int[]{-1,1})for(int t=0;t<=4;t++)for(int w=3;w<=4;w++){
+                int x=sign*(inner+t),z=w;
                 if(inside(x,z)){
+                    // Continuous masonry riser below each tread, not
+                    // a floating block stair. The bottom joins the ring.
+                    for(int y=1;y<t;y++)put(x,y,z,DEEPSLATE_BRICKS);
                     put(x,t,z,POLISHED_DEEPSLATE);
                     for(int h=1;h<=3;h++)open(x,t+h,z);
+                    if(t>=3)seatingTargets.add(p(x,t,z));
                 }
             }
             // Add four low ceremonial plinths at the seating edge,
@@ -233,9 +252,15 @@ final class CivicCore {
                 if(!side&&!end)continue;
                 int along=side?z-z0:x-x0;
                 int bay=Math.floorMod(along,6);
-                if(y<=height-3&&bay>=1&&bay<=4&&
-                    (program==Use.MARKET||y>=3)&&
-                    (y<=height-5||bay==2||bay==3))continue;
+                boolean aperture=switch(program){
+                    case MARKET -> bay>=1&&bay<=4&&y<=height-3&&(y<=height-5||bay==2||bay==3);
+                    case GUARD -> bay==2&&y>=4&&y<=height-3;
+                    case ARCHIVE -> (bay==2||bay==3)&&y>=3&&y<=height-3;
+                    case CISTERN -> bay==2&&y>=height-5&&y<=height-3;
+                    case COUNCIL -> bay>=1&&bay<=4&&y>=3&&y<=height-3&&(y<=height-5||bay==2||bay==3);
+                    default -> false;
+                };
+                if(aperture)continue;
                 if(end&&Math.abs(x-(x0+x1)/2)<=1&&y<=4)continue;
                 put(x,y,z,y==1||y>=height-1?POLISHED_DEEPSLATE:
                     bay==0?CHISELED_TUFF:DEEPSLATE_BRICKS);
@@ -243,15 +268,43 @@ final class CivicCore {
                 if(y==height-2||y==height)put(x,y,z,POLISHED_DEEPSLATE);
                 else if(bay==0&&y>=2&&y<=height-3)put(x,y,z,POLISHED_BASALT);
             }
-            // Stone barrel-like stepped roof and repeated interior ribs.
-            for(int t=0;t<=(x1-x0)/2;t++)for(int z=z0;z<=z1;z++){
-                int y=height+t/2+1;
-                put(x0+t,y,z,DEEPSLATE_TILES);put(x1-t,y,z,DEEPSLATE_TILES);
-                if(z==z0||z==z1)for(int x=x0+t;x<=x1-t;x++)put(x,y,z,DEEPSLATE_BRICKS);
+            // The profile identifies the institution from outside:
+            // low market ridges, deep archive gables, cistern barrel
+            // vaults, a crenellated guard hall and tall council pediments.
+            int mid=(x0+x1)/2;
+            for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
+                int roof=roofHeight(x,x0,x1,height,program);
+                put(x,roof,z,x==x0||x==x1||x==mid?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+                if(x<x1){
+                    int next=roofHeight(x+1,x0,x1,height,program);
+                    for(int y=Math.min(roof,next);y<roof;y++)put(x,y,z,DEEPSLATE_BRICKS);
+                }
+                if(x>x0){
+                    int previous=roofHeight(x-1,x0,x1,height,program);
+                    for(int y=Math.min(roof,previous);y<roof;y++)put(x,y,z,DEEPSLATE_BRICKS);
+                }
+                if(z==z0||z==z1)for(int y=height+1;y<roof;y++)
+                    put(x,y,z,x==mid&&program==Use.COUNCIL?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
+                if(program==Use.GUARD&&(x==x0||x==x1||z==z0||z==z1)&&Math.floorMod(x+z,3)!=1)
+                    put(x,roof+1,z,POLISHED_BLACKSTONE_BRICK_WALL);
+                if(program==Use.ARCHIVE&&x==mid&&Math.floorMod(z-z0,5)==0)
+                    put(x,roof+1,z,CHISELED_TUFF_BRICKS);
+                if(program==Use.COUNCIL&&x==mid&&(z==z0||z==z1))
+                    put(x,roof+1,z,CHISELED_POLISHED_BLACKSTONE);
             }
             int cx=(x0+x1)/2;
             furnishWing(x0,z0,x1,z1,height,program);
             landings.add(p(cx,0,(z0+z1)/2));
+        }
+        int roofHeight(int x,int x0,int x1,int height,Use program){
+            int d=Math.min(x-x0,x1-x),half=Math.max(1,(x1-x0)/2);
+            return height+1+switch(program){
+                case GUARD -> 0;
+                case ARCHIVE -> d;
+                case CISTERN -> (int)Math.round(half*.55*Math.sqrt(Math.max(0,1-Math.pow((half-d)/(double)half,2))));
+                case COUNCIL -> d/2;
+                default -> d/2;
+            };
         }
         // Interior grammar expressed in local room coordinates, with
         // a real axial nave, carved piers, arch ribs, wall-aligned furniture
@@ -305,7 +358,7 @@ final class CivicCore {
                     int start=Math.max(4,h-1-(int)Math.round(Math.abs(u)*Math.max(1,h/3)/(double)span));
                     // Fill to the stepped roof so the arch is structural,
                     // not decorative floating blocks.
-                    int roof=h+Math.min(cx+u-x0,x1-(cx+u))/2+1;
+                    int roof=roofHeight(cx+u,x0,x1,h,program);
                     for(int y=start;y<roof;y++)put(cx+u,y,z,y==start?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                 }
             }
@@ -378,6 +431,16 @@ final class CivicCore {
                 default -> halls();
             }
             street(use==Use.FOUNTAIN_SQUARE?2:1);
+            // The civic emblem is an inlaid, full-cube stone intersection,
+            // not a new block or an obstacle.
+            put(0,0,0,EMBLEMS[use.ordinal()]);
+            for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+                put(d[0],0,d[1],CHISELED_STONE_BRICKS);put(2*d[0],0,2*d[1],CHISELED_TUFF);
+            }
+            if(use==Use.ARENA){
+                var reached=Walkability.reachable(blocks,(x,y,z)->CaveSurvey.Material.AIR,p(0,0,0));
+                for(var q:seatingTargets)if(reached.contains(q))landings.add(q);
+            }
             // Destination checks for every building wing and axial exit.
             for(int a:new int[]{-1,1}){
                 landings.add(p(a*r,0,0));landings.add(p(0,0,a*r));
