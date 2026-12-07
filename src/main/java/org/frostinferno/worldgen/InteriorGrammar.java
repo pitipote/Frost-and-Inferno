@@ -14,7 +14,7 @@ final class InteriorGrammar {
     enum Use { AUDIENCE, SANCTUARY, ARCHIVE, GUARD, WORKSHOP, RESIDENCE, CORRIDOR, MARKET, CISTERN }
     record Plan(int width,int length,int height,int pitch,Use use){
         Plan{
-            if(width<2||length<5||height<5||pitch<5)throw new IllegalArgumentException("Invalid room proportions");
+            if(width<2||length<2||height<5||pitch<5)throw new IllegalArgumentException("Invalid room proportions");
         }
         int bay(int axis){return Math.abs(Math.floorMod(axis+pitch/2,pitch)-pitch/2);}
         int aperture(int y){
@@ -37,9 +37,13 @@ final class InteriorGrammar {
         class Room{
             Pos p(int u,int y,int v){return at(c,dx,dz,u,y,v);}
             boolean support(int u,int y,int v){return full(blocks,p(u,y,v))||full(add,p(u,y,v));}
+            int roof(int u,int v){
+                for(int y=H;y<=H+8;y++)if(full(blocks,p(u,y,v)))return y;
+                return -1;
+            }
             void put(int u,int y,int v,Stone m){
                 Pos q=p(u,y,v);
-                if(Math.abs(u)>w||Math.abs(v)>l||y<=0||y>=H||blocks.containsKey(q))return;
+                if(Math.abs(u)>w||Math.abs(v)>l||y<=0||y>=H+8||blocks.containsKey(q))return;
                 add.put(q,m);
             }
             void tile(int u,int v,Stone m){Pos q=p(u,0,v);if(full(blocks,q))floor.put(q,m);}
@@ -70,13 +74,13 @@ final class InteriorGrammar {
         for(int v=-l+2;v<=l-2;v++){
             if(spec.bay(v)!=spec.pitch/2||Math.abs(v)<3)continue;
             boolean fit=true;
-            for(int u:new int[]{-pier,pier})if(!r.support(u,0,v)||!r.support(u,H,v))fit=false;
+            for(int u:new int[]{-pier,pier})if(!r.support(u,0,v)||r.roof(u,v)<0)fit=false;
             if(!fit)continue;
             var rib=new LinkedHashMap<Pos,Stone>();
             // Pillars with broad feet, shaft, stepped capital, springer.
             for(int side:new int[]{-1,1}){
                 int u=side*pier;
-                for(int y=1;y<H;y++){
+                for(int y=1;y<r.roof(u,v);y++){
                     r.put(u,y,v,y==1?CHISELED_TUFF_BRICKS:y==2||y>=H-2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                     if(y<=2||y>=H-3)for(int dz2:new int[]{-1,1})r.put(u,y,v+dz2,y==2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                 }
@@ -94,11 +98,11 @@ final class InteriorGrammar {
             // Stepped arch voussoirs, thickened in three planes. Fill
             // to roof so each block belongs to the structural rib.
             for(int u=-pier+1;u<pier;u++){
-                if(!r.support(u,H,v))continue;
+                if(r.roof(u,v)<0)continue;
                 int start=Math.max(4,H-1-(int)Math.round(Math.abs(u)*(H*.48-1)/pier));
-                for(int y=start;y<H;y++)r.put(u,y,v,y==start?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
-                for(int off:new int[]{-1,1})if(r.support(u,H,v+off))
-                    for(int y=start+1;y<H;y++)r.put(u,y,v+off,DEEPSLATE_BRICKS);
+                for(int y=start;y<r.roof(u,v);y++)r.put(u,y,v,y==start?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                for(int off:new int[]{-1,1})if(r.roof(u,v+off)>0)
+                    for(int y=start+1;y<r.roof(u,v+off);y++)r.put(u,y,v+off,DEEPSLATE_BRICKS);
             }
             // Secondary rooms are separated by substantial transverse
             // screens. Three doorways connect the nave and both side aisles.
@@ -179,6 +183,26 @@ final class InteriorGrammar {
         add.keySet().retainAll(linked);
         blocks.putAll(floor);blocks.putAll(add);
         return add.size();
+    }
+    /** A two-storey ceremonial room planned before the ordinary room
+     * modules. Preserve a four-block gallery strip and clear end routes.
+     * Ribs span the full double-height volume, rather than a low ceiling
+     * with accidental holes. */
+    static int duplex(Map<Pos,Stone> b,Pos c,int half,int length,int pitch){
+        if(half<9||length<4)return 0;
+        int opening=half-4,depth=length-1,n=0;
+        for(int u=-opening-1;u<=opening+1;u++)for(int v=-depth-1;v<=depth+1;v++)
+            if(!full(b,at(c,0,1,u,10,v))||!full(b,at(c,0,1,u,0,v))||
+               !full(b,at(c,0,1,u,20,v)))return 0;
+        for(int u=-opening;u<=opening;u++)for(int v=-depth;v<=depth;v++){
+            b.remove(at(c,0,1,u,10,v));n++;
+        }
+        for(int u=-opening-1;u<=opening+1;u++)for(int v=-depth-1;v<=depth+1;v++){
+            if(Math.abs(u)!=opening+1&&Math.abs(v)!=depth+1)continue;
+            b.putIfAbsent(at(c,0,1,u,11,v),DEEPSLATE_BRICK_WALL);
+        }
+        apply(b,c,0,1,plan(half,length,20,pitch,Use.AUDIENCE));
+        return n;
     }
     /** Create a genuine upper gallery by opening a long central volume
      * in the intermediate floor. Only used in a freshly authored hall,
