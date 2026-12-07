@@ -41,6 +41,7 @@ public final class MonumentalCliffDistricts {
         Map<FaceCell,Candidate> cells=new HashMap<>();
         List<Candidate> options=new ArrayList<>();
         for(var p:reached){
+            if(GrandCauseway.reservedApproach(base,p))continue;
             if(Math.floorMod(p.x()+p.z(),4)!=0)continue;
             for(var d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
                 for(int v=2;v<=26;v++){
