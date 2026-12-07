@@ -55,7 +55,10 @@ class Study:
         for z in range(-47,49):grade[z]=max(grade[z],grade[z-1]-1)
         for z in range(47,-49,-1):grade[z]=max(grade[z],grade[z+1]-1)
         for z in range(-48,49):
-            for x in range(-19,-12):self.deck(x,z,grade[z],TRIM if x in (-19,-13) else TILE);self.foot.add((x,grade[z],z))
+            for x in range(-19,-12):
+                phase=z%8;ac=abs(x+16)
+                stone=TRIM if x in (-19,-13) else TUFF if ac+abs(phase-4)==2 else DARK if phase==0 or ac==2 else TILE
+                self.deck(x,z,grade[z],stone);self.foot.add((x,grade[z],z))
             self.street.append((-16,grade[z],z))
         self.root=self.street[0]
         for x0,x1,z0,z1,y,levels,roof in parcels:
@@ -244,9 +247,53 @@ def render(s,path,angle=.32,elev=.30):
     d.text((34,66),'Exact experimental block geometry with host rock - not an in-game screenshot',fill=(167,182,193),font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',20))
     im.save(path)
 
+def street_render(s,path):
+    # Player-height camera at the start of the actual audited street.
+    # Perspective projection and near-plane clipping of the same block faces.
+    import math
+    eye=(-16.0,s.street[3][1]+2.65,-44.5)
+    yaw=.10;pitch=.12
+    fw=(math.sin(yaw)*math.cos(pitch),math.sin(pitch),math.cos(yaw)*math.cos(pitch))
+    right=(-math.cos(yaw),0,math.sin(yaw));up=(-math.sin(yaw)*math.sin(pitch),math.cos(pitch),-math.cos(yaw)*math.sin(pitch))
+    def dot(a,b):return sum(x*y for x,y in zip(a,b))
+    def camera(q):
+        r=tuple(q[i]-eye[i] for i in range(3));return dot(r,right),dot(r,up),dot(r,fw)
+    def clip(pp):
+        out=[];prev=pp[-1]
+        for q in pp:
+            if (prev[2]>=.24)!=(q[2]>=.24):
+                f=(.24-prev[2])/(q[2]-prev[2]);out.append(tuple(prev[i]+(q[i]-prev[i])*f for i in range(3)))
+            if q[2]>=.24:out.append(q)
+            prev=q
+        return out
+    vertices=[((1,0,0),((1,0,0),(1,1,0),(1,1,1),(1,0,1)),.76),((-1,0,0),((0,0,0),(0,0,1),(0,1,1),(0,1,0)),.87),((0,1,0),((0,1,0),(1,1,0),(1,1,1),(0,1,1)),1.12),((0,-1,0),((0,0,0),(0,0,1),(1,0,1),(1,0,0)),.58),((0,0,1),((0,0,1),(0,1,1),(1,1,1),(1,0,1)),.78),((0,0,-1),((0,0,0),(1,0,0),(1,1,0),(0,1,0)),.94)]
+    faces=[]
+    def solid(q):return q in s.b or s.rock(q)
+    def emit(q,m):
+        for direction,verts,shade in vertices:
+            if solid(add(q,direction)) or dot(direction,tuple(eye[i]-q[i]-.5 for i in range(3)))<=0:continue
+            pp=clip([camera(add(q,v)) for v in verts])
+            if len(pp)<3:continue
+            depth=sum(v[2] for v in pp)/len(pp);fade=min(.48,max(0,depth/180))
+            rgb=tuple(round(min(255,c*shade)*(1-fade)+bg*fade) for c,bg in zip(PALETTE[m],(75,90,107)))
+            faces.append((depth,pp,rgb))
+    for q,m in s.b.items():emit(q,m)
+    for x in range(-42,30):
+        for z in range(-49,52):
+            for y in range(s.height(x,z)-3,s.height(x,z)+1):
+                q=(x,y,z)
+                if q not in s.b and s.rock(q):emit(q,ROCK)
+    w,h=1800,1200;im=Image.new('RGB',(w,h),(63,78,94));d=ImageDraw.Draw(im);focal=840
+    for _,pp,c in sorted(faces,key=lambda v:-v[0]):
+        d.polygon([(round(w/2+x*focal/z),round(h/2-y*focal/z)) for x,y,z in pp],fill=c)
+    d.rectangle((0,0,w,100),fill=(27,36,49))
+    d.text((34,30),f'V22 | PLAYER-HEIGHT STUDY {s.mode} | HOST {s.seed}',fill=(220,227,233),font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',26))
+    d.text((34,66),'Exact experimental block geometry - perspective from the audited street',fill=(167,182,193),font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',20))
+    im.save(path)
+
 if __name__=='__main__':
     out=Path(sys.argv[1] if len(sys.argv)>1 else 'build/contour-study')
     for mode,seed in [('A',42),('B',42),('C',42),('C',57),('C',93)]:
         s=Study(mode,seed).build();sub=out/(mode if seed==42 else f'{mode}-{seed}');m=s.export(sub)
         if m['missing'] or m['unrooted_voxels']:raise AssertionError(m)
-        render(s,sub/'cliff.png');render(s,sub/'oblique.png',-.66,.40)
+        render(s,sub/'cliff.png');render(s,sub/'oblique.png',-.66,.40);street_render(s,sub/'street.png')
