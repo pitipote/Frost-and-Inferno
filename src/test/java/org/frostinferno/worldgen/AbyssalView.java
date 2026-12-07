@@ -394,6 +394,69 @@ final class AbyssalView {
         // main acropolis. Spectator viewpoints include the exposed rock.
         // Interior cameras must stand on actual reachable floors, with a
         // roof and a view of nearby functional furniture, not a cutaway.
+        // V25: choose views for the architecture of the room itself,
+        // not only by the presence of a piece of furniture. Sample
+        // actual reachable floors, measure the ceiling, and rank a
+        // long view with visible roof ribs and side-wall masonry.
+        record InteriorView(Pos floor,Camera camera,int ceiling,int span){}
+        var views=new ArrayList<InteriorView>();
+        for(var q:walking.stream().sorted(ORDER).toList()){
+            if(Math.floorMod(q.x(),4)!=0||Math.floorMod(q.z(),4)!=0)continue;
+            int ceiling=0;
+            for(int h=4;h<=24;h++)if(scene.cell(q.x(),q.y()+h,q.z())>=0){ceiling=h;break;}
+            if(ceiling<5||scene.cell(q.x(),q.y()+ceiling,q.z())<=0)continue;
+            var eye=new Vec(q.x()+.5,q.y()+2.62,q.z()+.5);
+            if(scene.cell(q.x(),q.y()+2,q.z())>=0)continue;
+            Camera best=null;int bestSpan=0;
+            for(int angle=0;angle<4;angle++){
+                double a=angle*Math.PI/2;
+                var forward=new Vec(Math.cos(a),0,Math.sin(a));
+                var cross=forward.cross(new Vec(0,1,0)).unit();
+                var left=scene.ray(eye,cross,30);var rightHit=scene.ray(eye,cross.scale(-1),30);
+                if(left.type<=0||rightHit.type<=0||left.distance<1.6||rightHit.distance<1.6)continue;
+                int span=(int)Math.round(left.distance+rightHit.distance);
+                if(span>32)continue;
+                var centerHit=scene.ray(eye,forward,42);
+                if(centerHit.distance<6||centerHit.type<=0)continue;
+                var target=eye.add(forward.scale(14)).add(new Vec(0,Math.min(3,ceiling*.14),0));
+                var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();
+                var up=right.cross(f).unit();
+                int masonry=0,detail=0,upper=0,close=0,rock=0;
+                for(int u=-3;u<=3;u++)for(int v=-2;v<=2;v++){
+                    var hit=scene.ray(eye,f.add(right.scale(u*.19)).add(up.scale(v*.22)).unit(),40);
+                    if(hit.distance<1.5)close++;
+                    if(hit.type==0)rock++;
+                    if(hit.type<=0)continue;
+                    masonry++;
+                    var m=PALETTE[hit.type-1];
+                    if(m!=Stone.DEEPSLATE_BRICKS&&m!=Stone.DEEPSLATE_TILES)detail++;
+                    if(v>=1&&hit.y>q.y()+3)upper++;
+                }
+                if(masonry<20||close>4||upper<4||rock>6)continue;
+                double score=masonry+detail*2+upper*2+Math.min(centerHit.distance,24)-close*9;
+                if(best==null||score>best.score){best=new Camera(eye,target,score);bestSpan=span;}
+            }
+            if(best!=null)views.add(new InteriorView(q,best,ceiling,bestSpan));
+        }
+        var usedArchitectureRooms=new ArrayList<Pos>();
+        for(String kind:new String[]{"grand","hall","corridor","compact"}){
+            int count=0;
+            var candidates=views.stream().filter(v->switch(kind){
+                case "grand" -> v.ceiling>=13&&v.span>=9;
+                case "hall" -> v.ceiling>=8&&v.span>=9;
+                case "corridor" -> v.span<=8&&v.ceiling>=6;
+                default -> v.ceiling<=10&&v.span<=12;
+            }).sorted(Comparator.comparingDouble((InteriorView v)->v.camera.score).reversed()).toList();
+            for(var v:candidates){
+                if(count>=3)break;
+                if(usedArchitectureRooms.stream().anyMatch(q->Math.abs(q.y()-v.floor.y())<7&&
+                    Math.hypot(q.x()-v.floor.x(),q.z()-v.floor.z())<12))continue;
+                scene.render(v.camera,out.resolve("v25-"+kind+"-"+(++count)+".png"));
+                usedArchitectureRooms.add(v.floor);
+                System.out.println("V25_INTERIOR_VIEW type="+kind+" floor="+v.floor+" ceiling="+v.ceiling+" span="+v.span);
+            }
+            System.out.println("V25_INTERIOR_VIEWS type="+kind+" count="+count+" candidates="+candidates.size());
+        }
         var objects=city.geometry().blocks().entrySet().stream().filter(e->
             e.getValue()==Stone.ANVIL||e.getValue()==Stone.CAULDRON||
             e.getValue()==Stone.LANTERN||e.getValue()==Stone.SOUL_LANTERN)
