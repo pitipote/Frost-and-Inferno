@@ -37,6 +37,10 @@ public final class ArchitectureLab {
             player.teleportTo(site.x()+.5,site.y()+1.0,site.z()+.5);
         });
     }
+    // Architecture-only is the default for this special flat-world lab.
+    // The full cave field and city plan are unchanged. Restore physical
+    // geology for comparison with -Dfrostinferno.labShowRock=true.
+    public static boolean showRock(){return Boolean.getBoolean("frostinferno.labShowRock");}
     private static BlockState material(LabRockPalette.Rock rock){
         return switch(rock){
             case DEEPSLATE -> Blocks.DEEPSLATE.defaultBlockState();
@@ -61,7 +65,7 @@ public final class ArchitectureLab {
         var field=field();
         var pos=new BlockPos.MutableBlockPos();
         var air=Blocks.AIR.defaultBlockState();
-        for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
+        if(showRock())for(int x=x0;x<x0+16;x++)for(int z=z0;z<z0+16;z++){
             double rho=Math.hypot(x/(PROFILE.rx()*1.22),z/(PROFILE.rz()*1.22));
             var spans=field.intervals(x,z);
             if(rho>=1&&spans.isEmpty())continue;
@@ -80,8 +84,8 @@ public final class ArchitectureLab {
         if(fragment==null)return;
         // Exact same chunk fragments as the survival architecture, including
         // excavation, preserved rock shells, and supported furnishings.
-        for(var p:fragment.geometry().anchors())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rockAt(p.x(),p.y(),p.z()),0);
-        for(var p:fragment.rockWorks().retainedShell())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rockAt(p.x(),p.y(),p.z()),0);
+        if(showRock())for(var p:fragment.geometry().anchors())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rockAt(p.x(),p.y(),p.z()),0);
+        if(showRock())for(var p:fragment.rockWorks().retainedShell())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),rockAt(p.x(),p.y(),p.z()),0);
         for(var p:fragment.rockWorks().excavations())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),air,0);
         for(var p:fragment.geometry().clearance())chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),air,0);
         fragment.geometry().blocks().forEach((p,m)->chunk.setBlockState(pos.set(p.x(),p.y(),p.z()),CityPlacement.material(m),0));
