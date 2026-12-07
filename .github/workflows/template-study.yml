@@ -5,6 +5,8 @@ on:
     branches: [vanilla-style-worldgen]
     paths:
       - 'src/main/java/org/frostinferno/worldgen/TemplateCapital.java'
+      - 'src/test/java/org/frostinferno/worldgen/AbyssalView.java'
+      - 'src/test/java/org/frostinferno/worldgen/ReferenceAcropolisPreview.java'
       - '.github/workflows/template-study.yml'
 permissions:
   contents: read
@@ -27,5 +29,5 @@ jobs:
       - run: gradle referenceAcropolisPreview --args=templates --stacktrace
       - uses: actions/upload-artifact@v4
         with:
-          name: v29-template-study
+          name: v31-template-study
           path: build/template-study/
