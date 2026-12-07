@@ -441,6 +441,53 @@ final class AbyssalView {
             }
             System.out.println("LAB_INTERIOR_VIEWS central="+central+" count="+countRooms);
         }
+        // V22: inspect the actual final placed civic geometry, identified
+        // by its inlaid emblem. Never substitute an isolated ideal model.
+        var civicViews=EnumSet.noneOf(CivicCore.Use.class);
+        var civicPlaced=EnumSet.noneOf(CivicCore.Use.class);
+        for(var district:city.districts()){
+            var site=district.site();
+            var identified=CivicCore.identify(city.geometry().blocks(),site);
+            if(identified.isEmpty())continue;
+            var use=identified.get();civicPlaced.add(use);
+            if(civicViews.contains(use))continue;
+            boolean outdoors=use==CivicCore.Use.ARENA||use==CivicCore.Use.FOUNTAIN_SQUARE;
+            Camera best=null;
+            for(var q:walking){
+                if(q.y()<site.y()||q.y()>site.y()+4||Math.floorMod(q.x(),2)!=0||Math.floorMod(q.z(),2)!=0||
+                   Math.hypot(q.x()-site.x(),q.z()-site.z())>site.radius()-3)continue;
+                if(scene.cell(q.x(),q.y()+2,q.z())>=0||scene.cell(q.x(),q.y()+3,q.z())>=0)continue;
+                boolean roof=false;
+                for(int h=5;h<=20;h++)if(scene.cell(q.x(),q.y()+h,q.z())>0){roof=true;break;}
+                if(!outdoors&&!roof)continue;
+                var eye=new Vec(q.x()+.5,q.y()+2.62,q.z()+.5);
+                for(int angle=0;angle<8;angle++){
+                    double a=angle*Math.PI/4;
+                    var target=eye.add(new Vec(Math.cos(a)*10,outdoors?3:1.2,Math.sin(a)*10));
+                    var f=target.sub(eye).unit();var right=f.cross(new Vec(0,1,0)).unit();
+                    var up=right.cross(f).unit();
+                    int close=0,architecture=0,detail=0,light=0;
+                    for(int u=-2;u<=2;u++)for(int v=-1;v<=1;v++){
+                        var hit=scene.ray(eye,f.add(right.scale(u*.23)).add(up.scale(v*.24)).unit(),30);
+                        if(hit.distance<2.8){close++;continue;}
+                        if(hit.type<=0||Math.hypot(hit.x-site.x(),hit.z-site.z())>site.radius()+3)continue;
+                        architecture++;
+                        var m=PALETTE[hit.type-1];
+                        if(m!=Stone.DEEPSLATE_BRICKS&&m!=Stone.DEEPSLATE_TILES)detail++;
+                        if(m==Stone.LANTERN||m==Stone.SOUL_LANTERN||m==Stone.CAULDRON||m==Stone.ANVIL)light++;
+                    }
+                    if(close>4||architecture<6)continue;
+                    double score=architecture*2+detail*2+light*5-close*10;
+                    if(best==null||score>best.score)best=new Camera(eye,target,score);
+                }
+            }
+            if(best!=null){
+                scene.render(best,out.resolve("civic-"+use.name().toLowerCase(Locale.ROOT)+".png"));
+                civicViews.add(use);
+                System.out.println("V22_CIVIC_VIEW_PASS type="+use+" site="+site+" camera="+best.eye);
+            }
+        }
+        System.out.println("V22_CIVIC_PREVIEWS placed="+civicPlaced+" rendered="+civicViews);
         int hangingViews=0;
         for(var district:city.districts()){
             if(district.kind()!=CityPlanner.Kind.CLIFF_HOMES&&!(district.kind()==CityPlanner.Kind.TOWER&&district.site().cliff()))continue;
