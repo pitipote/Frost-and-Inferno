@@ -249,8 +249,8 @@ final class HangingQuarters {
             for(int y=0;y<=top&&valid;y++)for(int u=-h;u<=h;u++)for(int v=f-3;v<=f+d;v++){
                 // The upper pavilion recedes, leaving a lower terrace
                 // instead of the same rectangular extrusion at each level.
-                int localHalf=site.halfAt(Math.min(levels-1,y/7));
-                if(Math.abs(u)>localHalf||v>f+site.backAt(u,Math.min(levels-1,y/7)))continue;
+                int localHalf=site.halfAt(Math.min(levels-1,Math.max(0,(y-1)/7)));
+                if(Math.abs(u)>localHalf||v>f+site.backAt(u,Math.min(levels-1,Math.max(0,(y-1)/7))))continue;
                 boolean balcony=v<f,facade=v==f;
                 if(balcony){
                     if(tower&&y>=7&&y<top&&y/7%2==1)continue;
@@ -307,12 +307,12 @@ final class HangingQuarters {
                 var corbel=new LinkedHashSet<Pos>();Pos root=null;
                 for(int k=0;k<8;k++){
                     var q=p(u,-1-k,f-2+k);
-                    if(rock(t,q)&&!cuts.contains(q)){root=q;break;}
+                    if(nativeRock(q)&&!cuts.contains(q)&&!blocks.containsKey(q)){root=q;break;}
                     if(!air(t,q))break;
                     corbel.add(q);
                     // Join consecutive steps by a face, not just a corner.
                     var shoulder=p(u,-1-k,f-1+k);
-                    if(rock(t,shoulder)&&!cuts.contains(shoulder)){root=shoulder;break;}
+                    if(nativeRock(shoulder)&&!cuts.contains(shoulder)&&!blocks.containsKey(shoulder)){root=shoulder;break;}
                     if(!air(t,shoulder))break;
                     corbel.add(shoulder);
                 }
@@ -359,7 +359,24 @@ final class HangingQuarters {
             }
             if(levels>=3&&site.halfAt(2)<h)for(int u:new int[]{-h,h})for(int v=f-3;v<=f+Math.min(d,site.backAt(u,1));v++){
                 var q=p(u,15,v);
-                if(air(t,q))set(q,DEEPSLATE_BRICK_WALL,false);
+                var below=new Pos(q.x(),q.y()-1,q.z());
+                if(air(t,q)&&blocks.containsKey(below)&&blocks.get(below).fullCube())set(q,DEEPSLATE_BRICK_WALL,false);
+            }
+            // Distinct crowns only occupy roof cells supported by masonry.
+            if(!tower)for(int u=-site.halfAt(levels-1);u<=site.halfAt(levels-1);u++){
+                if(Math.abs(u)<2)continue;
+                int v=f+(site.style()==2?1:0);
+                var foot=p(u,top,v);
+                if(!blocks.containsKey(foot)||!blocks.get(foot).fullCube())continue;
+                int height=site.style()==1?Math.max(0,3-Math.abs(u)/3):
+                    site.style()==3?Math.max(0,3-Math.abs(u+2)/2):
+                    site.style()==4?Math.floorMod(u,3)==0?2:0:1;
+                for(int yy=1;yy<=height;yy++){
+                    var q=p(u,top+yy,v);
+                    if(!air(t,q)||reserved(q)||old.geometry().blocks().containsKey(q)||
+                        old.geometry().clearance().contains(q)||clear.contains(q)||cuts.contains(q))break;
+                    set(q,yy==height?CHISELED_TUFF_BRICKS:POLISHED_BLACKSTONE_BRICKS,false);
+                }
             }
             // Preserve a solid rock shell at the rear wall where present.
             for(int u=-h+1;u<h;u+=2){
