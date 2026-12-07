@@ -213,9 +213,83 @@ final class CirculationPolish {
                 new CityBlueprint.RockWorks(cuts,replacements,old.rockWorks().retainedShell()));
         }
     }
+    // Recover genuine sealed rooms, not every ornamental roof or
+    // isolated stair tread counted by the broad quality heuristic.
+    static boolean roofed(Edit e,Pos q){
+        for(int h=4;h<=18;h++)if(e.blocks.containsKey(p(q,0,h,0)))return true;
+        return false;
+    }
+    static boolean doorway(Edit e,Pos a,Pos b,int dx,int dz,Set<Pos> removed){
+        // A three-cell wall segment separates two actual floors.
+        // Leave the full lintel and both jambs intact; no rock excavation.
+        Pos wall=p(a,dx,0,dz);
+        if(!e.blocks.containsKey(wall)||!e.blocks.get(wall).fullCube())return false;
+        for(int h=1;h<=3;h++){
+            Pos q=p(wall,0,h,0);
+            Stone m=e.blocks.get(q);
+            if(m==null||!m.fullCube()||e.at(q)!=CaveSurvey.Material.AIR||
+                e.anchors.contains(q)||e.replacements.contains(q)||
+                e.old.rockWorks().retainedShell().contains(q))return false;
+            for(int side:new int[]{-1,1})
+                if(!e.blocks.containsKey(p(q,-dz*side,0,dx*side)))return false;
+        }
+        if(!e.blocks.containsKey(p(wall,0,4,0)))return false;
+        if(!e.air(p(a,0,3,0))||!e.air(p(b,0,3,0)))return false;
+        for(int h=1;h<=3;h++)removed.add(p(wall,0,h,0));
+        return true;
+    }
+    static CityBlueprint.SurveyedCity recoverRooms(CityBlueprint.SurveyedCity city,MonumentalCavern.Field terrain){
+        var e=new Edit(city,terrain,Set.of());
+        var candidates=new HashSet<Pos>();
+        for(var q:e.blocks.keySet())if(!e.prior.contains(q)&&e.floor(q)&&roofed(e,q)&&
+            e.blocks.get(q).fullCube())candidates.add(q);
+        var visited=new HashSet<Pos>();var openings=new LinkedHashSet<Pos>();var targets=new HashSet<Pos>();
+        int components=0;
+        for(var seed:candidates.stream().sorted(ORDER).toList()){
+            if(!visited.add(seed))continue;
+            var component=new ArrayList<Pos>();var queue=new ArrayDeque<Pos>();queue.add(seed);
+            while(!queue.isEmpty()){
+                var q=queue.removeFirst();component.add(q);
+                for(var d:D){
+                    var n=p(q,d[0],0,d[1]);
+                    if(candidates.contains(n)&&visited.add(n))queue.add(n);
+                }
+            }
+            if(component.size()<12||openings.size()>=72)continue;
+            // A proper floor area needs width and length, not an
+            // inaccessible decorative ledge or top of a cupboard.
+            int minX=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,minZ=Integer.MAX_VALUE,maxZ=Integer.MIN_VALUE;
+            for(var q:component){minX=Math.min(minX,q.x());maxX=Math.max(maxX,q.x());
+                minZ=Math.min(minZ,q.z());maxZ=Math.max(maxZ,q.z());}
+            if(maxX-minX<3||maxZ-minZ<3)continue;
+            boolean found=false;
+            for(var b:component){
+                if(found)break;
+                for(var d:D){
+                    Pos a=p(b,d[0]*2,0,d[1]*2);
+                    if(!e.prior.contains(a)||!roofed(e,a))continue;
+                    // Need a landing on both sides, not a single tread.
+                    if(!e.prior.contains(p(a,-d[1],0,d[0]))||
+                       !candidates.contains(p(b,-d[1],0,d[0])))continue;
+                    var cut=new LinkedHashSet<Pos>();
+                    if(!doorway(e,a,b,-d[0],-d[1],cut)||!Collections.disjoint(openings,cut))continue;
+                    openings.addAll(cut);targets.add(b);components++;found=true;break;
+                }
+            }
+        }
+        if(openings.isEmpty()){System.out.println("V26_ROOM_RECOVERY doors=0 gained=0");return city;}
+        for(var q:openings){e.blocks.remove(q);e.clear.add(q);}
+        var result=e.snapshot();var reached=Walkability.reachableCity(result,terrain);
+        if(!reached.containsAll(e.prior)||!reached.containsAll(targets)||!Walkability.audit(result,terrain).complete()){
+            System.out.println("V26_ROOM_RECOVERY_ROLLBACK candidates="+components);return city;
+        }
+        System.out.println("V26_ROOM_RECOVERY doors="+components+" gained="+(reached.size()-e.prior.size()));
+        return result;
+    }
     /** Report additional defect candidates after decoration. Do not treat
      * an ornamental roof, intentional window, or balcony as a proven bug. */
     static CityBlueprint.SurveyedCity finalAudit(CityBlueprint.SurveyedCity city,MonumentalCavern.Field terrain){
+        city=recoverRooms(city,terrain);
         var e=new Edit(city,terrain,Set.of());
         var floating=new ArrayList<Pos>();var looseFixtures=new ArrayList<Pos>();
         var slit=new HashSet<Pos>();var inaccessible=new HashSet<Pos>();
@@ -247,7 +321,15 @@ final class CirculationPolish {
         // Only remove truly detached, non-walkable decorative blocks.
         // Never remove full structural cubes, rock replacements, or
         // unsupported-looking geometry that is attached to a building.
-        int removed=0;
+        int removed=0,isolatedRemoved=0;
+        // A truly solitary voxel in air cannot support any adjacent
+        // masonry. Remove only non-geological isolated blocks that
+        // are not themselves a reachable walking cell or an anchor.
+        for(var q:floating){
+            if(e.prior.contains(q)||e.protectedFloor.contains(q)||e.replacements.contains(q)||
+                e.anchors.contains(q)||e.at(q)!=CaveSurvey.Material.AIR)continue;
+            e.blocks.remove(q);e.clear.add(q);isolatedRemoved++;
+        }
         var loose=new TreeSet<Pos>(ORDER);loose.addAll(floating);loose.addAll(looseFixtures);
         for(var q:loose){
             var m=e.blocks.get(q);
