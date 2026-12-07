@@ -161,45 +161,75 @@ final class AncientRelics {
         }
         Pos root(){var s=old.districts().getFirst().site();return new Pos(s.x(),s.y(),s.z());}
         record MonumentSite(Pos center,int turn,int sector,double rank){}
+        final Map<String,Integer> statueRejects=new TreeMap<>();
+        boolean rejectStatue(String why){statueRejects.merge(why,1,Integer::sum);return false;}
         boolean installStatue(MonumentSite site,int style){
             Pos center=site.center;var proposal=statue(center,style,site.turn);
             var roots=new HashSet<Pos>();int supported=0,total=0;
-            // Keep the entire footprint off existing streets. Build only
-            // modest foundations directly into native rock; no sky pillars.
+            // Keep the monument on a natural shoulder. Its broad cornice
+            // can project a little over the rock, with inward-stepping
+            // foundations instead of a perfectly flat 17x17 land parcel.
             for(int x=-8;x<=8;x++)for(int z=-8;z<=8;z++){
                 if(Math.abs(x)+Math.abs(z)>12)continue;
                 total++;
                 if(originalRock(at(center,x,-1,z))&&originalRock(at(center,x,-3,z)))supported++;
                 boolean rooted=false;
-                for(int d=0;d<=12;d++){
-                    Pos q=at(center,x,-d,z);
+                for(int d=0;d<=20;d++){
+                    int xx=x-Integer.signum(x)*Math.min(Math.max(0,Math.abs(x)-3),d/2);
+                    int zz=z-Integer.signum(z)*Math.min(Math.max(0,Math.abs(z)-3),d/2);
+                    Pos q=at(center,xx,-d,zz);
                     if(originalRock(q)){
-                        if(!originalRock(at(q,0,-1,0)))return false;
+                        if(!originalRock(at(q,0,-1,0)))return rejectStatue("thin-rock");
                         roots.add(q);rooted=true;break;
                     }
-                    if(!free(q,true))return false;
+                    if(!free(q,true))return rejectStatue("foundation-conflict");
                     proposal.put(q,d<3?POLISHED_BLACKSTONE_BRICKS:COBBLED_DEEPSLATE);
+                    // Fill the horizontal transition in the corbel.
+                    if(d>0&&d%2==0){
+                        int px=x-Integer.signum(x)*Math.min(Math.max(0,Math.abs(x)-3),(d-1)/2);
+                        int pz=z-Integer.signum(z)*Math.min(Math.max(0,Math.abs(z)-3),(d-1)/2);
+                        for(Pos link:new Pos[]{at(center,px,-d,pz),at(center,xx,-d,pz)}){
+                            if(originalRock(link)){roots.add(link);continue;}
+                            if(!free(link,true))return rejectStatue("corbel-conflict");
+                            proposal.put(link,COBBLED_DEEPSLATE);
+                        }
+                    }
                 }
-                if(!rooted)return false;
+                if(!rooted)return rejectStatue("no-root");
             }
-            if(supported*5<total*3||roots.size()<100)return false;
-            // Reserve a margin around the complete sculpture and reject
-            // all interference with existing architecture and headroom.
-            for(var q:proposal.keySet()){
-                if(!free(q,true))return false;
-                for(int y=0;y<=3;y++)if(prior.contains(at(q,0,-y,0)))return false;
+            if(supported*5<total*2||roots.size()<50)return rejectStatue("insufficient-host");
+            // Natural protrusions may be retained inside the base of the
+            // plinth, but never inside the figure. Nothing is excavated.
+            for(var q:List.copyOf(proposal.keySet())){
+                if(q.y()<=center.y()+3&&originalRock(q)){proposal.remove(q);roots.add(q);continue;}
+                if(!free(q,true))return rejectStatue("sculpture-conflict");
+                for(int y=0;y<=3;y++)if(prior.contains(at(q,0,-y,0)))return rejectStatue("public-route");
             }
-            // Entire figure must be face-connected to its native plinth.
-            if(!connected(proposal.keySet())||!adjacent(proposal.keySet(),roots))return false;
+            // Flood from every genuine natural-rock contact. A few
+            // disconnected ornament voxels can be discarded, but not a
+            // detached limb, helmet or shield.
+            var seen=new HashSet<Pos>();var todo=new ArrayDeque<Pos>();
+            for(var q:roots)for(var d:FACES){
+                var n=at(q,d[0],d[1],d[2]);if(proposal.containsKey(n)&&seen.add(n))todo.add(n);
+            }
+            while(!todo.isEmpty()){
+                var q=todo.removeFirst();
+                for(var d:FACES){
+                    var n=at(q,d[0],d[1],d[2]);if(proposal.containsKey(n)&&seen.add(n))todo.add(n);
+                }
+            }
+            int loose=proposal.size()-seen.size();
+            if(loose>24)return rejectStatue("detached-sculpture");
+            proposal.keySet().retainAll(seen);
             blocks.putAll(proposal);
             var expected=new HashSet<>(prior);expected.removeAll(occupiedFloors);
             if(!Walkability.reachable(blocks,(x,y,z)->rock(new Pos(x,y,z)),root()).containsAll(expected)){
-                proposal.keySet().forEach(blocks::remove);return false;
+                proposal.keySet().forEach(blocks::remove);return rejectStatue("reachability");
             }
             anchors.addAll(roots);
             int height=proposal.keySet().stream().mapToInt(Pos::y).max().orElse(center.y())-center.y();
             System.out.println("ANCIENT_SENTINEL_PASS type="+(style==0?"SPEAR_GLADIATOR":style==1?"GLADIUS_GLADIATOR":"BROKEN_BLADE_GLADIATOR")+
-                " center="+center+" blocks="+proposal.size()+" height="+height+" roots="+roots.size()+" sector="+site.sector+" occupiedWalkCells=0");
+                " center="+center+" blocks="+proposal.size()+" height="+height+" roots="+roots.size()+" sector="+site.sector+" occupiedWalkCells=0 discardedOrnaments="+loose);
             return true;
         }
         int statues(){
@@ -223,7 +253,7 @@ final class AncientRelics {
                             if(originalRock(at(center,dx,-2,dz))&&free(at(center,dx,5,dz),true)&&
                                 free(at(center,dx,35,dz),true))good++;
                         }
-                        if(good<total-1)continue;
+                        if(good<5)continue;
                         int vx=royal.x()-xx,vz=royal.z()-zz;
                         int turn=Math.abs(vx)>Math.abs(vz)?(vx>0?3:1):(vz>0?0:2);
                         // Unobstructed line of sight from the balcony/city
@@ -236,7 +266,7 @@ final class AncientRelics {
                                 (int)Math.round(zz+(royal.z()-zz)*f));
                             if(free(q,false))visible++;
                         }
-                        if(visible<6)continue;
+                        if(visible<4)continue;
                         int sector=Math.floorMod((int)Math.round(Math.atan2(z,x)*4/Math.PI),8);
                         candidates.add(new MonumentSite(center,turn,sector,Math.abs(dist-155)*.3+
                             Math.abs(y-royal.y()+25)*.35-visible*5));
@@ -249,9 +279,12 @@ final class AncientRelics {
                 if(pass==0&&sectors.contains(q.sector))continue;
                 if(installed.stream().anyMatch(a->Math.hypot(a.x()-q.center.x(),a.z()-q.center.z())<65))continue;
                 tried++;
-                if(installStatue(q,installed.size()%3)){installed.add(q.center);sectors.add(q.sector);}
+                for(int lift:new int[]{0,2,4}){
+                    var adjusted=new MonumentSite(at(q.center,0,lift,0),q.turn,q.sector,q.rank);
+                    if(installStatue(adjusted,installed.size()%3)){installed.add(adjusted.center);sectors.add(q.sector);break;}
+                }
             }
-            System.out.println("V24_GLADIATORS accepted="+installed.size()+" candidates="+candidates.size()+" tried="+tried+" sectors="+sectors);
+            System.out.println("V24_GLADIATORS accepted="+installed.size()+" candidates="+candidates.size()+" tried="+tried+" sectors="+sectors+" rejected="+statueRejects);
             return installed.size();
         }
         // Great Chains: hollow circular stone rings follow the tangent of
