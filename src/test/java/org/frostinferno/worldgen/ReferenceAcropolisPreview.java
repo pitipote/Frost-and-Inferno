@@ -49,6 +49,16 @@ public final class ReferenceAcropolisPreview {
         System.out.println("V25_DUPLEX_PASS openFloorCells="+opening+" height=20");
     }
     public static void main(String[] args)throws Exception{
+        if(args.length>0&&args[0].equals("causeway")){
+            var field=ArchitectureLab.field();
+            var core=ReferenceAcropolis.plan(field);
+            var bridge=GrandCauseway.build(core.city(),field).orElseThrow();
+            GrandCauseway.audit(bridge,bridge.city(),field);
+            Path out=Path.of("build/causeway-study");Files.createDirectories(out);
+            PreviewExport.render(bridge.city().geometry().blocks(),out.resolve("causeway-overview.png"),"V28 Grand Causeway");
+            System.out.println("V28_CAUSEWAY_STUDY_COMPLETE");
+            return;
+        }
         if(args.length>0&&args[0].equals("street")){
             for(long seed:new long[]{42,57,93}){
                 var design=StreetFirstCapital.generate(seed);
