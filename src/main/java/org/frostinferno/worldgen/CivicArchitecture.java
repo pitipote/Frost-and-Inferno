@@ -162,9 +162,8 @@ public final class CivicArchitecture {
                 var center=new Pos(s.x(),s.y(),s.z());
                 int ceiling=0;
                 for(int y=8;y<h;y++)if(blocks.containsKey(new Pos(s.x(),s.y()+y,s.z()))){ceiling=y;break;}
-                VaultedHall.furnish(blocks,center,0,1,Math.max(4,r*32/100),Math.max(3,r*23/100),ceiling,false);
-                AncientInteriors.furnish(blocks,center,Math.min(7,r*34/100),
-                    AncientInteriors.Program.SHRINE,false);
+                if(ceiling>=5)InteriorGrammar.apply(blocks,center,0,1,
+                    InteriorGrammar.plan(Math.max(4,r*32/100),Math.max(3,r*23/100),ceiling,7,InteriorGrammar.Use.SANCTUARY));
             }
             return new StoneArchitecture.Blueprint(blocks);
         }
