@@ -158,6 +158,10 @@ final class TemplateCapital {
             return lots.stream().anyMatch(l->r.z0>=l.z0&&r.z1<=l.z1&&r.x0>=l.x0&&r.x1<=l.x1&&
                 (x<=l.x0+1||x>=l.x1-1));
         }
+        boolean exteriorZ(Room r,int z){
+            return lots.stream().anyMatch(l->r.z0>=l.z0&&r.z1<=l.z1&&r.x0>=l.x0&&r.x1<=l.x1&&
+                (z<=l.z0+1||z>=l.z1-1));
+        }
         boolean portal(Room r,int x,int y,int z){
             int cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,h=y-r.y;
             if(r.kind==Kind.NAVE&&r.h>=24&&r.north&&z<=r.z0+1&&h>=17&&h<=21)
@@ -182,8 +186,8 @@ final class TemplateCapital {
             boolean xedge=x<=r.x0+1||x>=r.x1-1;
             boolean zedge=z<=r.z0+1||z>=r.z1-1;
             if(xedge&&zedge)return false;
-            if(!xedge||!exterior(r,x))return false;
-            int axis=z-cz,bay=Math.abs(Math.floorMod(axis+3,7)-3);
+            if(!(xedge&&exterior(r,x)||zedge&&exteriorZ(r,z)))return false;
+            int axis=xedge?z-cz:x-cx,bay=Math.abs(Math.floorMod(axis+3,7)-3);
             int w=r.kind==Kind.GUARD?0:r.kind==Kind.NAVE||r.kind==Kind.SANCTUARY?2:1;
             int tier=r.kind==Kind.NAVE&&r.h>=24?16:r.h;
             if(h>=tier-4)w=Math.min(w,1);
@@ -459,18 +463,80 @@ final class TemplateCapital {
                 }
             }
         }
+        // Facade pieces follow the real wall faces and room apertures.
+        // Projecting courses begin above public headroom. All additions
+        // are attached to a solid parent face and checked for collisions.
+        void facade(Lot l){
+            int cx=(l.x0+l.x1)/2,cz=(l.z0+l.z1)/2,top=l.floors*l.height;
+            int style=l.side==0?2:l.roof==2?1:0;
+            for(int face=0;face<4;face++){
+                int dx=face==0?-1:face==1?1:0,dz=face==2?-1:face==3?1:0;
+                int edge=dx<0?l.x0:dx>0?l.x1:dz<0?l.z0:l.z1;
+                int lo=dx!=0?l.z0:l.x0,hi=dx!=0?l.z1:l.x1;
+                int mid=(lo+hi)/2;
+                for(int u=lo+1;u<hi;u++)for(int h=4;h<=top;h++){
+                    int x=dx!=0?edge:u,z=dx!=0?u:edge;
+                    Pos parent=p(x,h,z);
+                    Stone old=blocks.get(parent);
+                    if(old==null||!old.fullCube())continue;
+                    int level=h%l.height;
+                    int pitch=style==2?9:style==1?7:5;
+                    int phase=Math.floorMod(u-mid,pitch);
+                    boolean pilaster=phase==pitch/2||u==lo+1||u==hi-1;
+                    boolean band=level==0||level==l.height-1||level==1&&h>4;
+                    boolean plinth=pilaster&&(level==2||level>=l.height-3);
+                    if(!pilaster&&!band&&!plinth)continue;
+                    // The city gate and occupied passage mouths retain
+                    // their complete clearance and unchanged portal shape.
+                    if(Math.abs(u-mid)<=2&&h<7)continue;
+                    Pos a=p(x+dx,h,z+dz);
+                    if(openings.contains(a)||stairAir.contains(a)||blocks.containsKey(a))continue;
+                    Stone mat=band?level==0?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS:
+                        plinth?CHISELED_TUFF_BRICKS:style==1?POLISHED_BASALT:DEEPSLATE_BRICKS;
+                    blocks.put(a,mat);
+                    if((style==2&&plinth||band&&level==0)&&h>=8){
+                        Pos b=p(x+dx*2,h,z+dz*2);
+                        if(!blocks.containsKey(b)&&!openings.contains(b)&&!stairAir.contains(b))
+                            blocks.put(b,level==0?DEEPSLATE_TILE_SLAB:POLISHED_DEEPSLATE);
+                    }
+                }
+            }
+            // Small solid corner pinnacles restore an irregular Gothic
+            // skyline without introducing unconnected occupied rooms.
+            int[] heights=l.side==0?new int[]{13,11,16,14}:l.roof==2?new int[]{8,5,10,6}:new int[]{6,10,5,8};
+            int n=0;
+            for(int x:new int[]{l.x0+3,l.x1-3})for(int z:new int[]{l.z0+3,l.z1-3}){
+                int height=heights[n++];
+                for(int h=1;h<=height;h++){
+                    int radius=h<=2?2:h<=height-3?1:0;
+                    for(int a=-radius;a<=radius;a++)for(int b=-radius;b<=radius;b++){
+                        if(radius==2&&Math.abs(a)+Math.abs(b)>3)continue;
+                        blocks.putIfAbsent(p(x+a,top+h,z+b),h==1||h==height-3?POLISHED_DEEPSLATE:
+                            h==height?CHISELED_TUFF_BRICKS:h%4==0?DEEPSLATE_TILES:DEEPSLATE_BRICKS);
+                    }
+                }
+            }
+            if(l.side==0){
+                int ht=Math.min((l.x1-l.x0)/2,(l.z1-l.z0)/2)+3;
+                for(int h=1;h<=13;h++){
+                    int radius=h<=3?2:h<=10?1:0;
+                    for(int a=-radius;a<=radius;a++)for(int b=-radius;b<=radius;b++)
+                        blocks.putIfAbsent(p(cx+a,top+ht+h,cz+b),h%4==0?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                }
+            }
+        }
         ReferenceAcropolis.Design build(){
             road(-7,7,-39,30);road(-4,4,31,34);
             road(-41,41,-9,-5);
             road(-41,41,29,30);
             for(int side:new int[]{-1,1})for(int i=0;i<2;i++){
-                int a=8,b=41,z0=i==0?-39:-4,z1=i==0?-10:28;
+                int a=8,b=i==0?(side<0?39:41):(side<0?37:40),z0=i==0?-39:-4,z1=i==0?-10:28;
                 // 25-block depth leaves two proper side rooms and an
                 // independent 13-block stair hall. The shorter second
                 // parcel is lengthened via the next street below.
 
                 int x0=side>0?a:-b,x1=side>0?b:-a;
-                lot(new Lot(x0,x1,z0,z1,i==0?4+rng.nextInt(2):3,12,side,i==0?2:1,
+                lot(new Lot(x0,x1,z0,z1,i==0?4+rng.nextInt(2):side<0?3:2,12,side,i==0?2:side<0?1:0,
                     i==0?Kind.ARCHIVE:side>0?Kind.GUARD:Kind.RESIDENCE));
             }
             // Independent, dominant rear palace, never overlapping a wing.
@@ -487,7 +553,7 @@ final class TemplateCapital {
                         throw new AssertionError("Template volume overlap "+entry.getKey());
             }
             blocks=assembled;
-            for(var l:lots){roof(l);royalGallery(l);}
+            for(var l:lots){roof(l);royalGallery(l);facade(l);}
             for(var q:stairAir)blocks.remove(q); // reserved before emission
             blocks.putAll(stairs);
             for(var q:wall)if(!blocks.containsKey(q))throw new AssertionError("Template wall hole "+q);
