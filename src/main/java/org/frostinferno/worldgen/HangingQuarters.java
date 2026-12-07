@@ -18,11 +18,17 @@ final class HangingQuarters {
             return (int)Math.round(rise*t);
         }
         int altitude(){return start.y()+rise;}
+        int style(){return Math.floorMod(rank,5);}
+        int halfAt(int level){return Math.max(5,half-(level>=2&&(style()==1||style()==3)?2:0)-(level>=3&&style()==3?1:0));}
+        int backAt(int u,int level){return depth-(style()==2&&u>2?2:style()==4&&u< -2?2:0);}
     }
     private static final Comparator<Pos> ORDER=Comparator.comparingInt(Pos::x)
         .thenComparingInt(Pos::z).thenComparingInt(Pos::y);
     private static Pos pos(Site s,int u,int y,int v){
         return new Pos(s.start.x()+s.dx*v-s.dz*u,s.start.y()+s.grade(v)+y,s.start.z()+s.dz*v+s.dx*u);
+    }
+    private static int sector(Pos q,MonumentalCavern.Profile p){
+        return Math.floorMod((int)Math.round(Math.atan2(q.z()-p.z(),q.x()-p.x())*4/Math.PI),8);
     }
     private static CaveSurvey.Material at(CaveSurvey.Terrain t,Pos p){return t.at(p.x(),p.y(),p.z());}
     private static boolean rock(CaveSurvey.Terrain t,Pos p){return at(t,p)==CaveSurvey.Material.ROCK;}
@@ -77,17 +83,48 @@ final class HangingQuarters {
             }
             return false;
         }
+        // Only original undisturbed geological rock counts. Artificial
+        // shoulders or previously excavated chambers cannot qualify a site.
+        boolean nativeRock(Pos q){
+            return rock(t,q)&&!old.rockWorks().excavations().contains(q)&&
+                !old.rockWorks().replacements().contains(q)&&!old.geometry().blocks().containsKey(q);
+        }
+        record Host(int buried,int total,int backed,int rear,int side,int sides,int floor,int feet){}
+        Host hostSurvey(){
+            int f=site.distance,h=site.half,d=site.depth,top=site.levels*7;
+            int buried=0,total=0,backed=0,rear=0,side=0,sides=0,floor=0,feet=0;
+            for(int y=2;y<top;y+=3){
+                int width=site.halfAt(y/7);
+                for(int u=-width+1;u<width;u+=2){
+                    for(int v=f+1;v<f+site.backAt(u,y/7);v+=2){
+                        total++;if(nativeRock(p(u,y,v)))buried++;
+                    }
+                    int back=f+site.backAt(u,y/7);rear++;
+                    boolean thick=true;
+                    for(int k=0;k<4;k++)if(!nativeRock(p(u,y,back+k)))thick=false;
+                    if(thick)backed++;
+                }
+                for(int u:new int[]{-width,width})for(int v=f+3;v<f+d-2;v+=3){
+                    sides++;if(nativeRock(p(u,y,v))&&nativeRock(p(u+Integer.signum(u),y,v)))side++;
+                }
+            }
+            for(int u=-h+1;u<h;u+=2)for(int v=f+2;v<f+d;v+=3){
+                feet++;if(nativeRock(p(u,-1,v))&&nativeRock(p(u,-3,v)))floor++;
+            }
+            return new Host(buried,total,backed,rear,side,sides,floor,feet);
+        }
         List<CliffRoomInterior.Use> furnish(List<Pos> required){
             var installed=new ArrayList<CliffRoomInterior.Use>();
             int f=site.distance,h=site.half,d=site.depth;
             var uses=CliffRoomInterior.Use.values();
             int variant=Math.floorMod(site.rank,uses.length);
             for(int l=0;l<site.levels;l++){
-                int width=site.levels==3&&l==2?h-2:h;
+                int width=site.halfAt(l);
                 var use=uses[(variant+l)%uses.length];
                 // Lower guard hall, upper shrine/archive/workshop etc.
                 // Retry a smaller rear bay if a stair occupies the first.
-                for(int depth:new int[]{d,d-1,d-2}){
+                for(int depth:new int[]{d-2,d-3,d-4}){
+                    if(depth<6)continue;
                     var furniture=CliffRoomInterior.design(p(0,l*7,f),site.dx,site.dz,width,depth,use);
                     boolean fits=true;
                     for(var q:furniture.keySet()){
@@ -170,7 +207,15 @@ final class HangingQuarters {
                 if(rock(t,p(u,y,f+d-2)))buried++;
             }
             boolean tower=levels>=4;
-            if(adaptive?(visible*5<n||buried*3<n):(visible*3<n||buried*2<n))return Optional.empty();
+            if(visible*4<n||buried*2<n)return Optional.empty();
+            var geology=hostSurvey();
+            // Require at least 40% of the actual room volume to be
+            // inside rock, a thick rear face, and substantial floor or
+            // flank enclosure. An isolated nib is never enough.
+            if(geology.total==0||geology.buried*5<geology.total*2||
+                geology.backed*2<geology.rear||
+                (geology.floor*2<geology.feet&&geology.side*2<geology.sides))
+                return Optional.empty();
             if(tower){
                 int host=0,total=0;
                 for(int y=2;y<top;y+=3)for(int v=f+2;v<f+d;v+=3)
@@ -204,8 +249,8 @@ final class HangingQuarters {
             for(int y=0;y<=top&&valid;y++)for(int u=-h;u<=h;u++)for(int v=f-3;v<=f+d;v++){
                 // The upper pavilion recedes, leaving a lower terrace
                 // instead of the same rectangular extrusion at each level.
-                int localHalf=levels==3&&y>14?h-2:h;
-                if(Math.abs(u)>localHalf)continue;
+                int localHalf=site.halfAt(Math.min(levels-1,y/7));
+                if(Math.abs(u)>localHalf||v>f+site.backAt(u,Math.min(levels-1,y/7)))continue;
                 boolean balcony=v<f,facade=v==f;
                 if(balcony){
                     if(tower&&y>=7&&y<top&&y/7%2==1)continue;
@@ -217,11 +262,12 @@ final class HangingQuarters {
                 }
                 int level=y%7;
                 if(level==0){set(p(u,y,v),DEEPSLATE_TILES,false);continue;}
-                boolean side=Math.abs(u)==localHalf,back=v==f+d;
+                boolean side=Math.abs(u)==localHalf||site.backAt(u-1,Math.min(levels-1,y/7))+f<v||site.backAt(u+1,Math.min(levels-1,y/7))+f<v,back=v==f+site.backAt(u,Math.min(levels-1,y/7));
                 if(facade){
-                    int pitch=levels==3?7:5;
+                    int pitch=site.style()==0?5:site.style()==4?4:7;
                     int bay=Math.abs(Math.floorMod(u+pitch/2,pitch)-pitch/2);
-                    int aperture=level<=3?(pitch==7?2:1):level==4?1:level==5?0:-1;
+                    int aperture=site.style()==4?(level>=2&&level<=4?0:-1):
+                        level<=3?(pitch==7?2:1):level==4?1:level==5?0:-1;
                     if(!side&&bay<=aperture){
                         // Narrow deeply recessed windows in the host rock.
                         // Only open a shaft if it reaches existing cave air.
@@ -275,7 +321,7 @@ final class HangingQuarters {
                     anchors.add(root);rooted++;
                 }
             }
-            if((adaptive?rooted<1:rooted<2)||!valid)return Optional.empty();
+            if(rooted<2||!valid)return Optional.empty();
             for(int u=-h;u<=h&&!tower;u++){
                 var q=p(u,top+1,f-3);
                 if(air(t,q))set(q,DEEPSLATE_BRICK_WALL,false);
@@ -290,7 +336,7 @@ final class HangingQuarters {
             // not contrasting colored stripes on otherwise flat walls.
             for(int l=0;l<levels;l++){
                 if(tower&&l%2==1)continue;
-                int width=levels==3&&l==2?h-2:h;
+                int width=site.halfAt(l);
                 for(int u=-width;u<=width;u++){
                     if(Math.abs(u)>2||l>0){
                         var rail=p(u,l*7+1,f-3);
@@ -311,7 +357,7 @@ final class HangingQuarters {
                     }
                 }
             }
-            if(levels==3)for(int u:new int[]{-h,h})for(int v=f-3;v<=f+d;v++){
+            if(levels>=3&&site.halfAt(2)<h)for(int u:new int[]{-h,h})for(int v=f-3;v<=f+Math.min(d,site.backAt(u,1));v++){
                 var q=p(u,15,v);
                 if(air(t,q))set(q,DEEPSLATE_BRICK_WALL,false);
             }
@@ -324,7 +370,8 @@ final class HangingQuarters {
             // The new façade is sculpted into a localized native-rock
             // shoulder. Preserve most of the host and connect any added
             // rock to real rock; no isolated artificial boulders.
-            if(adaptive)blendHost(f,h,d,top,tower);
+            // Do not fabricate a large rock shell around a weak building.
+            // Every accepted building is supported by original geology.
             var center=p(0,0,f+3);landings.add(center);
             for(int l=0;l<levels;l++)landings.add(p(0,l*7,tower&&l%2==1?f+3:f-2));
             var furnished=furnish(landings);
@@ -354,6 +401,9 @@ final class HangingQuarters {
                 !Walkability.audit(result,t).complete())return Optional.empty();
             System.out.println((tower?"EMBEDDED_TOWER_PASS center=":"HANGING_QUARTER_PASS center=")+center+" levels="+levels+" visible="+visible+"/"+n+
                 " carved="+cuts.size()+" rootedCorbels="+rooted+" route="+f+" rise="+site.rise+" furnished="+furnished+" nativeShoulder="+host.size());
+            System.out.println("V23_CLIFF_PASS center="+center+" style="+site.style()+" orientation="+site.dx+","+site.dz+
+                " levels="+levels+" buried="+geology.buried+"/"+geology.total+" backed="+geology.backed+"/"+geology.rear+
+                " flanks="+geology.side+"/"+geology.sides+" floor="+geology.floor+"/"+geology.feet+" corbels="+rooted);
             return Optional.of(result);
         }
     }
@@ -366,20 +416,18 @@ final class HangingQuarters {
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit,boolean towers,boolean adaptive){
         var city=base;var profile=terrain.profile();
         var reached=Walkability.reachableCity(base,terrain);
-        var origins=reached.stream().filter(q->Math.abs(q.x()-profile.x())>=45&&Math.floorMod(q.z(),4)==0)
+        var origins=reached.stream().filter(q->Math.hypot(q.x()-profile.x(),q.z()-profile.z())>=43&&Math.floorMod(q.x()+q.z(),4)==0)
             .sorted(ORDER).toList();
         var candidates=new ArrayList<Site>();
         var seen=new HashSet<String>();
         for(var q:origins){
-            int side=Integer.signum(q.x()-profile.x());
-            // Only exposed exits, including the upper galleries and lower
-            // terraces. A corridor through a whole existing house is rejected.
-            if(!adaptive&&base.geometry().blocks().containsKey(new Pos(q.x()+side,q.y()+1,q.z())))continue;
-            String key=side+":"+Math.floorDiv(q.x(),adaptive?5:7)+":"+Math.floorDiv(q.z(),adaptive?6:9)+":"+Math.floorDiv(q.y(),7);
-            if(!seen.add(key))continue;
-            for(int[] direction:adaptive?new int[][]{{side,0},{0,-1},{0,1},{-side,0}}:new int[][]{{side,0},{0,-1},{0,1}}){
+            // Four cardinal facades; a radial distribution of buildings
+            // includes diagonal sectors without diagonal collision-prone stairs.
+            for(int[] direction:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
                 int dx=direction[0],dz=direction[1];
-                if(adaptive&&base.geometry().blocks().containsKey(new Pos(q.x()+dx,q.y()+1,q.z()+dz)))continue;
+                if(base.geometry().blocks().containsKey(new Pos(q.x()+dx,q.y()+1,q.z()+dz)))continue;
+                String key=dx+":"+dz+":"+Math.floorDiv(q.x(),7)+":"+Math.floorDiv(q.z(),7)+":"+Math.floorDiv(q.y(),7);
+                if(!seen.add(key))continue;
                 for(int distance=adaptive?9:12;distance<=(adaptive?120:105);distance+=3){
                     for(int rise:new int[]{0,-8,8,-16,16,-24,24,-32,32}){
                         if(Math.abs(rise)*3>distance-5)continue;
@@ -411,32 +459,39 @@ final class HangingQuarters {
         // not exhausted on one particularly crowded upper terrace.
         var bands=new TreeMap<String,ArrayDeque<Site>>();
         for(var s:candidates){
-            String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.altitude(),15);
+            String key=sector(pos(s,0,0,s.distance+3),profile)+":"+Math.floorDiv(s.altitude(),15);
             bands.computeIfAbsent(key,k->new ArrayDeque<>()).add(s);
         }
         candidates.clear();
         while(bands.values().stream().anyMatch(q->!q.isEmpty()))
             for(var queue:bands.values())if(!queue.isEmpty())candidates.add(queue.removeFirst());
         var accepted=new ArrayList<Pos>();int attempts=0;
+        int[] sectors=new int[8];var orientations=new HashMap<String,Integer>();var shapes=new TreeMap<Integer,Integer>();
+        for(var district:base.districts()){
+            var a=district.site();
+            if(district.kind()==CityPlanner.Kind.CLIFF_HOMES||district.kind()==CityPlanner.Kind.TOWER&&a.cliff())
+                sectors[sector(new Pos(a.x(),a.y(),a.z()),profile)]++;
+        }
         // A bounded diverse pool prevents one rich horizontal ledge
         // from consuming the entire budget. Retain multiple alternatives
         // in each side/elevation band, then favor uncovered elevations.
         var pool=new ArrayList<Site>();
         var quotas=new HashMap<String,Integer>();
         for(var s:candidates){
-            String key=Integer.signum(s.start.x()-profile.x())+":"+Math.floorDiv(s.altitude(),10);
+            String key=sector(pos(s,0,0,s.distance+3),profile)+":"+Math.floorDiv(s.altitude(),10);
             if(quotas.merge(key,1,Integer::sum)<=(adaptive?160:90))pool.add(s);
         }
         while(!pool.isEmpty()&&accepted.size()<limit&&attempts<(adaptive?1800:towers?850:640)){
             int best=0;double score=Double.POSITIVE_INFINITY;
             for(int i=0;i<pool.size();i++){
                 var a=pool.get(i);
-                double cost=a.distance+Math.abs(a.rise)*.5;
                 var c=pos(a,0,0,a.distance+3);
+                double cost=a.distance+Math.abs(a.rise)*.5+sectors[sector(c,profile)]*85+
+                    orientations.getOrDefault(a.dx+","+a.dz,0)*20;
                 for(var q:accepted){
                     int dy=Math.abs(q.y()-c.y());
                     if(dy<12)cost+=adaptive?40:95;
-                    if(Integer.signum(q.x()-profile.x())==Integer.signum(c.x()-profile.x()))cost+=24;
+                    if(sector(q,profile)==sector(c,profile))cost+=25;
                     if(Math.hypot(q.x()-c.x(),q.z()-c.z())<(adaptive?18:27)&&dy<19)cost+=10000;
                 }
                 if(cost<score){score=cost;best=i;}
@@ -445,14 +500,20 @@ final class HangingQuarters {
             var center=pos(s,0,0,s.distance+3);
             if(accepted.stream().anyMatch(q->Math.hypot(q.x()-center.x(),q.z()-center.z())<(adaptive?18:27)&&Math.abs(q.y()-center.y())<19))continue;
             attempts++;
-            for(int[] size:towers?new int[][]{{8,12,5},{7,11,4},{6,9,4}}:adaptive?new int[][]{{8,12,3},{6,10,2},{5,9,2},{5,8,1}}:new int[][]{{10,13,3},{8,11,2},{6,9,2}}){
+            int[][] sizes=towers?new int[][]{{8,12,5},{7,11,4},{6,9,4}}:
+                new int[][]{{10,13,3},{8,12,3},{6,10,2},{5,9,2},{6,9,1},{5,8,1}};
+            int shift=Math.floorMod(s.rank,sizes.length);
+            for(int k=0;k<sizes.length;k++){
+                var size=sizes[(k+shift)%sizes.length];
                 var v=new Site(s.start,s.dx,s.dz,s.distance,size[0],size[1],size[2],s.rise,s.rank);
                 var result=new Proposal(v,terrain,city,adaptive).build();
-                if(result.isPresent()){city=result.get();accepted.add(center);break;}
+                if(result.isPresent()){city=result.get();accepted.add(center);sectors[sector(center,profile)]++;
+                    orientations.merge(v.dx+","+v.dz,1,Integer::sum);shapes.merge(v.style(),1,Integer::sum);break;}
             }
         }
         System.out.println((towers?"EMBEDDED_TOWERS accepted=":"HANGING_QUARTERS accepted=")+accepted.size()+" candidates="+candidates.size()+" attempts="+attempts+
             " elevations="+accepted.stream().map(Pos::y).distinct().sorted().toList());
+        System.out.println("V23_CLIFF_DISTRIBUTION sectors="+Arrays.toString(sectors)+" orientations="+orientations+" styles="+shapes);
         return city;
     }
 }
