@@ -449,7 +449,7 @@ final class HangingQuarters {
     static CityBlueprint.SurveyedCity enrich(CityBlueprint.SurveyedCity base,MonumentalCavern.Field terrain,int limit,boolean towers,boolean adaptive){
         var city=base;var profile=terrain.profile();
         var reached=Walkability.reachableCity(base,terrain);
-        var origins=reached.stream().filter(q->Math.hypot(q.x()-profile.x(),q.z()-profile.z())>=43&&Math.floorMod(q.x()+q.z(),4)==0)
+        var origins=reached.stream().filter(q->!GrandCauseway.reservedApproach(base,q)).filter(q->Math.hypot(q.x()-profile.x(),q.z()-profile.z())>=43&&Math.floorMod(q.x()+q.z(),4)==0)
             .sorted(ORDER).toList();
         var candidates=new ArrayList<Site>();
         var seen=new HashSet<String>();
