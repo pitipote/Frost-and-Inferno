@@ -431,15 +431,13 @@ final class UrbanDetail {
         }
         CityBlueprint.SurveyedCity run(){
             repairSlots();
-            roomSets();
+            // V25 rooms are authored in the building generators. Do not overwrite their stone patterns.
             for(var q:oldWalk.stream().sorted(ORDER).toList()){
                 int h=roof(q),edges=0,axis=0;
                 for(var d:D)if(enclosed(q,d[0],d[1])||!solid(p(q,d[0],0,d[1]))){edges++;axis=d[0]==0?0:1;}
-                pavement(q,h,edges,axis);
-                ceiling(q,h);
-                for(var d:D){
-                    if(h>=4&&enclosed(q,d[0],d[1]))wall(new Bay(q,d[0],d[1],h,0));
-                    else if(h==0)streetEdge(q,d[0],d[1]);
+                if(h==0){
+                    pavement(q,h,edges,axis);
+                    for(var d:D)streetEdge(q,d[0],d[1]);
                 }
             }
             blocks.putAll(paint);
