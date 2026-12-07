@@ -28,7 +28,7 @@ final class TemplateCapital {
         final List<Pos> landings=new ArrayList<>();
         final List<Room> pieces=new ArrayList<>();
         final List<Lot> lots=new ArrayList<>();
-        final Set<Pos> galleryFloors=new HashSet<>();
+        final Set<Pos> galleryFloors=new HashSet<>(),galleryAir=new HashSet<>();
         int doubleHeightHalls=0;
         final Map<Kind,Integer> counts=new EnumMap<>(Kind.class);
         Build(int x,int y,int z,long seed){ox=x;oy=y;oz=z;rng=new SplittableRandom(seed);}
@@ -121,6 +121,7 @@ final class TemplateCapital {
                         // not an accidental hole punched through a slab.
                         pieces.add(new Room(l.x0,l.x1,seam+1,l.z1,0,2*l.height,Kind.NAVE,true,true,false,false,variant));
                         doubleHeightHalls++;
+                        reserveGallery(l);
                     }else if(f!=1)planChambers(l,seam+1,l.z1,y,f%3==0?Kind.SANCTUARY:Kind.ARCHIVE,true,false,variant);
                     if(f<l.floors-1)stairs(l,y);
                     doorFloors.add(p(cx,y,seam));doorFloors.add(p(cx,y,seam+1));
@@ -198,7 +199,7 @@ final class TemplateCapital {
         void detail(Room r,int x,int y,int z,Stone m){
             Pos q=p(x,y,z);
             if(x<=r.x0+1||x>=r.x1-1||z<=r.z0+1||z>=r.z1-1||
-                y<=r.y||y>=r.y+r.h||stairAir.contains(q)||stairs.containsKey(q)||
+                y<=r.y||y>=r.y+r.h||stairAir.contains(q)||stairs.containsKey(q)||galleryAir.contains(q)||galleryFloors.contains(q)||
                 blocks.containsKey(q))return;
             blocks.put(q,m);
         }
@@ -422,25 +423,33 @@ final class TemplateCapital {
                 default -> {}
             }
         }
+        void reserveGallery(Lot l){
+            int y=l.height,z0=l.z0+13,z1=l.z1;
+            for(int x=l.x0+2;x<=l.x1-2;x++)for(int z=z0+2;z<=z1-2;z++){
+                if(z>z0+3&&Math.abs(x)<12)continue;
+                if(z==z0+3&&Math.abs(x)<=12||Math.abs(x)==12&&z>z0+3)continue;
+                var q=p(x,y,z);galleryFloors.add(q);
+                for(int h=1;h<=3;h++)galleryAir.add(p(x,y+h,z));
+            }
+            // The paired upper socket is the only opening in the wall.
+            for(int x=-1;x<=1;x++)for(int z=z0;z<=z0+1;z++){
+                galleryFloors.add(p(x,y,z));
+                for(int h=1;h<=3;h++)galleryAir.add(p(x,y+h,z));
+            }
+        }
         void royalGallery(Lot l){
             if(l.side!=0)return;
             int y=l.height,z0=l.z0+13,z1=l.z1;
-            // Gallery wraps around a central open volume; the rear
-            // vestibule's paired upper socket is the public access.
-            for(int x=l.x0+2;x<=l.x1-2;x++)for(int z=z0;z<=z1-2;z++){
-                if(z>z0+3&&Math.abs(x)<12)continue;
+            for(var q:galleryFloors)blocks.put(q,POLISHED_DEEPSLATE);
+            for(int x=l.x0+2;x<=l.x1-2;x++)for(int z=z0+3;z<=z1-2;z++){
+                boolean rail=z==z0+3&&Math.abs(x)<=12||Math.abs(x)==12&&z>z0+3;
+                if(!rail)continue;
                 Pos q=p(x,y,z);
-                if(openings.contains(q)||stairAir.contains(q))continue;
-                blocks.put(q,Math.abs(x)==12||z==z0+3?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
-                if(z==z0+3&&Math.abs(x)<12||Math.abs(x)==12&&z>z0+3){
-                    Pos rail=p(x,y+1,z);
-                    if(!openings.contains(rail)&&!blocks.containsKey(rail))
-                        blocks.put(rail,DEEPSLATE_BRICK_WALL);
-                }else if(Math.abs(x)<=10||Math.abs(x)>=13&&Math.abs(x)<=16)galleryFloors.add(q);
+                blocks.put(q,POLISHED_BLACKSTONE_BRICKS);
+                Pos cap=p(x,y+1,z);
+                if(!openings.contains(cap)&&!blocks.containsKey(cap))
+                    blocks.put(cap,DEEPSLATE_BRICK_WALL);
             }
-            // Keep both aligned sides of the actual upper connector open.
-            for(int x=-1;x<=1;x++)for(int z=z0;z<=z0+2;z++)
-                blocks.put(p(x,y,z),DEEPSLATE_TILES);
             landings.add(p(0,y,z0+1));
         }
         void roof(Lot l){
@@ -490,13 +499,13 @@ final class TemplateCapital {
                     // their complete clearance and unchanged portal shape.
                     if(Math.abs(u-mid)<=2&&h<7)continue;
                     Pos a=p(x+dx,h,z+dz);
-                    if(openings.contains(a)||stairAir.contains(a)||blocks.containsKey(a))continue;
+                    if(openings.contains(a)||stairAir.contains(a)||blocks.containsKey(a)||owned.contains(new Pos(a.x(),oy,a.z())))continue;
                     Stone mat=band?level==0?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS:
                         plinth?CHISELED_TUFF_BRICKS:style==1?POLISHED_BASALT:DEEPSLATE_BRICKS;
                     blocks.put(a,mat);
                     if((style==2&&plinth||band&&level==0)&&h>=8){
                         Pos b=p(x+dx*2,h,z+dz*2);
-                        if(!blocks.containsKey(b)&&!openings.contains(b)&&!stairAir.contains(b))
+                        if(!blocks.containsKey(b)&&!openings.contains(b)&&!stairAir.contains(b)&&!owned.contains(new Pos(b.x(),oy,b.z())))
                             blocks.put(b,level==0?DEEPSLATE_TILE_SLAB:POLISHED_DEEPSLATE);
                     }
                 }
@@ -567,7 +576,8 @@ final class TemplateCapital {
                     " doors="+doorFloors.stream().filter(q->!reached.contains(q)).limit(12).toList());
             landings.addAll(doorFloors);
             long reachableGallery=galleryFloors.stream().filter(reached::contains).count();
-            if(reachableGallery<30)throw new AssertionError("Royal gallery inaccessible "+reachableGallery);
+            if(reachableGallery!=galleryFloors.size())throw new AssertionError("Royal gallery inaccessible "+reachableGallery+"/"+galleryFloors.size()+" "+galleryFloors.stream().filter(q->!reached.contains(q)).limit(10).toList());
+            landings.addAll(galleryFloors);
             System.out.println("V31_GRAND_HALL_PASS doubleHeight="+doubleHeightHalls+" galleryReachable="+reachableGallery+"/"+galleryFloors.size());
             roomAir.removeAll(blocks.keySet());
             for(var q:reached)for(int h=1;h<=3;h++)roomAir.add(new Pos(q.x(),q.y()+h,q.z()));
