@@ -5,6 +5,40 @@ import java.util.*;
 import static org.frostinferno.worldgen.StoneArchitecture.Pos;
 
 public final class ReferenceAcropolisPreview {
+    private static void auditInteriorGrammar(){
+        var air=(CaveSurvey.Terrain)(x,y,z)->y<0?CaveSurvey.Material.ROCK:CaveSurvey.Material.AIR;
+        for(var use:InteriorGrammar.Use.values()){
+            int w=use==InteriorGrammar.Use.CORRIDOR||use==InteriorGrammar.Use.RESIDENCE?3:9;
+            int l=use==InteriorGrammar.Use.RESIDENCE?4:14;
+            int h=use==InteriorGrammar.Use.RESIDENCE?7:use==InteriorGrammar.Use.AUDIENCE?20:10;
+            var spec=InteriorGrammar.plan(w,l,h,7,use);
+            var b=new HashMap<Pos,StoneArchitecture.Stone>();
+            for(int x=-w-1;x<=w+1;x++)for(int z=-l-1;z<=l+1;z++){
+                b.put(new Pos(x,0,z),StoneArchitecture.Stone.DEEPSLATE_TILES);
+                b.put(new Pos(x,h,z),StoneArchitecture.Stone.DEEPSLATE_TILES);
+                if(Math.abs(x)!=w+1&&Math.abs(z)!=l+1)continue;
+                for(int y=1;y<h;y++){
+                    if(Math.abs(z)==l+1&&Math.abs(x)<=1&&y<=4)continue;
+                    int axis=Math.abs(x)==w+1?z:x;
+                    if(!spec.window(axis,y))b.put(new Pos(x,y,z),StoneArchitecture.Stone.DEEPSLATE_BRICKS);
+                }
+            }
+            int added=InteriorGrammar.apply(b,new Pos(0,0,0),0,1,spec);
+            var reached=Walkability.reachable(b,air,new Pos(0,0,0));
+            for(int z=-l;z<=l;z++)if(!reached.contains(new Pos(0,0,z)))
+                throw new AssertionError("V25 room axis disconnected "+use+" z="+z);
+            long lamps=b.values().stream().filter(m->m==StoneArchitecture.Stone.LANTERN||m==StoneArchitecture.Stone.SOUL_LANTERN).count();
+            if(lamps!=0||added==0)throw new AssertionError("V25 room not authored "+use);
+            System.out.println("V25_GRAMMAR_PASS type="+use+" height="+h+" windowTier="+spec.windowTier()+" authored="+added+" reachable="+reached.size());
+        }
+        var tall=new HashMap<Pos,StoneArchitecture.Stone>();
+        for(int x=-12;x<=12;x++)for(int z=-8;z<=8;z++)for(int y:new int[]{0,10,20})
+            tall.put(new Pos(x,y,z),StoneArchitecture.Stone.DEEPSLATE_TILES);
+        int opening=InteriorGrammar.duplex(tall,new Pos(0,0,0),12,8,7);
+        if(opening<100||tall.containsKey(new Pos(0,10,0))||
+            !tall.containsKey(new Pos(12,10,0)))throw new AssertionError("V25 duplex geometry missing");
+        System.out.println("V25_DUPLEX_PASS openFloorCells="+opening+" height=20");
+    }
     public static void main(String[] args)throws Exception{
         var field=ArchitectureLab.field();
         if(args.length>0&&args[0].equals("geology")){
@@ -12,6 +46,7 @@ public final class ReferenceAcropolisPreview {
             AbyssalView.exportGeology(field,out);
             return;
         }
+        auditInteriorGrammar();
         // Audit small formations independently of the large-scale cave.
         int hanging=0,rising=0,large=0;
         for(int x=-210;x<=210;x++)for(int z=-210;z<=210;z++){
