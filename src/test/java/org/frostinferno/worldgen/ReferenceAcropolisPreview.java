@@ -49,6 +49,24 @@ public final class ReferenceAcropolisPreview {
         System.out.println("V25_DUPLEX_PASS openFloorCells="+opening+" height=20");
     }
     public static void main(String[] args)throws Exception{
+        if(args.length>0&&args[0].equals("catalog")){
+            Path out=Path.of("build/catalog");Files.createDirectories(out);
+            var field=ArchitectureLab.field();
+            var city=ArchitectureLab.city(field).city();
+            try(var f=Files.newBufferedWriter(out.resolve("city.tsv"))){
+                f.write("x\ty\tz\tstone\n");
+                for(var e:city.geometry().blocks().entrySet())f.write(e.getKey().x()+"\t"+e.getKey().y()+"\t"+e.getKey().z()+"\t"+e.getValue()+"\n");
+            }
+            try(var f=Files.newBufferedWriter(out.resolve("districts.tsv"))){
+                f.write("id\tkind\tx\ty\tz\tradius\tclearance\n");
+                for(var d:city.districts()){
+                    var q=d.site();
+                    f.write(q.id()+"\t"+d.kind()+"\t"+q.x()+"\t"+q.y()+"\t"+q.z()+"\t"+q.radius()+"\t"+q.clearance()+"\n");
+                }
+            }
+            System.out.println("CATALOG_EXPORT_PASS blocks="+city.geometry().blocks().size()+" districts="+city.districts().size());
+            return;
+        }
         if(args.length>0&&args[0].equals("templates")){
             for(long seed:new long[]{42,57,93}){
                 var d=TemplateCapital.generate(0,0,0,seed);
