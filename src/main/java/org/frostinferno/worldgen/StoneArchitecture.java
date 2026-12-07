@@ -45,6 +45,8 @@ public final class StoneArchitecture {
             set(x,y,z,material);
     }
     private void shell(int cx,int cz,int rx,int rz,int base,int height,boolean entrances) {
+        var room=InteriorGrammar.plan(Math.max(2,rx-1),Math.max(2,rz-1),Math.max(5,height),height>=12?9:5,
+            height>=12?InteriorGrammar.Use.SANCTUARY:InteriorGrammar.Use.RESIDENCE);
         box(cx-rx,base,cz-rz,cx+rx,base,cz+rz,Stone.DEEPSLATE_TILES);
         for(int y=1;y<height;y++) {
             for(int x=-rx;x<=rx;x++) for(int z=-rz;z<=rz;z++) {
@@ -55,8 +57,7 @@ public final class StoneArchitecture {
                 boolean door=entrances&&Math.abs(axis)<=(y==4?0:1)&&y<=4;
                 int bay=Math.floorMod(axis,6);
                 int story=y%7;
-                boolean slit=!corner&&(bay==2||bay==3)&&story>=2&&story<=5
-                    &&(story!=5||bay==2);
+                boolean slit=!corner&&room.window(axis,y);
                 if(door||slit) continue;
                 Stone m=corner||Math.abs(axis)%5==0?Stone.POLISHED_DEEPSLATE:
                     y%7==0||y%7==6?Stone.STONE_BRICKS:y%7==1?Stone.DEEPSLATE_TILES:Stone.DEEPSLATE_BRICKS;
@@ -281,14 +282,14 @@ public final class StoneArchitecture {
         int h=Math.min(gate?13:16,budget-4);
         shell(0,0,rx,rz,0,h,true);
         if(h+2<budget) roof(0,0,h+2,rx-1,rz-1,Math.min(5,budget-h-2),true);
-        AncientInteriors.compact(blocks,new Pos(site.x(),site.y(),site.z()),Math.min(rx,rz),
-            gate?AncientInteriors.Program.GUARD:AncientInteriors.Program.SHRINE);
+        InteriorGrammar.apply(blocks,new Pos(site.x(),site.y(),site.z()),0,1,
+            InteriorGrammar.plan(rx-1,rz-1,h,h>=12?9:5,gate?InteriorGrammar.Use.GUARD:InteriorGrammar.Use.SANCTUARY));
     }
     private void residences(boolean cliff,long seed) {
         int r=Math.min(4,Math.max(3,site.radius()/4)),h=Math.min(8,budget-3);
         shell(0,0,r,r,0,h,true);
         if(h+2<budget)residentialRoof(0,0,h+2,r-1,4,(int)(seed^site.id()));
-        AncientInteriors.compact(blocks,new Pos(site.x(),site.y(),site.z()),r,AncientInteriors.Program.RESIDENCE);
+        InteriorGrammar.apply(blocks,new Pos(site.x(),site.y(),site.z()),0,1,InteriorGrammar.plan(r-1,r-1,h,5,InteriorGrammar.Use.RESIDENCE));
         int offset=2*r+2;
         if((offset+r)*(offset+r)+r*r<=site.radius()*site.radius()) {
             int k=0;
@@ -297,7 +298,7 @@ public final class StoneArchitecture {
                 int height=Math.max(5,Math.min(h+(k++%3)-1,budget-3));
                 shell(x,z,r,r,0,height,true);
                 if(height+2<budget)residentialRoof(x,z,height+2,r-1,4,(int)(seed+site.id()+k));
-                AncientInteriors.compact(blocks,new Pos(site.x()+x,site.y(),site.z()+z),r,AncientInteriors.Program.RESIDENCE);
+                InteriorGrammar.apply(blocks,new Pos(site.x()+x,site.y(),site.z()+z),0,1,InteriorGrammar.plan(r-1,r-1,height,5,InteriorGrammar.Use.RESIDENCE));
                 for(int t=r+1;t<offset-r;t++)set(direction[0]*t,0,direction[1]*t,Stone.STONE_BRICKS);
             }
         }
