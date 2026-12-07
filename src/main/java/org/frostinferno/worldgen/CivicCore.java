@@ -70,6 +70,7 @@ final class CivicCore {
     }
     private static final class Builder{
         final CityPlanner.Site s;final Use use;final int r,turn;
+        int furnishedWings=0;
         final Map<Pos,Stone> blocks=new HashMap<>();
         final List<Pos> landings=new ArrayList<>();
         Builder(CityPlanner.Site s,Use use,long seed){
@@ -143,6 +144,13 @@ final class CivicCore {
             }
             put(cx,7,cz,CHISELED_POLISHED_BLACKSTONE);
             put(cx,8,cz,CHISELED_TUFF);
+            // Tiered spillways terminate in the dry basin; four
+            // sculpted outlets are integrated with the central pedestal.
+            for(int[] d:new int[][]{{1,0},{-1,0},{0,1},{0,-1}}){
+                put(cx+d[0]*2,3,cz+d[1]*2,CHISELED_POLISHED_BLACKSTONE);
+                put(cx+d[0]*2,4,cz+d[1]*2,DEEPSLATE_BRICK_SLAB);
+                put(cx+d[0]*2,2,cz+d[1]*2,POLISHED_DEEPSLATE);
+            }
         }
         void square(){
             int q=(int)(r*.68);
@@ -169,7 +177,11 @@ final class CivicCore {
             for(int x=-rx;x<=rx;x++)for(int z=-rz;z<=rz;z++){
                 double d=Math.sqrt(x*x/(double)(rx*rx)+z*z/(double)(rz*rz));
                 if(d>1.0)continue;
-                put(x,0,z,d<.56?POLISHED_ANDESITE:DEEPSLATE_TILES);
+                // Concentric stone bands and four ceremonial approach
+                // axes, keeping the open floor legible at player scale.
+                boolean medallion=d<.20&&Math.floorMod(x+z,2)==0;
+                put(x,0,z,medallion?CHISELED_TUFF_BRICKS:d<.22?POLISHED_BLACKSTONE_BRICKS:
+                    d<.48?POLISHED_ANDESITE:d<.56?POLISHED_BLACKSTONE_BRICKS:DEEPSLATE_TILES);
                 boolean gate=Math.abs(x)<=2||Math.abs(z)<=2;
                 if(!gate&&d>.57&&d<.89){
                     int h=Math.max(1,Math.min(5,(int)Math.floor((d-.55)*15)));
@@ -186,6 +198,13 @@ final class CivicCore {
                             phase<2?DEEPSLATE_BRICKS:POLISHED_BLACKSTONE_BRICKS);
                     }
                     if(phase==0)put(x,height+1,z,DEEPSLATE_BRICK_WALL);
+                    if(!gate&&(phase==0||phase==1)){
+                        for(int y=1;y<=height;y++)put(x,y,z,y==1||y==height-3||y==height?CHISELED_TUFF_BRICKS:POLISHED_DEEPSLATE);
+                    }
+                    // Warm fixtures on supported seating-side piers.
+                    if(!gate&&phase==0&&height>=9&&d>=.96){
+                        put(x,height-2,z,CHISELED_TUFF_BRICKS);
+                    }
                 }
             }
             // Access from the ring concourse, not a decorative sealed bowl.
@@ -194,6 +213,14 @@ final class CivicCore {
                 if(inside(x,z)){
                     put(x,t,z,POLISHED_DEEPSLATE);
                     for(int h=1;h<=3;h++)open(x,t+h,z);
+                }
+            }
+            // Add four low ceremonial plinths at the seating edge,
+            // leaving the axial gates and central performance area open.
+            for(int sx:new int[]{-1,1})for(int sz:new int[]{-1,1}){
+                int x=sx*Math.max(3,rx/3),z=sz*Math.max(3,rz/3);
+                if(inside(x,z)){
+                    put(x,1,z,POLISHED_BLACKSTONE_BRICKS);put(x,2,z,CHISELED_TUFF_BRICKS);put(x,3,z,LANTERN);
                 }
             }
             landings.add(p(0,0,Math.max(3,rz-3)));
@@ -212,6 +239,9 @@ final class CivicCore {
                 if(end&&Math.abs(x-(x0+x1)/2)<=1&&y<=4)continue;
                 put(x,y,z,y==1||y>=height-1?POLISHED_DEEPSLATE:
                     bay==0?CHISELED_TUFF:DEEPSLATE_BRICKS);
+                // Recessed window surrounds and a continuous heavy cornice.
+                if(y==height-2||y==height)put(x,y,z,POLISHED_DEEPSLATE);
+                else if(bay==0&&y>=2&&y<=height-3)put(x,y,z,POLISHED_BASALT);
             }
             // Stone barrel-like stepped roof and repeated interior ribs.
             for(int t=0;t<=(x1-x0)/2;t++)for(int z=z0;z<=z1;z++){
@@ -219,23 +249,111 @@ final class CivicCore {
                 put(x0+t,y,z,DEEPSLATE_TILES);put(x1-t,y,z,DEEPSLATE_TILES);
                 if(z==z0||z==z1)for(int x=x0+t;x<=x1-t;x++)put(x,y,z,DEEPSLATE_BRICKS);
             }
-            for(int z=z0+3;z<z1-2;z+=5)for(int x:new int[]{x0+2,x1-2}){
-                put(x,1,z,POLISHED_BLACKSTONE_BRICKS);
-                switch(program){
-                    case MARKET -> {put(x,2,z,STONE_BRICK_SLAB);put(x,2,z+1,DEEPSLATE_TILE_SLAB);}
-                    case ARCHIVE -> {box(x,2,z,x,4,z+1,CHISELED_STONE_BRICKS);}
-                    case GUARD -> {put(x,2,z,ANVIL);}
-                    case CISTERN -> {put(x,2,z,CAULDRON);}
-                    default -> {put(x,2,z,SOUL_LANTERN);}
+            int cx=(x0+x1)/2;
+            furnishWing(x0,z0,x1,z1,height,program);
+            landings.add(p(cx,0,(z0+z1)/2));
+        }
+        // Interior grammar expressed in local room coordinates, with
+        // a real axial nave, carved piers, arch ribs, wall-aligned furniture
+        // and a room-specific floor. All additions stay inside the shell.
+        void furnishWing(int x0,int z0,int x1,int z1,int h,Use program){
+            int cx=(x0+x1)/2,cz=(z0+z1)/2,half=Math.min(cx-x0,x1-cx);
+            if(half<3)return;
+            int edge=half-1,span=Math.max(2,edge);
+            boolean major=h>=12;
+            // Each room has a unique inlaid pavement rather than a global
+            // repeating grid; the two-block nave is never furnished.
+            for(int x=x0+1;x<x1;x++)for(int z=z0+1;z<z1;z++){
+                int u=Math.abs(x-cx),v=Math.abs(z-cz);
+                Stone m=switch(program){
+                    case COUNCIL -> u==0||v==0?POLISHED_ANDESITE:u==1?POLISHED_BLACKSTONE_BRICKS:
+                        u==edge||z==z0+1||z==z1-1?CHISELED_TUFF_BRICKS:DEEPSLATE_TILES;
+                    case MARKET -> u==1||u==edge?POLISHED_DEEPSLATE:
+                        Math.floorMod(z-z0,4)==0?TUFF_BRICKS:DEEPSLATE_BRICKS;
+                    case ARCHIVE -> u==1||u==edge?POLISHED_BLACKSTONE_BRICKS:
+                        Math.floorMod(z-z0,5)==0?CHISELED_TUFF_BRICKS:POLISHED_DEEPSLATE;
+                    case CISTERN -> u<=1?SMOOTH_STONE:u==edge?POLISHED_BLACKSTONE_BRICKS:POLISHED_ANDESITE;
+                    case GUARD -> u==1?POLISHED_DEEPSLATE:Math.floorMod(z-z0,4)==0?CRACKED_DEEPSLATE_BRICKS:DEEPSLATE_BRICKS;
+                    default -> DEEPSLATE_TILES;
+                };
+                put(x,0,z,m);
+            }
+            // End doors stay open. The support line sits inside the
+            // side walls, and arch ribs meet the existing roof.
+            for(int z=z0+2;z<=z1-2;z+=5){
+                for(int sign:new int[]{-1,1}){
+                    int x=cx+sign*span;
+                    for(int y=1;y<=h;y++)put(x,y,z,y==1?CHISELED_STONE_BRICKS:
+                        y==2||y>=h-2?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
+                    // Repeated illuminated springers, stepped as in the
+                    // reference. Lamp rests on a full projecting shelf.
+                    int spring=Math.max(4,h/2);
+                    if(span>=3){
+                        int ix=x-sign;
+                        put(ix,spring,z,POLISHED_DEEPSLATE);
+                        put(ix,spring+1,z,LANTERN);
+                        put(ix,spring+2,z,CHISELED_TUFF_BRICKS);
+                        put(ix,spring+3,z,DEEPSLATE_BRICKS);
+                    }else{
+                        // Narrow wings have a lantern at the pier foot,
+                        // out of the doorway and central walking axis.
+                        int zz=z+1;
+                        put(x,1,zz,POLISHED_BLACKSTONE_BRICKS);put(x,2,zz,LANTERN);
+                    }
+                }
+                for(int u=-span;u<=span;u++){
+                    int start=Math.max(4,h-1-(int)Math.round(Math.abs(u)*Math.max(1,h/3)/(double)span));
+                    // Fill to the stepped roof so the arch is structural,
+                    // not decorative floating blocks.
+                    int roof=h+Math.min(cx+u-x0,x1-(cx+u))/2+1;
+                    for(int y=start;y<roof;y++)put(cx+u,y,z,y==start?POLISHED_DEEPSLATE:DEEPSLATE_BRICKS);
                 }
             }
-            int cx=(x0+x1)/2;
-            if(program==Use.COUNCIL){
-                box(cx-2,1,z1-3,cx+2,1,z1-2,POLISHED_BLACKSTONE_BRICKS);
-                put(cx,2,z1-2,CHISELED_TUFF_BRICKS);
-                put(cx,3,z1-2,CHISELED_POLISHED_BLACKSTONE);
+            // Occupied bays between structural piers, designed for the
+            // building's purpose; do not obstruct the central nave.
+            for(int z=z0+4;z<=z1-2;z+=5)for(int sign:new int[]{-1,1}){
+                int x=cx+sign*edge;
+                switch(program){
+                    case MARKET -> {
+                        for(int dz=-1;dz<=1;dz++){put(x,1,z+dz,POLISHED_BLACKSTONE_BRICKS);put(x,2,z+dz,STONE_BRICK_SLAB);}
+                        put(x,2,z,CHISELED_TUFF);put(x,3,z,SOUL_LANTERN);
+                    }
+                    case ARCHIVE -> {
+                        for(int dz=-1;dz<=1;dz++)for(int y=1;y<=4;y++)
+                            put(x,y,z+dz,y%2==0?CHISELED_STONE_BRICKS:POLISHED_DEEPSLATE);
+                        if(edge>=3){int ix=x-sign;put(ix,1,z,POLISHED_TUFF);put(ix,2,z,STONE_BRICK_SLAB);}
+                    }
+                    case COUNCIL -> {
+                        for(int dz=-1;dz<=1;dz++)put(x,1,z+dz,DEEPSLATE_BRICK_SLAB);
+                        put(x,1,z-1,CHISELED_TUFF_BRICKS);put(x,2,z-1,LANTERN);
+                    }
+                    case CISTERN -> {
+                        // Dry masonry reservoir with a continuous rim and
+                        // recessed interior, not a row of isolated cauldrons.
+                        for(int dz=-1;dz<=1;dz++){
+                            put(x,1,z+dz,dz==0?SMOOTH_STONE:POLISHED_BLACKSTONE_BRICKS);
+                            if(edge>=3)put(x-sign,1,z+dz,POLISHED_DEEPSLATE);
+                        }
+                        if(edge>=3){put(x,2,z-1,DEEPSLATE_BRICK_SLAB);put(x,2,z+1,DEEPSLATE_BRICK_SLAB);}
+                    }
+                    case GUARD -> {
+                        if(sign<0){put(x,1,z,POLISHED_BLACKSTONE_BRICKS);put(x,2,z,ANVIL);
+                            put(x,1,z+1,STONE_BRICKS);put(x,2,z+1,STONE_BRICK_SLAB);}
+                        else {put(x,1,z-1,POLISHED_DEEPSLATE);put(x,2,z-1,CAULDRON);
+                            put(x,1,z+1,DEEPSLATE_BRICK_SLAB);}
+                    }
+                    default -> {}
+                }
             }
-            landings.add(p(cx,0,(z0+z1)/2));
+            // A sculpted presiding seat and dais on one side of the
+            // nave. Its audience can still walk through both end doors.
+            if(program==Use.COUNCIL&&z1-z0>=8){
+                int x=cx+edge,z=z1-2;
+                put(x,1,z,POLISHED_BLACKSTONE_BRICKS);
+                put(x,2,z,CHISELED_TUFF_BRICKS);put(x,3,z,CHISELED_POLISHED_BLACKSTONE);
+                put(x,4,z,CHISELED_TUFF);
+            }
+            furnishedWings++;
         }
         void halls(){
             int q=(int)(r*.68),h=Math.min(s.clearance()-7,use==Use.COUNCIL?16:use==Use.ARCHIVE?13:use==Use.GUARD?12:9);
