@@ -166,6 +166,13 @@ public final class ReferenceAcropolis {
             disk(cx,cz,cap,2,POLISHED_DEEPSLATE);
             for(int y=1;y<=4;y++)for(int x:new int[]{-1,1})for(int z:new int[]{-1,1})put(cx+x,cap+y,cz+z,POLISHED_DEEPSLATE);
             disk(cx,cz,cap+5,2,DEEPSLATE_TILES);put(cx,cap+6,cz,CHISELED_TUFF);
+            int roomHalf=Math.max(3,r*2/3-1);
+            for(int l=0;l<=levels;l++){
+                int hh=l==levels?14:10;
+                InteriorGrammar.apply(blocks,p(cx,base+l*10,cz),0,1,
+                    InteriorGrammar.plan(roomHalf,roomHalf,hh,7,l==levels?InteriorGrammar.Use.SANCTUARY:
+                        l%3==0?InteriorGrammar.Use.AUDIENCE:l%3==1?InteriorGrammar.Use.ARCHIVE:InteriorGrammar.Use.RESIDENCE));
+            }
             stair(cx,cz,base,levels);
         }
         void rim(int cx,int cz,int y,int r){
