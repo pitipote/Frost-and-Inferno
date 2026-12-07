@@ -35,6 +35,7 @@ final class CivicTerraces {
         List<Candidate> candidates(int radius){
             var result=new ArrayList<Candidate>();var chosen=new HashSet<String>();
             for(var q:prior.stream().sorted(ORDER).toList()){
+                if(GrandCauseway.reservedApproach(old,q))continue;
                 if(q.y()<root.y()-35||q.y()>root.y()+15||Math.floorMod(q.x(),4)!=0&&Math.floorMod(q.z(),4)!=0)continue;
                 if(Math.hypot(q.x()-terrain.profile().x(),q.z()-terrain.profile().z())>175)continue;
                 for(var d:D){
