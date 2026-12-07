@@ -35,78 +35,216 @@ final class AncientRelics {
             for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++)
                 m.put(at(c,x,y,z),material);
         }
-        Map<Pos,Stone> statue(Pos c,int style){
+        // Faceted, full-voxel sculpture grammar. Local +Z is the
+        // warrior's face; rotation aims the figure towards the capital.
+        Pos figurePos(Pos c,int turn,int x,int y,int z){
+            return switch(turn){
+                case 0->at(c,x,y,z);case 1->at(c,-z,y,x);
+                case 2->at(c,-x,y,-z);default->at(c,z,y,-x);
+            };
+        }
+        Map<Pos,Stone> statue(Pos c,int style,int turn){
             var m=new HashMap<Pos,Stone>();
-            box(m,c,-3,1,-3,3,1,3,POLISHED_BLACKSTONE_BRICKS);
-            box(m,c,-2,2,-2,2,2,2,CHISELED_TUFF_BRICKS);
-            box(m,c,-2,3,-2,2,3,2,DEEPSLATE_TILES);
+            class Sculpt {
+                void put(int x,int y,int z,Stone material){m.put(figurePos(c,turn,x,y,z),material);}
+                void block(int a,int b,int d,int e,int f,int g,Stone material){
+                    for(int x=a;x<=e;x++)for(int y=b;y<=f;y++)for(int z=d;z<=g;z++)put(x,y,z,material);
+                }
+                void oval(int cx,int cy,int cz,int rx,int ry,int rz,Stone material){
+                    for(int x=-rx;x<=rx;x++)for(int y=-ry;y<=ry;y++)for(int z=-rz;z<=rz;z++)
+                        if(x*x/(double)(rx*rx)+y*y/(double)(ry*ry)+z*z/(double)(rz*rz)<=1.05)
+                            put(cx+x,cy+y,cz+z,material);
+                }
+                void limb(int ax,int ay,int az,int bx,int by,int bz,int radius,Stone material){
+                    int n=Math.max(Math.abs(ax-bx),Math.max(Math.abs(ay-by),Math.abs(az-bz)))*2+1;
+                    for(int i=0;i<=n;i++){
+                        double t=i/(double)n;
+                        oval((int)Math.round(ax+(bx-ax)*t),(int)Math.round(ay+(by-ay)*t),
+                            (int)Math.round(az+(bz-az)*t),radius,radius,radius,material);
+                    }
+                }
+            }
+            var b=new Sculpt();
+            // Octagonal plinth with recessed relief panels and broad
+            // moulded cornices, built as a separate monument.
+            for(int y=1;y<=8;y++){
+                int radius=y<=2?8:y==3||y>=7?7:6;
+                for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++){
+                    if(Math.abs(x)+Math.abs(z)>radius*1.55)continue;
+                    b.put(x,y,z,y==1||y==7?POLISHED_BLACKSTONE_BRICKS:
+                        y==2||y==8?POLISHED_DEEPSLATE:
+                        (Math.abs(x)==radius||Math.abs(z)==radius)&&Math.floorMod(x+z,4)==0?CHISELED_TUFF_BRICKS:DEEPSLATE_BRICKS);
+                }
+            }
+            // Contrapposto stance: two different leg poses and detailed
+            // greaves, sandals and knees instead of a solid square trunk.
+            b.block(-6,9,-2,-1,10,5,POLISHED_DEEPSLATE);
+            b.block(1,9,-4,6,10,1,POLISHED_DEEPSLATE);
+            b.limb(-4,12,1,-3,20,1,2,POLISHED_TUFF);
+            b.limb(4,12,-2,3,20,0,2,POLISHED_TUFF);
+            b.limb(-3,19,1,-2,27,0,3,POLISHED_DEEPSLATE);
+            b.limb(3,19,0,2,27,0,3,POLISHED_DEEPSLATE);
+            for(int side:new int[]{-1,1}){
+                int z=side<0?4:1;
+                b.block(side*4-1,11,z,side*4+1,17,z,POLISHED_BLACKSTONE_BRICKS);
+                b.oval(side*3,19,side<0?3:2,2,2,1,CHISELED_TUFF);
+            }
+            // Segmented armor skirt, belt, sculpted waist, chest and
+            // asymmetric shoulder guard. Narrow gaps separate the straps.
+            b.oval(0,27,0,5,4,3,POLISHED_DEEPSLATE);
+            for(int x=-5;x<=5;x+=2)for(int z:new int[]{-3,3})
+                b.block(x,23+Math.floorMod(x,2),z,x,27,z,DEEPSLATE_TILES);
+            b.block(-5,27,-3,5,28,3,POLISHED_BLACKSTONE_BRICKS);
+            b.block(-1,27,4,1,28,4,CHISELED_TUFF_BRICKS);
+            b.oval(0,33,0,6,6,4,POLISHED_DEEPSLATE);
+            b.oval(-3,35,3,3,3,2,POLISHED_TUFF);
+            b.oval(3,35,3,3,3,2,POLISHED_TUFF);
+            b.block(0,30,4,0,35,4,CHISELED_TUFF);
+            b.oval(-6,36,0,3,3,3,DEEPSLATE_TILES);
+            b.oval(6,36,0,3,3,3,POLISHED_DEEPSLATE);
+            b.block(-2,38,-2,2,41,2,POLISHED_DEEPSLATE);
+            // Gladiator helmet: cheek guards, black visor, broad brim,
+            // sculpted brow and a high ridged crest.
+            b.oval(0,43,0,4,4,4,POLISHED_TUFF);
+            b.block(-4,43,-3,4,44,4,POLISHED_BLACKSTONE_BRICKS);
+            b.block(-3,42,4,3,42,4,CHISELED_POLISHED_BLACKSTONE);
+            b.block(-4,40,2,-3,43,4,DEEPSLATE_BRICKS);
+            b.block(3,40,2,4,43,4,DEEPSLATE_BRICKS);
+            b.block(-1,41,4,1,43,4,POLISHED_DEEPSLATE);
+            for(int z=-4;z<=3;z++){
+                int height=3+(int)Math.round(3*Math.sqrt(Math.max(0,1-z*z/20.0)));
+                b.block(-1,46,z,1,46+height,z,style==1?CRACKED_DEEPSLATE_TILES:DEEPSLATE_TILES);
+            }
+            // Shield-bearing arm. A convex circular shield with a raised
+            // rim, concentric relief and central boss, entirely in stone.
+            b.limb(-6,35,0,-9,30,2,2,POLISHED_TUFF);
+            b.limb(-9,30,2,-8,27,5,2,POLISHED_DEEPSLATE);
+            for(int x=-7;x<=7;x++)for(int y=-8;y<=8;y++){
+                double d=x*x/49.0+y*y/64.0;
+                if(d>1.02)continue;
+                int z=d>.74?6:d>.22?7:8;
+                b.block(-8+x,29+y,5,-8+x,29+y,z,d>.74?POLISHED_BLACKSTONE_BRICKS:
+                    d<.10?CHISELED_TUFF_BRICKS:d<.22?POLISHED_DEEPSLATE:DEEPSLATE_TILES);
+            }
+            // Each pose has a distinctive silhouette: tall spear,
+            // raised gladius, or damaged blade held at the waist.
             if(style==0){
-                // First Crown: colossal robed king, crown and sceptre.
-                for(int side:new int[]{-1,1})
-                    box(m,c,side*2,4,-1,side*2,8,1,DEEPSLATE_BRICKS);
-                box(m,c,-2,8,-2,2,13,1,POLISHED_DEEPSLATE);
-                box(m,c,-3,12,-2,3,14,1,DEEPSLATE_BRICKS);
-                box(m,c,-4,9,-1,-3,13,0,POLISHED_DEEPSLATE);
-                box(m,c,3,10,-1,4,13,0,POLISHED_DEEPSLATE);
-                box(m,c,4,4,0,4,17,0,POLISHED_BASALT);
-                box(m,c,3,17,-1,5,17,1,CHISELED_TUFF);
-                box(m,c,-1,15,-1,1,17,1,CHISELED_TUFF);
-                box(m,c,-2,18,-2,2,18,2,POLISHED_BLACKSTONE_BRICKS);
-                for(int x:new int[]{-2,0,2})box(m,c,x,19,-1,x,20,1,CHISELED_TUFF_BRICKS);
+                b.limb(6,35,0,10,31,1,2,POLISHED_TUFF);
+                b.limb(10,31,1,12,34,3,2,POLISHED_DEEPSLATE);
+                b.block(11,10,2,12,55,3,POLISHED_BASALT);
+                for(int y=56;y<=62;y++){
+                    int w=Math.max(0,2-Math.abs(y-58)/2);
+                    b.block(11-w,y,2,12+w,y,3,POLISHED_ANDESITE);
+                }
+            }else if(style==1){
+                b.limb(6,35,0,9,38,1,2,POLISHED_TUFF);
+                b.limb(9,38,1,11,43,2,2,POLISHED_DEEPSLATE);
+                b.block(10,40,2,11,46,3,POLISHED_BASALT);
+                b.block(8,46,2,13,47,3,CHISELED_TUFF_BRICKS);
+                b.block(9,48,2,12,59,3,POLISHED_ANDESITE);
+                b.block(10,60,2,11,62,3,POLISHED_DEEPSLATE);
             }else{
-                // Forgotten Sentinel: bowed head, shield, fractured sword
-                // arm. The asymmetric damage is deliberate and supported.
-                box(m,c,-2,4,-1,-1,7,1,DEEPSLATE_BRICKS);
-                box(m,c,1,4,-1,2,6,2,CRACKED_DEEPSLATE_BRICKS);
-                box(m,c,-2,7,-1,2,11,1,POLISHED_DEEPSLATE);
-                box(m,c,-3,10,-1,3,11,1,DEEPSLATE_BRICKS);
-                box(m,c,-3,7,-1,-3,10,1,POLISHED_DEEPSLATE);
-                box(m,c,-4,6,-2,-3,10,0,POLISHED_BLACKSTONE_BRICKS);
-                box(m,c,-4,8,-3,-4,9,1,CHISELED_POLISHED_BLACKSTONE);
-                box(m,c,3,10,0,3,11,0,CRACKED_DEEPSLATE_TILES);
-                box(m,c,-1,12,0,1,14,2,CHISELED_TUFF);
-                box(m,c,-2,14,0,2,14,1,POLISHED_DEEPSLATE);
-                box(m,c,0,15,0,0,15,1,CHISELED_TUFF_BRICKS);
+                b.limb(6,35,0,9,29,1,2,POLISHED_TUFF);
+                b.limb(9,29,1,11,27,3,2,POLISHED_DEEPSLATE);
+                b.block(10,24,2,11,29,3,POLISHED_BASALT);
+                b.block(8,24,2,13,25,3,CHISELED_TUFF);
+                b.block(9,12,2,12,23,3,CRACKED_DEEPSLATE_TILES);
             }
             return m;
         }
-        boolean installStatue(Pos center,int style){
-            // A broad existing plaza supports a real pedestal. Keep
-            // surrounding aisles and all named district roots accessible.
-            for(int x=-3;x<=3;x++)for(int z=-3;z<=3;z++)
-                if(!prior.contains(at(center,x,0,z)))return false;
-            var proposal=statue(center,style);
+        Pos root(){var s=old.districts().getFirst().site();return new Pos(s.x(),s.y(),s.z());}
+        record MonumentSite(Pos center,int turn,int sector,double rank){}
+        boolean installStatue(MonumentSite site,int style){
+            Pos center=site.center;var proposal=statue(center,style,site.turn);
+            var roots=new HashSet<Pos>();int supported=0,total=0;
+            // Keep the entire footprint off existing streets. Build only
+            // modest foundations directly into native rock; no sky pillars.
+            for(int x=-8;x<=8;x++)for(int z=-8;z<=8;z++){
+                if(Math.abs(x)+Math.abs(z)>12)continue;
+                total++;
+                if(originalRock(at(center,x,-1,z))&&originalRock(at(center,x,-3,z)))supported++;
+                boolean rooted=false;
+                for(int d=0;d<=12;d++){
+                    Pos q=at(center,x,-d,z);
+                    if(originalRock(q)){
+                        if(!originalRock(at(q,0,-1,0)))return false;
+                        roots.add(q);rooted=true;break;
+                    }
+                    if(!free(q,true))return false;
+                    proposal.put(q,d<3?POLISHED_BLACKSTONE_BRICKS:COBBLED_DEEPSLATE);
+                }
+                if(!rooted)return false;
+            }
+            if(supported*5<total*3||roots.size()<100)return false;
+            // Reserve a margin around the complete sculpture and reject
+            // all interference with existing architecture and headroom.
             for(var q:proposal.keySet()){
-                if(!free(q,false))return false;
-                for(int y=1;y<=3;y++)if(required.contains(at(q,0,-y,0)))return false;
+                if(!free(q,true))return false;
+                for(int y=0;y<=3;y++)if(prior.contains(at(q,0,-y,0)))return false;
             }
-            var changed=new HashSet<Pos>();
-            for(var q:proposal.keySet())for(int y=1;y<=2;y++){
-                var below=at(q,0,-y,0);if(prior.contains(below))changed.add(below);
-            }
-            if(!Collections.disjoint(required,changed))return false;
+            // Entire figure must be face-connected to its native plinth.
+            if(!connected(proposal.keySet())||!adjacent(proposal.keySet(),roots))return false;
             blocks.putAll(proposal);
-            var expected=new HashSet<>(prior);expected.removeAll(occupiedFloors);expected.removeAll(changed);
+            var expected=new HashSet<>(prior);expected.removeAll(occupiedFloors);
             if(!Walkability.reachable(blocks,(x,y,z)->rock(new Pos(x,y,z)),root()).containsAll(expected)){
                 proposal.keySet().forEach(blocks::remove);return false;
             }
-            clear.removeAll(proposal.keySet());occupiedFloors.addAll(changed);
-            System.out.println("ANCIENT_SENTINEL_PASS type="+(style==0?"FIRST_CROWN":"FORGOTTEN_GUARDIAN")+" center="+center+" blocks="+proposal.size());
+            anchors.addAll(roots);
+            int height=proposal.keySet().stream().mapToInt(Pos::y).max().orElse(center.y())-center.y();
+            System.out.println("ANCIENT_SENTINEL_PASS type="+(style==0?"SPEAR_GLADIATOR":style==1?"GLADIUS_GLADIATOR":"BROKEN_BLADE_GLADIATOR")+
+                " center="+center+" blocks="+proposal.size()+" height="+height+" roots="+roots.size()+" sector="+site.sector+" occupiedWalkCells=0");
             return true;
         }
-        Pos root(){var s=old.districts().getFirst().site();return new Pos(s.x(),s.y(),s.z());}
         int statues(){
-            var root=root();var candidates=prior.stream().filter(q->Math.floorMod(q.x(),3)==0&&Math.floorMod(q.z(),3)==0&&
-                Math.hypot(q.x()-root.x(),q.z()-root.z())>12&&Math.hypot(q.x()-root.x(),q.z()-root.z())<180&&
-                q.y()<root.y()+15).sorted(Comparator.comparingDouble((Pos q)->Math.hypot(q.x()-root.x(),q.z()-root.z())+
-                Math.abs(q.y()-root.y())*.8).thenComparing(ORDER)).toList();
-            var installed=new ArrayList<Pos>();
-            int tries=0;
-            for(var q:candidates){
-                if(tries++>=4000||installed.size()>=4)break;
-                if(installed.stream().anyMatch(a->Math.hypot(a.x()-q.x(),a.z()-q.z())<30))continue;
-                if(installStatue(q,installed.size()%2))installed.add(q);
+            var p=t.profile();var royal=root();var candidates=new ArrayList<MonumentSite>();
+            // Survey independent rock crowns across the abyss, rather than
+            // selecting hallways or public walking surfaces. Rank broad,
+            // exposed promontories visible from the capital.
+            for(int x=-Math.min(270,p.rx()-30);x<=Math.min(270,p.rx()-30);x+=7)
+                for(int z=-Math.min(260,p.rz()-30);z<=Math.min(260,p.rz()-30);z+=7){
+                    double dist=Math.hypot(x,z);
+                    if(dist<95||dist>290)continue;
+                    int xx=p.x()+x,zz=p.z()+z;
+                    for(var air:t.airIntervals(xx,zz)){
+                        int y=air.floor();
+                        if(y<royal.y()-100||y>royal.y()+65||air.roof()-y<66)continue;
+                        var center=new Pos(xx,y,zz);
+                        if(blocks.containsKey(center)||!originalRock(at(center,0,-1,0)))continue;
+                        int good=0,total=0;
+                        for(int dx:new int[]{-7,0,7})for(int dz:new int[]{-7,0,7}){
+                            total++;
+                            if(originalRock(at(center,dx,-2,dz))&&free(at(center,dx,5,dz),true)&&
+                                free(at(center,dx,35,dz),true))good++;
+                        }
+                        if(good<total-1)continue;
+                        int vx=royal.x()-xx,vz=royal.z()-zz;
+                        int turn=Math.abs(vx)>Math.abs(vz)?(vx>0?3:1):(vz>0?0:2);
+                        // Unobstructed line of sight from the balcony/city
+                        // towards the helmet, plus a clear near foreground.
+                        int visible=0;
+                        for(int i=2;i<=10;i++){
+                            double f=i/12.0;
+                            Pos q=new Pos((int)Math.round(xx+(royal.x()-xx)*f),
+                                (int)Math.round(y+43+(royal.y()+12-y-43)*f),
+                                (int)Math.round(zz+(royal.z()-zz)*f));
+                            if(free(q,false))visible++;
+                        }
+                        if(visible<6)continue;
+                        int sector=Math.floorMod((int)Math.round(Math.atan2(z,x)*4/Math.PI),8);
+                        candidates.add(new MonumentSite(center,turn,sector,Math.abs(dist-155)*.3+
+                            Math.abs(y-royal.y()+25)*.35-visible*5));
+                    }
+                }
+            candidates.sort(Comparator.comparingDouble(MonumentSite::rank).thenComparing(MonumentSite::center,ORDER));
+            var installed=new ArrayList<Pos>();var sectors=new HashSet<Integer>();int tried=0;
+            for(int pass=0;pass<2;pass++)for(var q:candidates){
+                if(installed.size()>=4||tried>=1500)break;
+                if(pass==0&&sectors.contains(q.sector))continue;
+                if(installed.stream().anyMatch(a->Math.hypot(a.x()-q.center.x(),a.z()-q.center.z())<65))continue;
+                tried++;
+                if(installStatue(q,installed.size()%3)){installed.add(q.center);sectors.add(q.sector);}
             }
+            System.out.println("V24_GLADIATORS accepted="+installed.size()+" candidates="+candidates.size()+" tried="+tried+" sectors="+sectors);
             return installed.size();
         }
         // Great Chains: hollow circular stone rings follow the tangent of
