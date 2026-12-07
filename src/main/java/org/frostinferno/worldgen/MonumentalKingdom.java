@@ -642,15 +642,20 @@ public final class MonumentalKingdom {
             }
             b.civicPrecincts(civicSites);
             int flankMonuments=0;
-            for(int side:new int[]{-1,1}){
-                int cx=side*(side<0?169:182),cz=side<0?-42:64;
+            // Keep the old west/east landmarks, but survey the fore and
+            // rear ravines and diagonal shelves as independent sectors.
+            // Every accepted building must still fit and connect.
+            for(int[] target:new int[][]{{-169,-42},{182,64},{0,155},{0,-155},
+                {-110,125},{105,-125},{110,125},{-105,-125}}){
                 boolean accepted=false;
                 for(int offset:new int[]{0,-12,12,-24,24}){
-                    for(int dx:new int[]{0,-8,8}){
-                        if(b.addDistrict(p.x()+cx+dx,p.z()+cz+offset,24,52,CityPlanner.Kind.HALL)||
-                           b.addDistrict(p.x()+cx+dx,p.z()+cz+offset,20,44,CityPlanner.Kind.HALL)||
-                           b.addDistrict(p.x()+cx+dx,p.z()+cz+offset,16,36,CityPlanner.Kind.HALL)){
-                            flankMonuments++;accepted=true;break;
+                    for(int dx:new int[]{0,-12,12}){
+                        int xx=p.x()+target[0]+dx,zz=p.z()+target[1]+offset;
+                        if(b.addDistrict(xx,zz,24,52,CityPlanner.Kind.HALL)||
+                           b.addDistrict(xx,zz,20,44,CityPlanner.Kind.HALL)||
+                           b.addDistrict(xx,zz,16,36,CityPlanner.Kind.HALL)){
+                            flankMonuments++;accepted=true;
+                            System.out.println("V23_OUTER_MONUMENT_PASS x="+xx+" z="+zz+" target="+Arrays.toString(target));break;
                         }
                     }
                     if(accepted)break;
@@ -861,6 +866,7 @@ public final class MonumentalKingdom {
         stage("initial-audit",start);start=System.nanoTime();
         city=CivicTerraces.enrich(city,terrain,b.civicPlaced);
         city=MonumentalCliffDistricts.enrich(city,terrain,p.seed(),16);
+        city=HangingQuarters.enrich(city,terrain,6,false,true);
         stage("cliffs",start);start=System.nanoTime();
         // Do not refill the core with isolated terrace houses.
         city=VerticalDistricts.enrich(city,terrain,p.seed(),3);
