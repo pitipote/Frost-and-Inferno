@@ -123,23 +123,13 @@ final class CivicCore {
                 }
             }
         }
-        void pedestal(int x,int z,int height,boolean ruined){
+        // The small generic humanoid in the civic square is retired.
+        // A ruined memorial pedestal remains, wholly within its side court.
+        void memorial(int x,int z){
             box(x-2,1,z-2,x+2,1,z+2,POLISHED_BLACKSTONE_BRICKS);
-            box(x-1,2,z-1,x+1,2,z+1,CHISELED_TUFF_BRICKS);
-            // Faceted humanoid, split legs, mantle, broad shoulders,
-            // bowed head and crown. Some ancient guardians lost an arm.
-            for(int side:new int[]{-1,1})box(x+side,3,z-1,x+side,5,z,DEEPSLATE_BRICKS);
-            box(x-1,6,z-1,x+1,9,z,POLISHED_DEEPSLATE);
-            box(x-2,8,z-1,x+2,9,z,DEEPSLATE_BRICKS);
-            box(x-2,6,z-1,x-2,8,z,POLISHED_DEEPSLATE);
-            if(!ruined)box(x+2,6,z-1,x+2,8,z,POLISHED_DEEPSLATE);
-            box(x-1,10,z-1,x+1,11,z+1,CHISELED_TUFF);
-            box(x-1,12,z-1,x+1,12,z+1,POLISHED_BLACKSTONE_BRICKS);
-            put(x,13,z,CHISELED_TUFF_BRICKS);
-            if(!ruined){
-                box(x+3,1,z+1,x+3,8,z+1,POLISHED_BASALT);
-                put(x+3,9,z+1,CHISELED_TUFF);
-            }
+            box(x-1,2,z-1,x+1,3,z+1,DEEPSLATE_BRICKS);
+            put(x,4,z,CHISELED_TUFF_BRICKS);
+            put(x-1,4,z,CRACKED_DEEPSLATE_BRICKS);
         }
         void fountain(int cx,int cz,int radius){
             // The Wells of Remembrance: two-tier stone basin, stepped
@@ -174,7 +164,7 @@ final class CivicCore {
             // Keep the avenue clear, with the monumental basin in
             // a deliberately expanded side court instead of blocking it.
             fountain(c,c,rad);
-            pedestal(-c,-c,13,true);
+            memorial(-c,-c);
             for(int x:new int[]{-q+2,q-2})for(int z:new int[]{-q+2,q-2}){
                 if(x>0&&z>0||x<0&&z<0)continue;
                 box(x,1,z,x,3,z,POLISHED_BASALT);
