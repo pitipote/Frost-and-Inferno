@@ -291,7 +291,8 @@ final class AncientRelics {
             var known=new HashSet<String>();
             int reach=Math.min(250,Math.min(p.rx(),p.rz())-20);
             int base=root().y();
-            for(int y=base+108;y>=base-84;y-=12)for(int cross=-reach;cross<=reach;cross+=10)
+            int top=Math.max(base+108,p.y()+p.ry()-12);
+            for(int y=top;y>=base-108;y-=12)for(int cross=-reach;cross<=reach;cross+=10)
                 for(int axis=0;axis<2;axis++){
                     int run=Integer.MIN_VALUE;
                     for(int along=-reach;along<=reach;along++){
@@ -314,39 +315,70 @@ final class AncientRelics {
                     }
                 }
             // Deterministic diagonal pairing, bounded for large caverns.
-            faces.sort(Comparator.comparingDouble((RockAnchor f)->Math.abs(f.face.y()-base-40)*.7+
-                Math.hypot(f.face.x()-p.x(),f.face.z()-p.z())*.2).thenComparing(f->f.face,ORDER));
-            var selected=faces.subList(0,Math.min(700,faces.size()));
-            for(int i=0;i<selected.size();i++)for(int j=i+1;j<selected.size();j++)
-                offer(pairs,selected.get(i),selected.get(j),p,base);
-            pairs.sort(Comparator.comparingDouble(Pair::rank));
+            // Pair within each vertical stratum separately, so a rich
+            // middle shelf cannot consume the entire anchor search.
+            for(int band=0;band<3;band++){
+                final int level=band;
+                int target=band==0?base-35:band==1?base+42:base+(top-base)*3/4;
+                var selected=faces.stream().filter(f->band(f.face.y(),base,top)==level)
+                    .sorted(Comparator.comparingDouble((RockAnchor f)->Math.abs(f.face.y()-target)*.65+
+                        Math.hypot(f.face.x()-p.x(),f.face.z()-p.z())*.16).thenComparing(f->f.face,ORDER))
+                    .limit(500).toList();
+                for(int i=0;i<selected.size();i++)for(int j=i+1;j<selected.size();j++)
+                    offer(pairs,selected.get(i),selected.get(j),p,base);
+            }
             int installed=0,attempt=0;var used=new ArrayList<Pos>();
             var tried=new HashSet<String>();
-            for(var pair:pairs){
-                if(installed>=4||attempt>=2200)break;
-                if(used.stream().anyMatch(q->Math.hypot(q.x()-pair.a.face.x(),q.z()-pair.a.face.z())<25||
-                    Math.hypot(q.x()-pair.b.face.x(),q.z()-pair.b.face.z())<25))continue;
-                if(!tried.add(pair.a.face+":"+pair.b.face))continue;
-                // Cheap central clearance screen before voxelizing rings.
-                Vec a=Vec.of(pair.a.face),b=Vec.of(pair.b.face);
-                Vec dir=new Vec(b.x-a.x,0,b.z-a.z).unit();
-                a=a.plus(dir.times(8));b=b.minus(dir.times(8));
-                double sag=Math.min(30,Math.max(12,pair.distance*.24));
-                boolean open=true;
-                for(int i=1;i<12;i++){
-                    Vec v=curve(a,b,i/12.0,sag);
-                    if(!safe(new Pos((int)Math.round(v.x),(int)Math.round(v.y),(int)Math.round(v.z)))){
-                        open=false;break;
+            int[] counts=new int[3];var elevations=new ArrayList<Integer>();
+            var types=new TreeMap<String,Integer>();
+            // Prefer two near-roof spans, then mid and lower routes.
+            // If one band genuinely cannot fit, use other surveyed faces.
+            for(int wanted:new int[]{2,1,0,2,1,0,2,1,2,0}){
+                if(installed>=8||attempt>=3200)break;
+                final int target=wanted==0?base-35:wanted==1?base+42:base+(top-base)*3/4;
+                var options=pairs.stream().filter(pair->band((pair.a.face.y()+pair.b.face.y())/2,base,top)==wanted)
+                    .sorted(Comparator.comparingDouble(pair->pair.rank+Math.abs((pair.a.face.y()+pair.b.face.y())*.5-target)*1.1-
+                        (types.containsKey(typeKey(pair))?0:14))).toList();
+                int local=0;
+                for(var pair:options){
+                    if(local>=320||attempt>=3200)break;
+                    if(used.stream().anyMatch(q->nearAnchor(q,pair.a.face)||nearAnchor(q,pair.b.face)))continue;
+                    if(!tried.add(pair.a.face+":"+pair.b.face))continue;
+                    Vec a=Vec.of(pair.a.face),b=Vec.of(pair.b.face);
+                    Vec dir=new Vec(b.x-a.x,0,b.z-a.z).unit();
+                    a=a.plus(dir.times(8));b=b.minus(dir.times(8));
+                    double sag=Math.min(30,Math.max(12,pair.distance*.24));
+                    boolean open=true;
+                    for(int i=1;i<12;i++){
+                        Vec v=curve(a,b,i/12.0,sag);
+                        if(!safe(new Pos((int)Math.round(v.x),(int)Math.round(v.y),(int)Math.round(v.z)))){
+                            open=false;break;
+                        }
+                    }
+                    if(!open)continue;
+                    attempt++;local++;
+                    if(span(pair.a,pair.b,pair.distance,installed)){
+                        installed++;counts[wanted]++;used.add(pair.a.face);used.add(pair.b.face);
+                        int elevation=(pair.a.face.y()+pair.b.face.y())/2;
+                        elevations.add(elevation);types.merge(typeKey(pair),1,Integer::sum);
+                        System.out.println("V23_CHAIN_BAND band="+wanted+" elevation="+elevation+" roofDatum="+top+" type="+typeKey(pair));
+                        break;
                     }
                 }
-                if(!open)continue;
-                attempt++;
-                if(span(pair.a,pair.b,pair.distance,installed)){
-                    installed++;used.add(pair.a.face);used.add(pair.b.face);
-                }
             }
+            System.out.println("V23_CHAIN_DIVERSITY low="+counts[0]+" mid="+counts[1]+" high="+counts[2]+" elevations="+elevations+" types="+types);
             System.out.println("NATURAL_CHAIN_SUMMARY faces="+faces.size()+" pairs="+pairs.size()+" attempts="+attempt+" spans="+installed+" artificialPylons=0");
             return installed;
+        }
+        int band(int y,int base,int top){
+            if(y<base+5)return 0;
+            return y>=base+Math.max(70,(top-base)*3/5)?2:1;
+        }
+        boolean nearAnchor(Pos a,Pos b){
+            return Math.hypot(a.x()-b.x(),a.z()-b.z())<25&&Math.abs(a.y()-b.y())<28;
+        }
+        String typeKey(Pair p){
+            return p.a.kind.compareTo(p.b.kind)<=0?p.a.kind+"/"+p.b.kind:p.b.kind+"/"+p.a.kind;
         }
         void offer(List<Pair> pairs,RockAnchor a,RockAnchor b,MonumentalCavern.Profile p,int base){
             double x=b.face.x()-a.face.x(),z=b.face.z()-a.face.z(),distance=Math.hypot(x,z);
@@ -355,7 +387,7 @@ final class AncientRelics {
             double mx=(a.face.x()+b.face.x())*.5,mz=(a.face.z()+b.face.z())*.5;
             double y=(a.face.y()+b.face.y())*.5;
             double rank=Math.abs(distance-100)*.7+Math.hypot(mx-p.x(),mz-p.z())*.16+
-                Math.abs(y-base-42)*.7+Math.abs(a.face.y()-b.face.y())*.5;
+                Math.abs(a.face.y()-b.face.y())*.5;
             if(a.kind.equals("HANGING_ROCK")||a.kind.equals("RISING_ROCK"))rank-=9;
             if(b.kind.equals("HANGING_ROCK")||b.kind.equals("RISING_ROCK"))rank-=9;
             pairs.add(new Pair(a,b,distance,rank));
