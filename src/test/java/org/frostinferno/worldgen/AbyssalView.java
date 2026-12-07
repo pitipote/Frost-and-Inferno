@@ -39,10 +39,17 @@ final class AbyssalView {
         for(var q:city.geometry().anchors())if(!city.geometry().blocks().containsKey(q))put(q,(byte)-2);
     }
     private AbyssalView(Map<Pos,Stone> blocks){
-        field=null;x0=-64;y0=-16;z0=-80;nx=8;ny=8;nz=9;
+        field=null;x0=-64;y0=-16;z0=-80;nx=8;ny=11;nz=9;
         w=nx*16;d=nz*16;floors=new int[w*d];roofs=new int[w*d];
         sections=new byte[nx*ny*nz][];
         blocks.forEach((q,m)->put(q,(byte)(m.ordinal()+1)));
+    }
+    static void exportTemplateStudy(ReferenceAcropolis.Design design,Path out)throws Exception{
+        var scene=new AbyssalView(design.blocks());
+        scene.render(new Camera(new Vec(.5,2.62,-41.5),new Vec(.5,13,-51.5),0),out.resolve("royal-nave.png"));
+        scene.render(new Camera(new Vec(.5,18.62,-50.5),new Vec(12.5,20,-42.5),0),out.resolve("royal-gallery.png"));
+        scene.render(new Camera(new Vec(.5,2.62,29.5),new Vec(.5,22,-37.5),0),out.resolve("central-street.png"));
+        scene.render(new Camera(new Vec(57,52,48),new Vec(0,40,-20),0),out.resolve("capital-silhouette.png"));
     }
     static void exportStreetStudy(StreetFirstCapital.Design design,Path out)throws Exception{
         var scene=new AbyssalView(design.blocks());
