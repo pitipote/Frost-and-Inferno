@@ -22,7 +22,21 @@ final class InteriorGrammar {
             int span=use==Use.GUARD||use==Use.ARCHIVE?1:use==Use.CORRIDOR?1:Math.max(1,pitch/2-2);
             return y>=height-2?0:y>=height-3?Math.max(0,span-1):span;
         }
-        boolean window(int axis,int y){return bay(axis)<=aperture(y);}
+        int windowTier(){
+            if(grand()&&height>=10)return 4;
+            if(height>=9&&(use==Use.ARCHIVE||width>=7))return 3;
+            return height>=7?2:1;
+        }
+        boolean window(int axis,int y){
+            int bay=bay(axis),aperture=aperture(y);
+            if(bay>aperture)return false;
+            // Taller windows have actual stone mullions and crosspieces
+            // in the exterior shell, not painted lines on a flat facade.
+            int tier=windowTier();
+            if(tier>=3&&y>=4&&y<=height-4&&bay==0&&aperture>=1)return false;
+            if(tier==4&&y==height/2+1&&aperture>=1)return false;
+            return true;
+        }
         boolean grand(){return use==Use.AUDIENCE||use==Use.SANCTUARY;}
         boolean partition(int v){return length>=12&&Math.abs(v)>=7&&Math.abs(v)<=length-4&&bay(v)==pitch/2&&(use==Use.RESIDENCE||use==Use.ARCHIVE||use==Use.GUARD||use==Use.WORKSHOP);}
     }
@@ -158,6 +172,17 @@ final class InteriorGrammar {
                 case CISTERN -> {for(int k=-1;k<=1;k++)r.solid(u,1,v+k,POLISHED_DEEPSLATE);}
                 case AUDIENCE,SANCTUARY -> {r.niche(u,v);r.solid(u-side,1,v,DEEPSLATE_BRICK_SLAB);}
                 case CORRIDOR -> {if(spec.bay(v)==0)r.niche(u,v);}
+            }
+        }
+        // Small domestic rooms get wall-aligned recessed stone rests
+        // and a table at separate corners, not a scaled-down palace.
+        if(w<=4&&l<=6&&spec.use==Use.RESIDENCE){
+            int u=w,v=Math.max(2,l-1);
+            if(v<=l){
+                r.solid(-u,1,-v,DEEPSLATE_TILE_SLAB);
+                if(v>2)r.solid(-u,1,-v+1,DEEPSLATE_TILE_SLAB);
+                r.solid(-u,1,v,CHISELED_TUFF_BRICKS);
+                r.table(u,v);r.niche(u,-v);
             }
         }
         // End focal wall is architecturally framed, while the central
