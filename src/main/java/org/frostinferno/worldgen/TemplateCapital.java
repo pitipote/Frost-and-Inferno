@@ -52,7 +52,7 @@ final class TemplateCapital {
         void stairs(Lot l,int base){
             int cx=(l.x0+l.x1)/2,cz=(l.z0+l.z1)/2;
             int side=l.height/4;
-            int sx=cx+5,sz=cz+1;
+            int sx=cx+5,sz=cz+(side==4?0:1);
             if(l.side>0)sx=cx+5;
             if(l.side<0)sx=cx-5-side;
             for(int k=0;k<=l.height;k++){
