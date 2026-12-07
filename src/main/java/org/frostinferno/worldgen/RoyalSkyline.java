@@ -212,6 +212,7 @@ final class RoyalSkyline {
             var reached=Walkability.reachableCity(city,terrain);
             var candidates=new ArrayList<Candidate>();
             for(var q:reached){
+                if(GrandCauseway.reservedApproach(city,q))continue;
                 int x=q.x()-royal.x(),z=q.z()-royal.z(),y=q.y()-royal.y();
                 if(Math.abs(x)>115||Math.abs(z)>135||y<-25||y>85||
                     Math.floorMod(q.x(),3)!=0&&Math.floorMod(q.z(),3)!=0)continue;
