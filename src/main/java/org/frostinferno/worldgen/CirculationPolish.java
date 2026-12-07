@@ -360,16 +360,7 @@ final class CirculationPolish {
         }
         var e=new Edit(old,terrain,protect);
         int linked=0,capped=0,unresolved=0;
-        if(reference){
-            var s=old.districts().getFirst().site();
-            // The authored ceremonial road ends at local z=34. Follow
-            // actual terrain rather than extending a fixed floating stub.
-            var end=new Pos(s.x(),s.y(),s.z()+4);
-            if(e.prior.contains(end)&&!e.hasForward(end,0,1)){
-                if(e.tryConnect(new Tip(end,0,1,4),true))linked++;
-                else {unresolved++;System.out.println("CIRCULATION_ENTRANCE_UNRESOLVED "+end);}
-            }
-        }
+        // The reference entrance is authored by GrandCauseway before urban growth.
         var afterEntrance=e.snapshot();
         if(!Walkability.reachableCity(afterEntrance,terrain).containsAll(e.prior)){
             System.out.println("CIRCULATION_ENTRANCE_ROLLBACK");
@@ -381,6 +372,8 @@ final class CirculationPolish {
         int processed=0;
         for(var tip:tips){
             if(processed++>=48){unresolved++;continue;}
+            var royal=old.districts().getFirst().site();
+            if(reference&&Math.abs(tip.p.x()-royal.x())<=9&&tip.p.z()>royal.z()+4)continue;
             if(e.hasForward(tip.p,tip.dx,tip.dz))continue;
             if(e.tryConnect(tip,false))linked++;
             else if(e.cap(tip,changed))capped++;
