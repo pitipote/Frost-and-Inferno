@@ -49,6 +49,14 @@ public final class ReferenceAcropolis {
         }
         void hall(int x0,int x1,int z0,int z1,int base,int levels,int roofStyle){
             int cx=(x0+x1)/2,cz=(z0+z1)/2,top=base+levels*10;
+            int pitch=levels>=5?11:roofStyle==1?9:7;
+            var plans=new ArrayList<InteriorGrammar.Plan>();
+            for(int l=0;l<levels;l++){
+                var use=levels>=5?(l==0?InteriorGrammar.Use.SANCTUARY:l%3==0?InteriorGrammar.Use.AUDIENCE:InteriorGrammar.Use.ARCHIVE):
+                    roofStyle==1?(l==0?InteriorGrammar.Use.AUDIENCE:l%2==0?InteriorGrammar.Use.GUARD:InteriorGrammar.Use.ARCHIVE):
+                    l==0?InteriorGrammar.Use.WORKSHOP:InteriorGrammar.Use.RESIDENCE;
+                plans.add(InteriorGrammar.plan(Math.max(5,(x1-x0)/2-1),Math.max(5,(z1-z0)/2-1),10,pitch,use));
+            }
             for(int x=x0;x<=x1;x++)for(int z=z0;z<=z1;z++){
                 foundations.add(p(x,base,z));
                 if(x>x0&&x<x1&&z>z0&&z<z1)for(int y=base+1;y<top;y++)rooms.add(p(x,y,z));
@@ -69,10 +77,9 @@ public final class ReferenceAcropolis {
                     int axis=ex?z-cz:x-cx;
                     // Broader ceremonial bays, narrower domestic windows
                     // and varied pilaster spacing, dictated by the building.
-                    int pitch=roofStyle==1?9:7;
-                    if(levels>=5)pitch=11;
                     int storey=(y-base)/10;
-                    if(!(ex&&ez)&&window(axis,local,pitch,storey%3==2?1:0))continue;
+                    var room=plans.get(storey);
+                    if(!(ex&&ez)&&room.window(axis,local))continue;
                     put(x,y,z,DEEPSLATE_BRICKS);
                     // Recessed windows between paired dressed shafts,
                     // two-layer plinths and corbel capitals.
@@ -97,8 +104,13 @@ public final class ReferenceAcropolis {
             stair(cx,cz,base,levels);
             for(int l=0;l<levels;l++){
                 int y=base+l*10;
-                VaultedHall.furnish(blocks,p(cx,y,cz+5),0,1,Math.min(7,(x1-x0)/2-2),3,10,l==0);
-                AncientInteriors.compact(blocks,p(cx,y,cz-6),4,AncientInteriors.Program.RESIDENCE);
+                InteriorGrammar.apply(blocks,p(cx,y,cz),0,1,plans.get(l));
+            }
+            // The ceremonial wing has actual upper galleries opening
+            // into the lower volume, leaving the central stair core and
+            // the surrounding shared circulation plate intact.
+            if(roofStyle==1&&levels>=3&&(x1-x0)>=26&&(z1-z0)>=28){
+                InteriorGrammar.galleryVoid(blocks,p(cx,base,cz),(x1-x0)/2,(z1-z0)/2,10);
             }
         }
         boolean oct(int x,int z,int r){return Math.max(Math.abs(x),Math.abs(z))<=r&&Math.abs(x)+Math.abs(z)<=r*3/2;}
@@ -164,6 +176,8 @@ public final class ReferenceAcropolis {
                 for(int zz:new int[]{z-3,z+3})for(int k=1;k<=8;k++)
                     if(bay>=2||k>=8||k==7&&bay>=1)put(x,y+k,zz,POLISHED_DEEPSLATE);
             }
+            if(x1-x0>=12)InteriorGrammar.apply(blocks,p((x0+x1)/2,y,z),1,0,
+                InteriorGrammar.plan(3,Math.max(5,(x1-x0)/2-1),9,7,InteriorGrammar.Use.CORRIDOR));
             landings.add(p((x0+x1)/2,y,z));
         }
         Design build(long seed){
