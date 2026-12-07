@@ -336,14 +336,16 @@ public final class CliffArcade {
                     else return Optional.empty();
                 }
             }
-            // Furnish rooms deep inside the cliff, retaining the central
-            // stair and door axes. Restore the original geometry if any
-            // furnishing impedes access to an existing landing.
-            if(half>=9){
+            // The excavated volume is allocated to linked structural rooms.
+            // Each floor receives an entire plan, with partitions, wall bays
+            // and pavement; rock excavation is classified from the result.
+            for(int story=0;story<levels;story++){
                 var original=new HashMap<>(masonry);
-                for(int story=0;story<levels;story++)
-                    AncientInteriors.furnish(masonry,p(0,story*6,back-7),7,
-                        story%2==0?AncientInteriors.Program.RESIDENCE:AncientInteriors.Program.ARCHIVE,false);
+                var use=story%4==0?InteriorGrammar.Use.WORKSHOP:story%4==1?InteriorGrammar.Use.ARCHIVE:
+                    story%4==2?InteriorGrammar.Use.RESIDENCE:InteriorGrammar.Use.SANCTUARY;
+                int middle=(front+back)/2;
+                InteriorGrammar.apply(masonry,p(0,story*6,middle),dx,dz,
+                    InteriorGrammar.plan(half-1,Math.max(2,(back-front)/2-1),6,7,use));
                 CaveSurvey.Terrain finished=(x,y,z)->{
                     int v=(x-origin.x())*dx+(z-origin.z())*dz;
                     int u=-(x-origin.x())*dz+(z-origin.z())*dx;
@@ -353,51 +355,7 @@ public final class CliffArcade {
                 };
                 if(!Walkability.reachable(masonry,finished,origin).containsAll(landings)){
                     masonry.clear();masonry.putAll(original);
-                }
-            }
-            // Carved transverse ribs are part of the room architecture.
-            if(half>=9){
-                var original=new HashMap<>(masonry);
-                for(int story=0;story<levels;story++)
-                    VaultedHall.furnish(masonry,p(0,story*6,back-7),dx,dz,half-2,5,6,story==0);
-                CaveSurvey.Terrain finished=(x,y,z)->{
-                    int v=(x-origin.x())*dx+(z-origin.z())*dz;
-                    int u=-(x-origin.x())*dz+(z-origin.z())*dx;
-                    int h=y-origin.y();
-                    return v>=front&&v<=back&&Math.abs(u)<=half&&h>=0&&h<=height||cut.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
-                };
-                if(!Walkability.reachable(masonry,finished,origin).containsAll(landings)){masonry.clear();masonry.putAll(original);}
-            }
-            // Deep excavations contain a sequence of connected rooms,
-            // not an uninterrupted rectangular hall on every floor.
-            // A transverse carved screen leaves a broad central arch
-            // and two subsidiary aisles through the stone.
-            if(half>=11&&depth>=24){
-                for(int story=0;story<levels;story++){
-                    int base=story*6;
-                    int v=front+depth/2;
-                    var additions=new HashMap<Pos,Stone>();
-                    for(int u=-half+1;u<half;u++){
-                        int distance=Math.min(Math.abs(u),Math.min(Math.abs(u-half/2),Math.abs(u+half/2)));
-                        for(int y=1;y<=5;y++){
-                            int aperture=y<=3?2:y==4?1:0;
-                            if(distance<=aperture)continue;
-                            var q=p(u,base+y,v);
-                            if(masonry.containsKey(q))continue;
-                            additions.put(q,y==1?CHISELED_TUFF:y==5?STONE_BRICKS:POLISHED_DEEPSLATE);
-                        }
-                    }
-                    var combined=new HashMap<>(masonry);combined.putAll(additions);
-                    CaveSurvey.Terrain finished=(x,y,z)->{
-                        int vv=(x-origin.x())*dx+(z-origin.z())*dz;
-                        int uu=-(x-origin.x())*dz+(z-origin.z())*dx;
-                        int h=y-origin.y();
-                        return vv>=front&&vv<=back&&Math.abs(uu)<=half&&h>=0&&h<=height||
-                            cut.contains(new Pos(x,y,z))?CaveSurvey.Material.AIR:terrain.at(x,y,z);
-                    };
-                    if(Walkability.reachable(combined,finished,origin).containsAll(landings))
-                        masonry.putAll(additions);
-                }
+                }else System.out.println("V25_CLIFF_ROOM type="+use+" floor="+story+" added="+(masonry.size()-original.size()));
             }
             // Exact interior classification after stair/headroom edits.
             for(int v=front;v<=back;v++)for(int u=-half;u<=half;u++)for(int y=0;y<=height;y++){
