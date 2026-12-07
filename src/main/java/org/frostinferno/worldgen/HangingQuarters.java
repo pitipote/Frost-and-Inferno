@@ -115,42 +115,58 @@ final class HangingQuarters {
         }
         List<CliffRoomInterior.Use> furnish(List<Pos> required){
             var installed=new ArrayList<CliffRoomInterior.Use>();
-            int f=site.distance,h=site.half,d=site.depth;
+            int f=site.distance,d=site.depth;
             var uses=CliffRoomInterior.Use.values();
             int variant=Math.floorMod(site.rank,uses.length);
             for(int l=0;l<site.levels;l++){
-                int width=site.halfAt(l);
+                int width=site.halfAt(l)-1;
                 var use=uses[(variant+l)%uses.length];
-                // Lower guard hall, upper shrine/archive/workshop etc.
-                // Retry a smaller rear bay if a stair occupies the first.
-                for(int depth:new int[]{d-2,d-3,d-4}){
-                    if(depth<6)continue;
-                    var furniture=CliffRoomInterior.design(p(0,l*7,f),site.dx,site.dz,width,depth,use);
-                    boolean fits=true;
-                    for(var q:furniture.keySet()){
-                        if(blocks.containsKey(q)||old.geometry().blocks().containsKey(q)||reserved(q)||
-                            old.geometry().clearance().contains(q)||old.rockWorks().excavations().contains(q)||
-                            !cuts.contains(q)&&!clear.contains(q)){fits=false;break;}
-                        var below=new Pos(q.x(),q.y()-1,q.z());
-                        var support=furniture.getOrDefault(below,blocks.get(below));
-                        if(support==null||!support.fullCube()){fits=false;break;}
+                var program=switch(use){
+                    case GUARDROOM -> InteriorGrammar.Use.GUARD;
+                    case SHRINE -> InteriorGrammar.Use.SANCTUARY;
+                    case ARCHIVE -> InteriorGrammar.Use.ARCHIVE;
+                    case WORKSHOP -> InteriorGrammar.Use.WORKSHOP;
+                    case COUNCIL -> InteriorGrammar.Use.AUDIENCE;
+                    case OVERLOOK -> InteriorGrammar.Use.CORRIDOR;
+                    default -> InteriorGrammar.Use.RESIDENCE;
+                };
+                int len=Math.max(2,(d-3)/2);
+                var proposed=new HashMap<>(blocks);
+                InteriorGrammar.apply(proposed,p(0,l*7,f+2+len),site.dx,site.dz,
+                    InteriorGrammar.plan(width,len,7,5,program));
+                var added=new HashMap<Pos,Stone>();var painted=new HashMap<Pos,Stone>();
+                for(var e:proposed.entrySet()){
+                    var q=e.getKey();
+                    if(blocks.containsKey(q)){
+                        if(blocks.get(q)!=e.getValue())painted.put(q,e.getValue());
+                        continue;
                     }
-                    if(!fits)continue;
-                    var removedCuts=new HashSet<Pos>();var removedClear=new HashSet<Pos>();
-                    furniture.forEach((q,m)->{
-                        if(cuts.remove(q)){removedCuts.add(q);replace.add(q);}
-                        if(clear.remove(q))removedClear.add(q);
-                        blocks.put(q,m);
-                    });
-                    CaveSurvey.Terrain finished=(x,y,z)->{
-                        var q=new Pos(x,y,z);
-                        return cuts.contains(q)||old.rockWorks().excavations().contains(q)?CaveSurvey.Material.AIR:t.at(x,y,z);
-                    };
-                    if(Walkability.reachable(blocks,finished,site.start).containsAll(required)){
-                        installed.add(use);break;
-                    }
-                    for(var q:furniture.keySet()){blocks.remove(q);replace.remove(q);}
-                    cuts.addAll(removedCuts);clear.addAll(removedClear);
+                    if(old.geometry().blocks().containsKey(q)||reserved(q)||
+                        old.geometry().clearance().contains(q)||old.rockWorks().excavations().contains(q)||
+                        !cuts.contains(q)&&!clear.contains(q))continue;
+                    added.put(q,e.getValue());
+                }
+                // Validate the complete authored bay. Never clip a pier
+                // or screen at a geological boundary, leaving fragments.
+                if(added.size()!=proposed.size()-blocks.size()||added.isEmpty())continue;
+                var originalFloor=new HashMap<Pos,Stone>();
+                painted.forEach((q,m)->originalFloor.put(q,blocks.put(q,m)));
+                var removedCuts=new HashSet<Pos>();var removedClear=new HashSet<Pos>();
+                added.forEach((q,m)->{
+                    if(cuts.remove(q)){removedCuts.add(q);replace.add(q);}
+                    if(clear.remove(q))removedClear.add(q);
+                    blocks.put(q,m);
+                });
+                CaveSurvey.Terrain finished=(x,y,z)->{
+                    var q=new Pos(x,y,z);
+                    return cuts.contains(q)||old.rockWorks().excavations().contains(q)?CaveSurvey.Material.AIR:t.at(x,y,z);
+                };
+                if(Walkability.reachable(blocks,finished,site.start).containsAll(required)){
+                    installed.add(use);
+                    System.out.println("V25_HANGING_ROOM type="+program+" level="+l+" masonry="+added.size());
+                }else{
+                    for(var q:added.keySet()){blocks.remove(q);replace.remove(q);}
+                    blocks.putAll(originalFloor);cuts.addAll(removedCuts);clear.addAll(removedClear);
                 }
             }
             return List.copyOf(installed);
