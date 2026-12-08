@@ -1,0 +1,22 @@
+name: Engine refactor prototype
+on:
+  push:
+    branches: [engine-refactor]
+    paths: ['refactor/**', '.github/workflows/engine-refactor.yml']
+  pull_request:
+    paths: ['refactor/**', '.github/workflows/engine-refactor.yml']
+permissions:
+  contents: read
+jobs:
+  bridge-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: mkdir -p build/refactor
+      - run: javac -d build/refactor refactor/engine/*.java
+      - run: java -cp build/refactor BridgeEngineTest
+      - run: python3 -m py_compile refactor/validation/check_release.py
