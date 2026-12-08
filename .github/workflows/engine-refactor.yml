@@ -21,3 +21,5 @@ jobs:
       - run: java -cp build/refactor BridgeEngineTest
       - run: java -cp build/refactor EngineRegressionTest
       - run: python3 -m py_compile refactor/validation/check_release.py
+
+      - run: cd refactor/validation && python3 -m unittest -v test_registry

@@ -1,0 +1,28 @@
+{
+  "reference": "V51.zip",
+  "reference_sha256": "9c3366090cbbc94518d904a3c048eec1eb2968c60658f33457068de753dabefc",
+  "checks": {
+    "deck_cell": 534,
+    "deck_edge": 525,
+    "approach_cell": 88,
+    "approach_edge": 82,
+    "pier_section": 600,
+    "removed_shaft": 219,
+    "floor_repair": 12
+  },
+  "v51_failures": 0,
+  "v50_failures": {
+    "deck_cell": 307,
+    "deck_edge": 386,
+    "pier_section": 225,
+    "removed_shaft": 159,
+    "floor_repair": 12
+  },
+  "approaches_found": 6,
+  "local_python_tests_passed": 10,
+  "historical_promotion_verified_changes": 514,
+  "identical_archive_rejected": true,
+  "reverse_candidate_rejected": true,
+  "overwrite_rejected": true,
+  "new_world_published": false
+}
