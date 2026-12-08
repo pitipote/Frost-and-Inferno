@@ -19,4 +19,5 @@ jobs:
       - run: mkdir -p build/refactor
       - run: javac -d build/refactor refactor/engine/*.java
       - run: java -cp build/refactor BridgeEngineTest
+      - run: java -cp build/refactor EngineRegressionTest
       - run: python3 -m py_compile refactor/validation/check_release.py
