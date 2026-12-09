@@ -23,28 +23,43 @@ public final class OracleEntity extends Monster {
  private static final EntityDataAccessor<Integer> TIME=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  private int cooldown=30,last=IDLE;
  private int orbit=1;
+ private Vec3 idleAnchor,lastClear;
+ private boolean wasPhasing;
  private final Map<UUID,Integer> exposure=new HashMap<>();
  private final Set<UUID> hit=new HashSet<>();
  private double ox,oy,oz;
  private static final EntityDataAccessor<Integer> INTENSITY=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  @Override public void die(DamageSource source){if(level() instanceof ServerLevel s)DreamTether.sourceDied(s,getUUID());super.die(source);}
  public int intensity(){return entityData.get(INTENSITY);}
- public OracleEntity(EntityType<? extends OracleEntity> type,Level world){super(type,world);xpReward=18;setNoGravity(true);}
- public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,48).add(Attributes.ARMOR,3).add(Attributes.MOVEMENT_SPEED,.24).add(Attributes.ATTACK_DAMAGE,7).add(Attributes.FOLLOW_RANGE,24).add(Attributes.KNOCKBACK_RESISTANCE,.4);}
+ public OracleEntity(EntityType<? extends OracleEntity> type,Level world){super(type,world);xpReward=18;setNoGravity(true);noPhysics=true;}
+ public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,48).add(Attributes.ARMOR,3).add(Attributes.MOVEMENT_SPEED,.24).add(Attributes.ATTACK_DAMAGE,7).add(Attributes.FOLLOW_RANGE,AGGRO_RADIUS).add(Attributes.KNOCKBACK_RESISTANCE,.4);}
  @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(ACTION,IDLE);b.define(TIME,0);b.define(INTENSITY,0);}
  public int action(){return entityData.get(ACTION);}
  public int elapsed(){return entityData.get(TIME);}
  private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);exposure.clear();hit.clear();entityData.set(INTENSITY,0);ox=getX();oy=getY();oz=getZ();}
- @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));goalSelector.addGoal(7,new RandomLookAroundGoal(this));targetSelector.addGoal(1,new HurtByTargetGoal(this));targetSelector.addGoal(2,new NearestAttackableTargetGoal<>(this,Player.class,true));}
- private List<Player> players(ServerLevel s,double radius){return s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(radius,4,radius),p->p.isAlive()&&!p.isCreative()&&!p.isSpectator()&&p.distanceToSqr(this)<=radius*radius);}
+ @Override protected void registerGoals(){goalSelector.addGoal(7,new RandomLookAroundGoal(this));targetSelector.addGoal(1,new HurtByTargetGoal(this));}
+ private List<Player> players(ServerLevel s,double radius){return s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(radius),p->p.isAlive()&&!p.isCreative()&&!p.isSpectator()&&p.distanceToSqr(this)<=radius*radius);}
  private void msg(Player p,String text){p.sendOverlayMessage(Component.literal(text));}
- private void announce(ServerLevel s,String text){for(Player p:players(s,16))msg(p,text);}
+ private void announce(ServerLevel s,String text){for(Player p:players(s,LOCK_RADIUS))msg(p,text);}
  @Override public void tick(){
+  noPhysics=true;setNoGravity(true);
   super.tick();
   if(!(level() instanceof ServerLevel s)||!isAlive())return;
   if(cooldown>0)cooldown--;
+  boolean phasing=!s.noCollision(this,getBoundingBox());
+  if(!phasing)lastClear=position();
+  if(phasing!=wasPhasing){s.sendParticles(ParticleTypes.CLOUD,getX(),getY()+.65,getZ(),8,.24,.35,.24,.014);wasPhasing=phasing;}
+  if(tickCount%10==0||getTarget()==null){
+   Player nearest=null;double best=AGGRO_RADIUS*AGGRO_RADIUS;
+   for(Player candidate:players(s,AGGRO_RADIUS)){double dist=distanceToSqr(candidate);if(dist<best){nearest=candidate;best=dist;}}
+   setTarget(nearest);
+  }
   if(action()==IDLE&&tickCount%100==0&&getRandom().nextFloat()<.45f)playSound(OracleSounds.AMBIENT,.55f,.95f+getRandom().nextFloat()*.1f);
-  if(tickCount%7==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getY()+.3,getZ(),2,.24,.14,.24,.012);
+  if(tickCount%5==0){
+   Vec3 v=getDeltaMovement();s.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,getX()-v.x*2,getY()+.30,getZ()-v.z*2,2,.19,.25,.19,.008);
+   s.sendParticles(ParticleTypes.END_ROD,getX(),getY()+.8,getZ(),1,.35,.45,.35,.006);
+  }
+  if(phasing&&action()!=IDLE)begin(IDLE);
   // The lens is a separate, optional cosmetic experience, only in creative and outside combat.
   // Removing it from the offhand ends new particles immediately. No input or camera changes.
   if(tickCount%5==0&&action()==IDLE&&getTarget()==null)for(Player p:s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(9),q->q.isCreative()&&!q.isSpectator()&&q.getOffhandItem().is(OracleMod.LENS))){
@@ -58,10 +73,10 @@ public final class OracleEntity extends Monster {
     if(t%8==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getEyeY(),getZ(),8,.24,.25,.24,.015);
     if(active(t)){
      entityData.set(INTENSITY,0);
-     var candidates=players(s,12);var present=new HashSet<UUID>();for(Player p:candidates)present.add(p.getUUID());exposure.keySet().retainAll(present);
+     var candidates=players(s,LOCK_RADIUS);var present=new HashSet<UUID>();for(Player p:candidates)present.add(p.getUUID());exposure.keySet().retainAll(present);
      var target=getTarget();if(target!=null)getLookControl().setLookAt(target,30,30);
     }
-    if(active(t))for(Player p:players(s,12)){
+    if(active(t))for(Player p:players(s,LOCK_RADIUS)){
      if(DreamTether.bound(p)||DreamTether.recovering(p))continue;
      Vec3 delta=getEyePosition().subtract(p.getEyePosition());
      double d=delta.length();double dot=d<.1?0:p.getViewVector(1).dot(delta.scale(1/d));
@@ -95,30 +110,35 @@ public final class OracleEntity extends Monster {
    return;
   }
   LivingEntity target=getTarget();
-  if(!(target instanceof Player)||!target.isAlive()){getNavigation().stop();setDeltaMovement(Vec3.ZERO);return;}
+  if(!(target instanceof Player)||!target.isAlive()){
+   getNavigation().stop();
+   if(idleAnchor==null||position().distanceTo(idleAnchor)>5)idleAnchor=position();
+   Vec3 goal=phasing&&lastClear!=null?lastClear:idleAnchor.add(Math.sin(tickCount*.023)*.65,Math.sin(tickCount*.036)*.32,Math.cos(tickCount*.023)*.65);
+   fly(s,goal,.055);return;
+  }
+  idleAnchor=null;
   double d=distanceToSqr(target);
   getLookControl().setLookAt(target,30,30);
   getNavigation().stop();
   boolean visible=getSensing().hasLineOfSight(target);
-  if(d>100||!visible){fly(s,target.position().add(0,.8,0),.20);return;}
-  if(cooldown==0){int next=last!=GAZE&&!DreamTether.bound((Player)target)?GAZE:(d<9?STRIKE:WAVE);if(next==STRIKE&&d>7)next=WAVE;begin(next);return;}
+  if(phasing||!visible||d>LOCK_RADIUS*LOCK_RADIUS){fly(s,target.position().add(0,1.3,0),.24);return;}
+  if(cooldown==0){
+   if(last!=GAZE&&!DreamTether.bound((Player)target)){begin(GAZE);return;}
+   if(d<=100){begin(d<7?STRIKE:WAVE);return;}
+  }
   Vec3 gap=position().subtract(target.position());double flat=Math.hypot(gap.x,gap.z);
   if(tickCount%45==0)orbit=getRandom().nextBoolean()?1:-1;
   double angle=Math.atan2(gap.z,gap.x)+orbit*.24;
-  double radius=Math.max(2.6,Math.min(5.5,flat));
-  fly(s,target.position().add(Math.cos(angle)*radius,.55,Math.sin(angle)*radius),.15);
+  double radius=Math.max(3.2,Math.min(7.5,flat));
+  fly(s,target.position().add(Math.cos(angle)*radius,1.1+.65*Math.sin(tickCount*.04),Math.sin(angle)*radius),.18);
  }
  private void fly(ServerLevel s,Vec3 goal,double speed){
   Vec3 diff=goal.subtract(position());double len=diff.length();
-  if(len<.08){setDeltaMovement(Vec3.ZERO);return;}
-  Vec3 step=diff.scale(Math.min(speed,len)/len);
-  if(s.noCollision(this,getBoundingBox().move(step))){setDeltaMovement(step);return;}
-  for(double y:new double[]{.13,-.13,0}){
-   Vec3 side=new Vec3(-step.z*orbit,y,step.x*orbit);
-   if(s.noCollision(this,getBoundingBox().move(side))){setDeltaMovement(side);return;}
-  }
-  setDeltaMovement(Vec3.ZERO);orbit=-orbit;
+  Vec3 desired=len<.04?Vec3.ZERO:diff.scale(Math.min(speed,len)/len);
+  // Only the mob bypasses terrain collision. Steering uses velocity, not teleportation.
+  setDeltaMovement(getDeltaMovement().scale(.35).add(desired.scale(.65)));
  }
+ @Override public boolean isInWall(){return false;}
  private void ring(ServerLevel s,double rad){for(int i=0;i<28;i++){double a=i*Math.PI/14;s.sendParticles(ParticleTypes.END_ROD,ox+Math.cos(a)*rad,oy+.15,oz+Math.sin(a)*rad,1,0,0,0,0);}}
  private void focus(ServerLevel s,ServerPlayer p){
   Vec3 forward=p.getEyePosition().subtract(getEyePosition());double d=forward.length();if(d<2||d>9)return;

@@ -3,8 +3,9 @@ public final class GazeRules {
  private GazeRules(){}
  public static final int IDLE=0,GAZE=1,WAVE=2,STRIKE=3,RECOVER=4;
  public static final int THRESHOLD=30;
+ public static final double LOCK_RADIUS=24,AGGRO_RADIUS=32;
  public static int exposure(int old,boolean looking){return looking?Math.min(THRESHOLD,old+1):0;}
- public static boolean looking(double dot,double distance,boolean visible){return visible&&distance<=12&&distance>=.1&&dot>=.94;}
+ public static boolean looking(double dot,double distance,boolean visible){return visible&&distance<=LOCK_RADIUS&&distance>=.1&&dot>=.94;}
  public static final int DAZE_THRESHOLD=10,DREAM_TICKS=60;
  public static boolean active(int t){return t>=1&&t<=98;}
  public static boolean hit(int before,int after){return before<THRESHOLD&&after==THRESHOLD;}

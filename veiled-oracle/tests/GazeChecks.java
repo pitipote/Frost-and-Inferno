@@ -2,7 +2,7 @@ import static org.silentcrown.oracle.GazeRules.*;
 public class GazeChecks {
  static int n;static void check(boolean b){n++;if(!b)throw new AssertionError("check "+n);}
  public static void main(String[] args){
-  check(looking(1,8,true));check(!looking(.8,8,true));check(!looking(1,13,true));check(!looking(1,8,false));
+  check(looking(1,8,true));check(!looking(.8,8,true));check(looking(1,13,true));check(looking(1,24,true));check(!looking(1,24.01,true));check(!looking(1,20,false));check(AGGRO_RADIUS==32);check(!looking(1,8,false));
   for(int x=0;x<=THRESHOLD;x++){check(exposure(x,true)==Math.min(THRESHOLD,x+1));check(exposure(x,false)==0);}
   int v=0,hits=0;for(int t=0;t<70;t++){int next=exposure(v,true);if(hit(v,next))hits++;v=next;}check(hits==1);
   for(int i=0;i<20;i++)v=exposure(v,false);check(v==0);

@@ -122,3 +122,22 @@ def frame_art(x,y):
  return (int(131+35*wisp),int(124+39*wisp),208,int(min(150,edge*(18+66*ridge+48*ridge2))))
 png(Path("gui/dream_stars.png"),512,512,star_art)
 png(Path("gui/dream_frame.png"),512,512,frame_art)
+
+# V0.11 silver-blue spirit, deep violet hood, luminous-looking eye highlights.
+def veiled(x,y):
+ if 160<=x<172 and y<9:return (23,25,48,255)
+ if 180<=x<188 and y<6:return (195,246,252,255)
+ if 160<=x<170 and 16<=y<22:return (47,54,79,255)
+ if 176<=x<188 and 16<=y<24:return (139,151,192,255)
+ if 128<=x<144 and y<10:
+  dx=x-132;dy=y-3.5;rad=math.hypot(dx,dy)
+  v=.5+.5*math.sin(math.atan2(dy,dx)-rad*1.7)
+  return (int(95+v*60),int(142+v*64),int(188+v*52),255)
+ q=random.Random(x*8191+y*131);v=q.randrange(-4,5)
+ if 64<=x<132 and 100<=y<165:c=(64,79,116)
+ elif 96<=x<128:c=(149,207,225)
+ elif 64<=x<96:c=(115,147,185)
+ elif y>=48:c=(175,204,222)
+ else:c=(141,172,211)
+ return tuple(max(0,min(255,k+v+int(7*math.cos(y*.14)))) for k in c)+(255,)
+png(Path("entity/oracle.png"),256,256,veiled)

@@ -20,7 +20,7 @@ import net.minecraft.world.item.SpawnEggItem;
 public final class OracleMod implements ModInitializer {
  public static Identifier id(String path){return Identifier.fromNamespaceAndPath("veiled_oracle",path);}
  public static final ResourceKey<EntityType<?>> KEY=ResourceKey.create(Registries.ENTITY_TYPE,id("oracle"));
- public static final EntityType<OracleEntity> ORACLE=Registry.register(BuiltInRegistries.ENTITY_TYPE,KEY,EntityType.Builder.<OracleEntity>of(OracleEntity::new,MobCategory.MONSTER).sized(1.05f,1.65f).eyeHeight(1.42f).clientTrackingRange(12).build(KEY));
+ public static final EntityType<OracleEntity> ORACLE=Registry.register(BuiltInRegistries.ENTITY_TYPE,KEY,EntityType.Builder.<OracleEntity>of(OracleEntity::new,MobCategory.MONSTER).sized(1.05f,1.65f).eyeHeight(1.42f).clientTrackingRange(16).build(KEY));
  public static final ResourceKey<Item> EGG_KEY=ResourceKey.create(Registries.ITEM,id("oracle_spawn_egg"));
  public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_KEY,new SpawnEggItem(new Item.Properties().setId(EGG_KEY).spawnEgg(ORACLE)));
  public static final ResourceKey<Item> LENS_KEY=ResourceKey.create(Registries.ITEM,id("contemplation_lens"));
