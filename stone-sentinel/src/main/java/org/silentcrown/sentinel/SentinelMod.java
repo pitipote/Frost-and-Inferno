@@ -1,7 +1,7 @@
 package org.silentcrown.sentinel;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -22,7 +22,7 @@ public final class SentinelMod implements ModInitializer {
  public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_ID,new SpawnEggItem(new Item.Properties().setId(EGG_ID).spawnEgg(SENTINEL)));
  @Override public void onInitialize(){
  FabricDefaultAttributeRegistry.register(SENTINEL,SentinelEntity.attributes());
- ItemGroupEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(entries->entries.accept(EGG));
- ItemGroupEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(ANCIENT_KEY));
+ CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(entries->entries.accept(EGG));
+ CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(ANCIENT_KEY));
  }
 }
