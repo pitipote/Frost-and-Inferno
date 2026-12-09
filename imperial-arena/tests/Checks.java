@@ -12,6 +12,13 @@ public class Checks{
   check(arc(0,5,0,1,6,.26)&&!arc(0,-5,0,1,6,.26));check(lane(1,24,0,1,25,1.35)&&!lane(2,24,0,1,25,1.35));
   check(shock(6.5,0,32)&&!shock(6.5,1.1,32));check(circle(2,1,2.7)&&!circle(3,0,2.7));
   check(exposed(STAGGER,0)&&exposed(DUEL,52)&&!exposed(DUEL,50));check(duration(GUARD,1)==48&&duration(COUNTER,1)==38);
+  check(recovery(1)==7&&recovery(2)==4&&recovery(3)==2);
+  check(reaction(3,10,SWEEP,0,true)==CHARGE);
+  for(int phase=1;phase<=3;phase++)for(int a=SWEEP;a<=COUNTER;a++){
+   int clock=0,t=0,world=0;Set<Integer> visited=new HashSet<>();
+   while(t<duration(a,phase)){world++;clock+=rate(a,phase);while(clock>=100&&t<duration(a,phase)){clock-=100;check(visited.add(++t));}}
+   check(visited.size()==duration(a,phase));check(world==(duration(a,phase)*100+rate(a,phase)-1)/rate(a,phase));
+  }
   System.out.println("Arena blocks: "+cells.size()+"; checks passed: "+n);
  }
 }

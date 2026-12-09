@@ -15,6 +15,14 @@ public final class ChampionGameTest implements FabricClientGameTest{
    server.runOnServer(s->{var p=s.getPlayerList().getPlayers().getFirst();var x=p.level().getEntity(id[0]);if(!(x instanceof Champion b)||b.stage()!=2)throw new AssertionError("Phase two failed");b.setHealth(95);});
    context.waitTicks(85);
    server.runOnServer(s->{var p=s.getPlayerList().getPlayers().getFirst();var x=p.level().getEntity(id[0]);if(!(x instanceof Champion b)||b.stage()!=3)throw new AssertionError("Phase three failed");System.out.println("AURELIAN_RUNTIME_PASS: awakening and both phase transitions");});
+   server.runCommand("gamemode survival @a");
+   server.runCommand("effect give @a minecraft:resistance 30 4 true");
+   server.runCommand("effect give @a minecraft:saturation 30 4 true");
+   context.waitTicks(10);
+   int[] initial=new int[1];
+   server.runOnServer(s->{var p=s.getPlayerList().getPlayers().getFirst();var b=(Champion)p.level().getEntity(id[0]);b.setPos(p.getX()+4,p.getY(),p.getZ());b.setTarget(p);initial[0]=b.tickCount;});
+   context.waitTicks(18);
+   server.runOnServer(s->{var p=s.getPlayerList().getPlayers().getFirst();var b=(Champion)p.level().getEntity(id[0]);if(b.action()==Combat.IDLE||b.action()==Combat.TRANSITION)throw new AssertionError("No timely attack after target acquired");System.out.println("AURELIAN_REACTION_PASS: action="+b.action()+" timeline="+b.elapsed()+" world ticks="+(b.tickCount-initial[0]));});
   }
  }
 }
