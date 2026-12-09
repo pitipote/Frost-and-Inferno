@@ -68,7 +68,7 @@ public final class OracleEntity extends Monster {
     if(t==1)announce(s,"Echo wave • move clear or jump");
     if(t<20&&t%5==0)ring(s,2.5);
     if(t>=20&&t<=44){double rad=(t-20)*.4;if(t%3==0)ring(s,rad);
-     for(Player p:players(s,12))if(p.getY()-oy<.8&&p.getY()-oy>-1.5&&ring(Math.hypot(p.getX()-ox,p.getZ()-oz),t)&&p.hasLineOfSight(this)&&hit.add(p.getUUID()))if(p.hurtServer(s,damageSources().mobAttack(this),8))p.knockback(.8,ox-p.getX(),oz-p.getZ());
+     for(Player p:players(s,12))if(p.getY()-oy<.8&&p.getY()-oy>-1.5&&GazeRules.ring(Math.hypot(p.getX()-ox,p.getZ()-oz),t)&&p.hasLineOfSight(this)&&hit.add(p.getUUID()))if(p.hurtServer(s,damageSources().mobAttack(this),8))p.knockback(.8,ox-p.getX(),oz-p.getZ());
     }
     if(t==20)playSound(SoundEvents.AMETHYST_BLOCK_BREAK,1.3f,.6f);
     if(t>=55){last=WAVE;begin(RECOVER);}
