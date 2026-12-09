@@ -7,5 +7,5 @@ public final class OracleRenderer extends MobRenderer<OracleEntity,OracleState,O
  public OracleRenderer(EntityRendererProvider.Context ctx){super(ctx,new OracleModel(ctx.bakeLayer(OracleClient.LAYER)),.6f);}
  @Override public OracleState createRenderState(){return new OracleState();}
  @Override public Identifier getTextureLocation(OracleState state){return OracleMod.id("textures/entity/oracle.png");}
- @Override public void extractRenderState(OracleEntity e,OracleState s,float p){super.extractRenderState(e,s,p);s.action=e.action();s.elapsed=e.elapsed()+p;}
+ @Override public void extractRenderState(OracleEntity e,OracleState s,float p){super.extractRenderState(e,s,p);s.action=e.action();s.intensity=e.intensity();s.elapsed=e.elapsed()+p;}
 }

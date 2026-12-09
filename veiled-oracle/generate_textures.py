@@ -38,3 +38,18 @@ def status_icon(x,y):
  return (0,0,0,0)
 for name in ("dreambound","dazed"):
  png(Path("mob_effect/"+name+".png"),18,18,status_icon)
+
+# UV atlas: spectral blue-lilac body, softly shaded wisps, carved spiral face.
+def ghost(x,y):
+ if 129<=x<141 and 1<=y<13:
+  dx=x-134.5;dy=y-6.5;rad=math.hypot(dx,dy)
+  if rad>5.9:return (62,81,104,255)
+  v=.5+.5*math.sin(math.atan2(dy,dx)-rad*1.65)
+  return (int(79+v*66),int(120+v*45),int(149+v*46),255)
+ q=random.Random(x*8191+y*131);v=q.randrange(-6,7)
+ if x>=96:c=(112,167,190)
+ elif x>=64:c=(77,129,161)
+ elif y>=48:c=(96,147,178)
+ else:c=(61,108,143)
+ return tuple(max(0,min(255,k+v+int(9*math.sin(y*.19)))) for k in c)+(255,)
+png(Path("entity/oracle.png"),256,256,ghost)
