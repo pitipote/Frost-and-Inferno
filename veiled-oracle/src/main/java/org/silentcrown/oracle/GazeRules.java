@@ -17,7 +17,10 @@ public final class GazeRules {
  public static final int BURST_TICKS=140,MIN_DELAY=300,MAX_DELAY=600;
  public static int manifestation(int n){return Math.floorMod(n,3);}
  public static final int POSSESSION_TICKS=60,POSSESSION_COOLDOWN=400;
- public static boolean possessionRange(double distance,boolean visible){return visible&&distance<=7&&distance>=0;}
+ public static final double POSSESSION_RADIUS=24;
+ public static final int POSSESSION_WARNING=12,GLOBAL_RECOVERY=100;
+ public static boolean puppetWindow(int age){return age>=POSSESSION_WARNING&&age<POSSESSION_TICKS;}
+ public static boolean possessionRange(double distance,boolean visible){return visible&&distance<=POSSESSION_RADIUS&&distance>=0;}
  public static boolean possessionPull(int age){return age>=12&&age<POSSESSION_TICKS&&age%6==0;}
  public static int stackedSlow(int pressure,boolean restrained){return restrained?Math.min(6,4+Math.max(1,pressure)):Math.min(3,Math.max(1,pressure));}
  public static boolean stackedRestraint(int age,int pressure){return Math.floorMod(age,100)<Math.min(64,32+12*Math.max(0,pressure-1));}

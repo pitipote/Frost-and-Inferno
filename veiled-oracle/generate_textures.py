@@ -205,3 +205,9 @@ def refined_mist(x,y):
  cloud=.5+.5*math.sin(4*dx+2*math.cos(3*dy))*math.cos(5*dy-2*dx)
  return (int(62+16*cloud),int(80+18*cloud),int(99+20*cloud),int(e*(68+30*cloud)))
 png(Path("gui/dream_mist.png"),512,512,refined_mist)
+
+# Possessed status: pale linked pixels on a transparent ground.
+def possessed_icon(x,y):
+ if (3<=x<=7 and 3<=y<=7 and (x in (3,7) or y in (3,7))) or (10<=x<=14 and 10<=y<=14 and (x in (10,14) or y in (10,14))) or (6<=x<=11 and abs(x-y)<=1):return (158,195,205,255)
+ return (0,0,0,0)
+png(Path("mob_effect/possessed.png"),18,18,possessed_icon)

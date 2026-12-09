@@ -27,7 +27,7 @@ public final class DreamTether {
  private static final Set<UUID> released=new HashSet<>();
  private static final class Clock{
   int start,next,possessStart,possessNext,episode;
-  Clock(int now,int delay){start=now-BURST_TICKS;next=now+delay;possessStart=now-POSSESSION_TICKS;possessNext=now+80;}
+  Clock(int now,int delay){start=now-BURST_TICKS;next=now+delay;possessStart=now-POSSESSION_TICKS;possessNext=now+20;}
  }
  private static final class Session{
   final Map<UUID,Clock> clocks=new HashMap<>();
@@ -35,6 +35,8 @@ public final class DreamTether {
   boolean rendered;
   OracleEntity puppetSource;
   int puppetAge;
+  int nextLocal;
+  UUID localSource;
  }
  public static void register(){
   ServerLifecycleEvents.SERVER_STARTED.register(server->{
@@ -81,19 +83,19 @@ public final class DreamTether {
  }
  private static void clear(ServerLevel level,ServerPlayer p){
   UUID id=p.getUUID();sessions.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
-  p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);
+  p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);p.removeEffect(OracleMod.POSSESSED);
   releaseVisual(level,p,true);
  }
  private static Vec3 localPossession(ServerLevel level,ServerPlayer p,UUID sourceId,Clock c,Session s){
-  int now=p.tickCount;boolean active=now-c.possessStart<POSSESSION_TICKS;
-  if(!active&&now<c.possessNext)return Vec3.ZERO;
-  var nearby=level.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(7),e->e.getUUID().equals(sourceId)&&e.isAlive()&&possessionRange(p.distanceTo(e),p.hasLineOfSight(e)));
-  if(nearby.isEmpty()){if(active)c.possessStart=now-POSSESSION_TICKS;return Vec3.ZERO;}
+  int now=p.tickCount;boolean active=now-c.possessStart>=0&&now-c.possessStart<POSSESSION_TICKS&&sourceId.equals(s.localSource);
+  if(!active&&(now<c.possessNext||now<s.nextLocal))return Vec3.ZERO;
+  var nearby=level.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(POSSESSION_RADIUS),e->e.getUUID().equals(sourceId)&&e.isAlive()&&possessionRange(p.distanceTo(e),p.hasLineOfSight(e)));
+  if(nearby.isEmpty()){if(active){c.possessStart=now-POSSESSION_TICKS;s.localSource=null;p.removeEffect(OracleMod.POSSESSED);}return Vec3.ZERO;}
   OracleEntity source=nearby.getFirst();
-  if(!active){c.possessStart=now;c.possessNext=now+POSSESSION_TICKS+POSSESSION_COOLDOWN;p.playSound(OracleSounds.TETHER,.6f,1f);}
+  if(!active){c.possessStart=now;c.possessNext=now+POSSESSION_TICKS+POSSESSION_COOLDOWN;s.nextLocal=now+POSSESSION_TICKS+GLOBAL_RECOVERY;s.localSource=sourceId;p.playSound(OracleSounds.TETHER,.6f,1f);p.sendOverlayMessage(Component.literal("Spectral possession — break line of sight"));}
   int age=now-c.possessStart;
   if(age%10==0){Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);for(int k=1;k<6;k++){Vec3 v=from.lerp(to,k/6.0);level.sendParticles(ParticleTypes.END_ROD,v.x,v.y,v.z,1,0,0,0,0);}}
-  if(age<12)return Vec3.ZERO;
+  if(!puppetWindow(age))return Vec3.ZERO;
   s.possessing++;
   if(s.puppetSource==null||p.distanceToSqr(source)<p.distanceToSqr(s.puppetSource)){s.puppetSource=source;s.puppetAge=age;}
   if(!possessionPull(age)||!p.onGround())return Vec3.ZERO;
@@ -125,7 +127,7 @@ public final class DreamTether {
    if(marks.stream().anyMatch(m->apples(p)>m.apple()||enchanted(p)>m.enchanted())){
     store.remove(id);dirty=true;save();clear(level,p);continue;
    }
-   if(!p.isAlive()||p.isCreative()||p.isSpectator()){sessions.remove(id);continue;}
+   if(!p.isAlive()||p.isCreative()||p.isSpectator()){sessions.remove(id);p.removeEffect(OracleMod.POSSESSED);continue;}
    if(released.remove(id))releaseVisual(level,p,false);
    sync(p,OracleMod.MARKED,100,Math.min(254,marks.size()-1));
    Session s=session(p);int now=p.tickCount;
@@ -144,13 +146,18 @@ public final class DreamTether {
    }
    s.clocks.keySet().retainAll(live);
    int pressure=s.active+s.possessing;
+   // The local action clock is independent of the remote dream cycle.
+   if(s.puppetSource!=null){
+    var effect=p.getEffect(OracleMod.POSSESSED);
+    if(effect==null||effect.getAmplifier()==0){
+     sync(p,OracleMod.POSSESSED,12,0);
+     PuppetController.act(level,p,s.puppetSource,s.puppetAge,pressure,false);
+    }
+   }else if(p.hasEffect(OracleMod.POSSESSED)&&p.getEffect(OracleMod.POSSESSED).getAmplifier()==0)p.removeEffect(OracleMod.POSSESSED);
    if(prev==0&&pressure>0)s.windowStart=now;
    if(pressure>0){
     // A common recovery window prevents overlapping sources from removing every opportunity to act.
-    if(stackedRestraint(now-s.windowStart,pressure)){
-     if(s.puppetSource!=null)PuppetController.act(level,p,s.puppetSource,s.puppetAge,pressure);
-     else push(level,p,pull);
-    }
+    // Character movement is handled once by the local controller above.
     sync(p,OracleMod.DREAMBOUND,Math.max(12,longest),s.form);s.rendered=true;
    }else if(s.rendered){p.removeEffect(OracleMod.DREAMBOUND);s.rendered=false;}
   }

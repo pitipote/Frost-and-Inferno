@@ -14,6 +14,18 @@ public final class DreamEffects{
     double rad=.25+(36-liberation.getDuration())*.085;
     for(int k=0;k<10;k++){double a=k*Math.PI/5;level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*rad,p.getY()+.25+rad*.35,p.getZ()+Math.sin(a)*rad,1,0,0,0,0);}
    }
+   // Explicit command-only diagnostic: amplifier 1, three seconds, no permanent mark.
+   var test=p.getEffect(OracleMod.POSSESSED);
+   if(test!=null&&test.getAmplifier()==1){
+    int remaining=Math.min(POSSESSION_TICKS,test.getDuration());
+    int age=POSSESSION_TICKS-remaining;
+    OracleEntity nearest=null;double best=POSSESSION_RADIUS*POSSESSION_RADIUS;
+    for(OracleEntity e:level.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(POSSESSION_RADIUS),e->e.isAlive()&&possessionRange(p.distanceTo(e),p.hasLineOfSight(e)))){
+     double d=p.distanceToSqr(e);if(d<best){best=d;nearest=e;}
+    }
+    if(nearest!=null)PuppetController.act(level,p,nearest,age,1,true);
+    else if(age==12)p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Possession test] No visible Wraith within 24 blocks"));
+   }
    var dream=p.getEffect(OracleMod.DREAMBOUND);
    if(dream==null)continue;
    int age=Math.max(0,BURST_TICKS-dream.getDuration()),form=manifestation(dream.getAmplifier());

@@ -13,9 +13,10 @@ import static org.silentcrown.oracle.GazeRules.*;
  * takes inventory items, or attacks other players or their pets. */
 public final class PuppetController {
  private PuppetController(){}
- public static void act(ServerLevel level,ServerPlayer p,OracleEntity source,int age,int pressure){
+ public static void act(ServerLevel level,ServerPlayer p,OracleEntity source,int age,int pressure,boolean test){
   if(!p.isAlive()||p.isCreative()||p.isSpectator()||p.isPassenger()||!source.isAlive()||!possessionRange(p.distanceTo(source),p.hasLineOfSight(source)))return;
   int action=puppetAction(age);
+  if(!puppetWindow(age))return;
   if(action==1){
    // Only the dedicated, deliberately placed rune block can be mined.
    BlockPos origin=p.blockPosition();BlockPos best=null;double dist=9;
@@ -31,6 +32,7 @@ public final class PuppetController {
    if(best!=null){
     p.swing(InteractionHand.MAIN_HAND);
     if(p.gameMode.destroyBlock(best)){
+     if(test)p.sendSystemMessage(Component.literal("[Possession test] Rune broken"));
      
      level.sendParticles(ParticleTypes.END_ROD,best.getX()+.5,best.getY()+.5,best.getZ()+.5,5,.18,.18,.18,.015);
     }
@@ -44,13 +46,14 @@ public final class PuppetController {
    }
    if(target!=null){
     p.swing(InteractionHand.MAIN_HAND);p.attack(target);
+    if(test)p.sendSystemMessage(Component.literal("[Possession test] Attacked "+target.getName().getString()));
     
     return;
    }
   }
   if(!p.onGround()||p.isInWater())return;
   Vec3 gap=source.position().subtract(p.position());double flat=Math.hypot(gap.x,gap.z);
-  if(flat<=2.4)return;
+  if(flat<=1.8)return;
   double speed=puppetSpeed(pressure)*(.55+.45*ease((age-12)/12f));
   Vec3 step=new Vec3(gap.x/flat*speed,0,gap.z/flat*speed);
   var ahead=p.getBoundingBox().move(step.scale(2));
@@ -64,5 +67,6 @@ public final class PuppetController {
    
   }else return;
   p.connection.send(new ClientboundSetEntityMotionPacket(p));
+  if(test&&age%10==0)p.sendSystemMessage(Component.literal("[Possession test] Movement applied at tick "+age));
  }
 }

@@ -11,7 +11,7 @@ public class GazeChecks {
   for(int i=0;i<300;i++){check(restrained(i)==(i%100<32));check(pull(i)==(i%100==8||i%100==20));}
   check(!release(false,false));check(release(true,false));check(release(false,true));check(release(true,true));check(THRESHOLD==30);check(BURST_TICKS==140);
   check(MIN_DELAY==300&&MAX_DELAY==600);for(int i=0;i<30;i++)check(manifestation(i)==i%3);
-  check(POSSESSION_TICKS==60&&POSSESSION_COOLDOWN==400);check(possessionRange(7,true));check(!possessionRange(7.01,true));check(!possessionRange(2,false));for(int i=0;i<80;i++)check(possessionPull(i)==(i>=12&&i<60&&i%6==0));
+  check(POSSESSION_TICKS==60&&POSSESSION_COOLDOWN==400);check(possessionRange(7,true));check(possessionRange(7.01,true));check(possessionRange(24,true));check(!possessionRange(24.01,true));check(!possessionRange(2,false));for(int i=0;i<80;i++)check(possessionPull(i)==(i>=12&&i<60&&i%6==0));
   for(int n=1;n<40;n++){check(stackedSlow(n,true)<=6);check(stackedSlow(n,false)<=3);int rest=0;for(int t=0;t<100;t++)if(stackedRestraint(t,n))rest++;check(rest>=32&&rest<=64);}
   for(int t=0;t<80;t++){int action=puppetAction(t);check(action>=0&&action<=2);if(t<12||t>=60)check(action==0);}
   check(puppetAction(12)==1);check(puppetAction(18)==2);check(puppetAction(36)==1);check(puppetAction(42)==2);
@@ -19,6 +19,15 @@ public class GazeChecks {
   check(smoothValue(0,1,0)==0);check(smoothValue(1,0,0)==1);
   for(int t=1;t<100;t++){check(smoothValue(0,1,t)>=smoothValue(0,1,t-1));check(smoothValue(1,0,t)<=smoothValue(1,0,t-1));}
   check(blendedMotion(0,.3)>0&&blendedMotion(0,.3)<.3);
+  // Every scheduled local action must execute in its own possession window.
+  for(int phase=0;phase<100;phase++){
+   int mine=0,attack=0,steps=0;
+   for(int t=0;t<POSSESSION_TICKS;t++)if(puppetWindow(t)){
+    int a=puppetAction(t);if(a==1)mine++;else if(a==2)attack++;else steps++;
+   }
+   check(mine==2&&attack==2&&steps==44);
+  }
+  check(!puppetWindow(11)&&puppetWindow(12)&&puppetWindow(59)&&!puppetWindow(60));
   System.out.println("Gaze combat checks passed: "+n);
  }
 }
