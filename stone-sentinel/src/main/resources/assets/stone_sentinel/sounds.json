@@ -1,0 +1,56 @@
+{
+  "sovereign.awaken": {
+    "subtitle": "subtitles.stone_sentinel.awaken",
+    "sounds": [
+      "stone_sentinel:sovereign/awaken"
+    ]
+  },
+  "sovereign.charge": {
+    "subtitle": "subtitles.stone_sentinel.charge",
+    "sounds": [
+      "stone_sentinel:sovereign/charge"
+    ]
+  },
+  "sovereign.lock": {
+    "subtitle": "subtitles.stone_sentinel.lock",
+    "sounds": [
+      "stone_sentinel:sovereign/lock"
+    ]
+  },
+  "sovereign.beam": {
+    "subtitle": "subtitles.stone_sentinel.beam",
+    "sounds": [
+      "stone_sentinel:sovereign/beam"
+    ]
+  },
+  "sovereign.capture": {
+    "subtitle": "subtitles.stone_sentinel.capture",
+    "sounds": [
+      "stone_sentinel:sovereign/capture"
+    ]
+  },
+  "sovereign.throw": {
+    "subtitle": "subtitles.stone_sentinel.throw",
+    "sounds": [
+      "stone_sentinel:sovereign/throw"
+    ]
+  },
+  "sovereign.fracture": {
+    "subtitle": "subtitles.stone_sentinel.fracture",
+    "sounds": [
+      "stone_sentinel:sovereign/fracture"
+    ]
+  },
+  "sovereign.impact": {
+    "subtitle": "subtitles.stone_sentinel.impact",
+    "sounds": [
+      "stone_sentinel:sovereign/impact"
+    ]
+  },
+  "sovereign.tell": {
+    "subtitle": "subtitles.stone_sentinel.tell",
+    "sounds": [
+      "stone_sentinel:sovereign/tell"
+    ]
+  }
+}

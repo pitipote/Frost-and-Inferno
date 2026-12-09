@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "stone_sentinel",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "name": "Silent Crown: Crownless Sovereign",
   "environment": "*",
   "entrypoints": {
@@ -18,5 +18,5 @@
     "java": ">=25",
     "fabric-api": "*"
   },
-  "description": "A three-phase stone monarch boss, Buried Sentinels, and the Ancient Key ritual."
+  "description": "Vharok siege automaton, charged beam, gravity prison, original audio and the Ancient Key ritual."
 }

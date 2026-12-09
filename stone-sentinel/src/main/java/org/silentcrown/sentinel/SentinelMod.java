@@ -27,6 +27,7 @@ public final class SentinelMod implements ModInitializer {
  public static final ResourceKey<Item> BOSS_EGG_ID=ResourceKey.create(Registries.ITEM,id("sovereign_spawn_egg"));
  public static final Item BOSS_EGG=Registry.register(BuiltInRegistries.ITEM,BOSS_EGG_ID,new SpawnEggItem(new Item.Properties().setId(BOSS_EGG_ID).spawnEgg(BOSS)));
  @Override public void onInitialize(){
+ SovereignSounds.init();
  FabricDefaultAttributeRegistry.register(BOSS,SovereignEntity.attributes());
  CrownRitual.register();
  CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(entries->entries.accept(BOSS_EGG));

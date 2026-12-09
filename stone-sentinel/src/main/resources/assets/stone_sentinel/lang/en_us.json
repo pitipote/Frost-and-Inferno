@@ -4,5 +4,16 @@
   "item.stone_sentinel.buried_sentinel_spawn_egg": "Buried Sentinel Spawn Egg",
   "entity.stone_sentinel.crownless_sovereign": "Vharok, the Crownless Sovereign",
   "item.stone_sentinel.crownheart": "Crownheart",
-  "item.stone_sentinel.sovereign_spawn_egg": "Crownless Sovereign Spawn Egg"
+  "item.stone_sentinel.sovereign_spawn_egg": "Crownless Sovereign Spawn Egg",
+  "death.attack.sovereign_radiance": "%1$s was sundered by Vharok",
+  "death.attack.sovereign_radiance.player": "%1$s was sundered by %2$s",
+  "subtitles.stone_sentinel.awaken": "Vharok: awaken",
+  "subtitles.stone_sentinel.charge": "Vharok: charge",
+  "subtitles.stone_sentinel.lock": "Vharok: lock",
+  "subtitles.stone_sentinel.beam": "Vharok: beam",
+  "subtitles.stone_sentinel.capture": "Vharok: capture",
+  "subtitles.stone_sentinel.throw": "Vharok: throw",
+  "subtitles.stone_sentinel.fracture": "Vharok: fracture",
+  "subtitles.stone_sentinel.impact": "Vharok: impact",
+  "subtitles.stone_sentinel.tell": "Vharok: tell"
 }

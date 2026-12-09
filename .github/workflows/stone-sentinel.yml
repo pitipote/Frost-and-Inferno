@@ -18,6 +18,7 @@ jobs:
       - working-directory: stone-sentinel
         run: |
           python3 generate_textures.py
+          python3 generate_sounds.py
           mkdir -p /tmp/sovereign-checks
           javac -d /tmp/sovereign-checks src/main/java/org/silentcrown/sentinel/SovereignCombat.java tests/SovereignCombatChecks.java
           java -cp /tmp/sovereign-checks SovereignCombatChecks
