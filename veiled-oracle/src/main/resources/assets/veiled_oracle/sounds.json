@@ -1,0 +1,50 @@
+{
+  "gaze": {
+    "subtitle": "subtitles.veiled_oracle.gaze",
+    "sounds": [
+      "veiled_oracle:gaze"
+    ]
+  },
+  "curse": {
+    "subtitle": "subtitles.veiled_oracle.curse",
+    "sounds": [
+      "veiled_oracle:curse"
+    ]
+  },
+  "wave": {
+    "subtitle": "subtitles.veiled_oracle.wave",
+    "sounds": [
+      "veiled_oracle:wave"
+    ]
+  },
+  "guide.start": {
+    "sounds": [
+      "veiled_oracle:guide_start"
+    ]
+  },
+  "guide.notice": {
+    "sounds": [
+      "veiled_oracle:guide_notice"
+    ]
+  },
+  "guide.breathe": {
+    "sounds": [
+      "veiled_oracle:guide_breathe"
+    ]
+  },
+  "guide.imagine": {
+    "sounds": [
+      "veiled_oracle:guide_imagine"
+    ]
+  },
+  "guide.rest": {
+    "sounds": [
+      "veiled_oracle:guide_rest"
+    ]
+  },
+  "guide.return": {
+    "sounds": [
+      "veiled_oracle:guide_return"
+    ]
+  }
+}

@@ -24,10 +24,12 @@ public final class OracleMod implements ModInitializer {
  public static final ResourceKey<Item> EGG_KEY=ResourceKey.create(Registries.ITEM,id("oracle_spawn_egg"));
  public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_KEY,new SpawnEggItem(new Item.Properties().setId(EGG_KEY).spawnEgg(ORACLE)));
  public static final ResourceKey<Item> LENS_KEY=ResourceKey.create(Registries.ITEM,id("contemplation_lens"));
- public static final Item LENS=Registry.register(BuiltInRegistries.ITEM,LENS_KEY,new Item(new Item.Properties().setId(LENS_KEY).stacksTo(1)));
+ public static final Item LENS=Registry.register(BuiltInRegistries.ITEM,LENS_KEY,new ContemplationLens(new Item.Properties().setId(LENS_KEY).stacksTo(1)));
  public static final Holder<MobEffect> DREAMBOUND=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dreambound"),new DreamboundEffect());
  public static final Holder<MobEffect> DAZED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dazed"),new DreamboundEffect());
  @Override public void onInitialize(){
+ OracleSounds.init();
+ GuidedFocus.register();
  ServerTickEvents.END_LEVEL_TICK.register(level->{
   for(var player:level.players()){
    if(player.tickCount%10!=0||!player.isAlive()||player.isSpectator()||!player.getOffhandItem().is(LENS))continue;

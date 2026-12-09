@@ -1,7 +1,10 @@
 {
   "entity.veiled_oracle.oracle": "The Veiled Oracle",
   "item.veiled_oracle.oracle_spawn_egg": "Veiled Oracle Spawn Egg",
-  "item.veiled_oracle.contemplation_lens": "Contemplation Lens (optional visual effects)",
+  "item.veiled_oracle.contemplation_lens": "Contemplation Lens (optional visuals / Creative relaxation)",
   "effect.veiled_oracle.dreambound": "Dreambound",
-  "effect.veiled_oracle.dazed": "Dazed"
+  "effect.veiled_oracle.dazed": "Dazed",
+  "subtitles.veiled_oracle.gaze": "Oracle charges a gaze spell",
+  "subtitles.veiled_oracle.curse": "Dreambound curse activates",
+  "subtitles.veiled_oracle.wave": "Oracle releases an echo wave"
 }

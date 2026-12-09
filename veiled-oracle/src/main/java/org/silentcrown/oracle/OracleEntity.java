@@ -47,7 +47,7 @@ public final class OracleEntity extends Monster {
    getNavigation().stop();Vec3 v=getDeltaMovement();setDeltaMovement(0,v.y,0);
    int t=elapsed()+1;entityData.set(TIME,t);
    if(action()==GAZE){
-    if(t==1)announce(s,"Veiled Oracle • Averted gaze breaks the spell");
+    if(t==1){announce(s,"Veiled Oracle • Averted gaze breaks the spell");playSound(OracleSounds.GAZE,1.4f,1f);}
     if(t%8==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getEyeY(),getZ(),8,.24,.25,.24,.015);
     if(active(t))for(Player p:players(s,12)){
      Vec3 delta=getEyePosition().subtract(p.getEyePosition());
@@ -65,7 +65,7 @@ public final class OracleEntity extends Monster {
       p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,DREAM_TICKS,1));
       p.hurtServer(s,damageSources().mobAttack(this),6f);
       msg(p,"DREAMBOUND • 8 seconds — milk dispels the curse");
-      playSound(SoundEvents.AMETHYST_BLOCK_CHIME,1f,.65f);
+      playSound(OracleSounds.CURSE,1.4f,1f);
      }
     }
     if(t>=82){last=GAZE;begin(RECOVER); }
@@ -75,7 +75,7 @@ public final class OracleEntity extends Monster {
     if(t>=20&&t<=44){double rad=(t-20)*.4;if(t%3==0)ring(s,rad);
      for(Player p:players(s,12))if(p.getY()-oy<.8&&p.getY()-oy>-1.5&&GazeRules.ring(Math.hypot(p.getX()-ox,p.getZ()-oz),t)&&p.hasLineOfSight(this)&&hit.add(p.getUUID()))if(p.hurtServer(s,damageSources().mobAttack(this),8))p.knockback(.8,ox-p.getX(),oz-p.getZ());
     }
-    if(t==20)playSound(SoundEvents.AMETHYST_BLOCK_BREAK,1.3f,.6f);
+    if(t==20)playSound(OracleSounds.WAVE,1.4f,1f);
     if(t>=55){last=WAVE;begin(RECOVER);}
    }else if(action()==STRIKE){
     if(t==12){LivingEntity target=getTarget();if(target!=null&&distanceToSqr(target)<9&&getSensing().hasLineOfSight(target))doHurtTarget(s,target);playSound(SoundEvents.IRON_GOLEM_ATTACK,.9f,.85f);}
