@@ -1,0 +1,28 @@
+package org.silentcrown.sentinel;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.core.Registry;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.SpawnEggItem;
+public final class SentinelMod implements ModInitializer {
+ public static Identifier id(String path){return Identifier.fromNamespaceAndPath("stone_sentinel",path);}
+ public static final ResourceKey<EntityType<?>> ENTITY_KEY=ResourceKey.create(Registries.ENTITY_TYPE,id("buried_sentinel"));
+ public static final EntityType<SentinelEntity> SENTINEL=Registry.register(BuiltInRegistries.ENTITY_TYPE,ENTITY_KEY,EntityType.Builder.<SentinelEntity>of(SentinelEntity::new,MobCategory.MONSTER).sized(1.7f,2.45f).eyeHeight(2.05f).clientTrackingRange(10).build(ENTITY_KEY));
+ public static final ResourceKey<Item> KEY_ID=ResourceKey.create(Registries.ITEM,id("ancient_key"));
+ public static final Item ANCIENT_KEY=Registry.register(BuiltInRegistries.ITEM,KEY_ID,new Item(new Item.Properties().setId(KEY_ID)));
+ public static final ResourceKey<Item> EGG_ID=ResourceKey.create(Registries.ITEM,id("buried_sentinel_spawn_egg"));
+ public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_ID,new SpawnEggItem(new Item.Properties().setId(EGG_ID).spawnEgg(SENTINEL)));
+ @Override public void onInitialize(){
+ FabricDefaultAttributeRegistry.register(SENTINEL,SentinelEntity.attributes());
+ ItemGroupEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(entries->entries.accept(EGG));
+ ItemGroupEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(ANCIENT_KEY));
+ }
+}

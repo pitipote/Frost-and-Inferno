@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "stone_sentinel",
+  "version": "0.1.0",
+  "name": "Silent Crown: Buried Sentinel",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "org.silentcrown.sentinel.SentinelMod"
+    ],
+    "client": [
+      "org.silentcrown.sentinel.client.SentinelClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.1.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
