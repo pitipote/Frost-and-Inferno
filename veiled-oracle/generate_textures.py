@@ -211,3 +211,18 @@ def possessed_icon(x,y):
  if (3<=x<=7 and 3<=y<=7 and (x in (3,7) or y in (3,7))) or (10<=x<=14 and 10<=y<=14 and (x in (10,14) or y in (10,14))) or (6<=x<=11 and abs(x-y)<=1):return (158,195,205,255)
  return (0,0,0,0)
 png(Path("mob_effect/possessed.png"),18,18,possessed_icon)
+
+# Small native pixel-art status icons.
+def snare_icon(x,y):
+ d=math.hypot(x-8.5,y-8.5)
+ if 5.5<d<7.5 and (x in (3,4,8,9,13,14) or y in (3,4,8,9,13,14)):return (132,186,188,255)
+ if 7<=x<=10 and 7<=y<=10:return (183,207,197,255)
+ return (0,0,0,0)
+def echo_icon(x,y):
+ for cx,cy in ((6,7),(11,10)):
+  if abs(x-cx)<=3 and cy-4<=y<=cy+4:
+   if y==cy and abs(x-cx)==1:return (175,211,213,255)
+   return (70,98,120,255)
+ return (0,0,0,0)
+png(Path("mob_effect/runic_snare.png"),18,18,snare_icon)
+png(Path("mob_effect/echo_veil.png"),18,18,echo_icon)

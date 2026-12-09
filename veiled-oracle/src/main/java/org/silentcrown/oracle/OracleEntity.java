@@ -70,7 +70,16 @@ public final class OracleEntity extends Monster {
    int t=elapsed()+1;entityData.set(TIME,t);
    if(action()==GAZE){
     if(t==1){announce(s,"Veiled Oracle • Averted gaze breaks the spell");playSound(OracleSounds.GAZE,1.05f,1f);}
-    if(t%8==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getEyeY(),getZ(),3,.15,.18,.15,.008);
+    if(t%12==0){
+     // A sparse, fixed decorative spiral sigil in the world, not a screen-filling stimulus.
+     Vec3 look=getViewVector(1);double flat=Math.hypot(look.x,look.z);
+     if(flat>.01){
+      double rx=-look.z/flat,rz=look.x/flat;
+      for(int k=0;k<10;k++){double a=k*.72,rad=.08+k*.065;
+       s.sendParticles(ParticleTypes.END_ROD,getX()+look.x*.65+rx*Math.cos(a)*rad,getEyeY()+Math.sin(a)*rad,getZ()+look.z*.65+rz*Math.cos(a)*rad,1,0,0,0,0);
+      }
+     }
+    }
     if(active(t)){
      entityData.set(INTENSITY,0);
      var candidates=players(s,LOCK_RADIUS);var present=new HashSet<UUID>();for(Player p:candidates)present.add(p.getUUID());exposure.keySet().retainAll(present);

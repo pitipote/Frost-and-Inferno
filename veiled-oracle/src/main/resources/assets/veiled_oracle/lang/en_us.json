@@ -16,5 +16,7 @@
   "effect.veiled_oracle.wraith_mark": "Wraith Mark",
   "effect.veiled_oracle.liberated": "Liberation",
   "block.veiled_oracle.puppet_rune": "Puppet Rune",
-  "effect.veiled_oracle.possessed": "Possessed"
+  "effect.veiled_oracle.possessed": "Possessed",
+  "effect.veiled_oracle.runic_snare": "Runic Snare",
+  "effect.veiled_oracle.echo_veil": "Echo Veil"
 }

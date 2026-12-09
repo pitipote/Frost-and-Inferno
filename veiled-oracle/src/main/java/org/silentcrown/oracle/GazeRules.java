@@ -15,7 +15,7 @@ public final class GazeRules {
  public static boolean pull(int age){return Math.floorMod(age,CYCLE)==8||Math.floorMod(age,CYCLE)==20;}
  public static boolean release(boolean sourceKilled,boolean appleEaten){return sourceKilled||appleEaten;}
  public static final int BURST_TICKS=140,MIN_DELAY=300,MAX_DELAY=600;
- public static int manifestation(int n){return Math.floorMod(n,3);}
+ public static int manifestation(int n){return Math.floorMod(n,5);}
  public static final int POSSESSION_TICKS=60,POSSESSION_COOLDOWN=400;
  public static final double POSSESSION_RADIUS=24;
  public static final int POSSESSION_WARNING=12,GLOBAL_RECOVERY=100;

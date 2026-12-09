@@ -83,7 +83,7 @@ public final class DreamTether {
  }
  private static void clear(ServerLevel level,ServerPlayer p){
   UUID id=p.getUUID();sessions.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
-  p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);p.removeEffect(OracleMod.POSSESSED);
+  p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);p.removeEffect(OracleMod.POSSESSED);p.removeEffect(OracleMod.RUNIC_SNARE);p.removeEffect(OracleMod.ECHO_VEIL);
   releaseVisual(level,p,true);
  }
  private static Vec3 localPossession(ServerLevel level,ServerPlayer p,UUID sourceId,Clock c,Session s){

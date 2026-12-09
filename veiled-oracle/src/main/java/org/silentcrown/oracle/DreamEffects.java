@@ -27,6 +27,33 @@ public final class DreamEffects{
     else if(age==12)p.sendSystemMessage(net.minecraft.network.chat.Component.literal("[Possession test] No visible Wraith within 24 blocks"));
    }
    var dream=p.getEffect(OracleMod.DREAMBOUND);
+   if(dream!=null){
+    int variant=manifestation(dream.getAmplifier());
+    if(p.tickCount%10==0){
+     if(variant==3)p.addEffect(new MobEffectInstance(OracleMod.RUNIC_SNARE,16,0,false,false,true));
+     if(variant==4)p.addEffect(new MobEffectInstance(OracleMod.ECHO_VEIL,16,0,false,false,true));
+    }
+   }
+   if(p.hasEffect(OracleMod.RUNIC_SNARE)){
+    // Readable, stationary ground sigil; no screen pattern or input manipulation.
+    if(p.tickCount%10==0){
+     p.addEffect(new MobEffectInstance(MobEffects.GLOWING,15,0,false,false,false));
+     for(int k=0;k<12;k++){
+      double a=k*Math.PI/6;double rad=k%3==0?1.65:1.35;
+      level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*rad,p.getY()+.12,p.getZ()+Math.sin(a)*rad,1,0,0,0,0);
+     }
+    }
+   }
+   if(p.hasEffect(OracleMod.ECHO_VEIL)&&p.tickCount%10==0){
+    p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,15,1,false,false,true));
+    // Two sparse, world-space spectral remnants; no extra attacking entities.
+    for(int k=0;k<2;k++){
+     double x=p.getX()+(k==0?-1.8:1.8),z=p.getZ()+1.4;
+     level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,x,p.getY()+.6,z,3,.12,.32,.12,.004);
+     level.sendParticles(ParticleTypes.END_ROD,x-.14,p.getY()+1.35,z,1,0,0,0,0);
+     level.sendParticles(ParticleTypes.END_ROD,x+.14,p.getY()+1.35,z,1,0,0,0,0);
+    }
+   }
    if(dream==null)continue;
    int age=Math.max(0,BURST_TICKS-dream.getDuration()),form=manifestation(dream.getAmplifier());
    int pressure=DreamTether.pressure(p);boolean trapped=pressure>0?DreamTether.restraint(p):restrained(age);
@@ -50,7 +77,7 @@ public final class DreamEffects{
    }else if(form==2){
     level.sendParticles(ParticleTypes.CLOUD,p.getX(),p.getY()+.35,p.getZ(),4,2.4,.22,2.4,.005);
     level.sendParticles(ParticleTypes.END_ROD,p.getX(),p.getY()+1.3,p.getZ(),3,2.1,.8,2.1,.003);
-   }else{
+   }else if(form==0){
     for(int i=0;i<5;i++){double a=i*Math.PI*2/5+p.tickCount*.025;level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*.75,p.getY()+.3+i*.12,p.getZ()+Math.sin(a)*.75,1,0,0,0,0);}
    }
   }

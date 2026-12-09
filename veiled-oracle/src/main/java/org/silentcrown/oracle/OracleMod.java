@@ -33,6 +33,8 @@ public final class OracleMod implements ModInitializer {
  public static final ResourceKey<Item> RUNE_ITEM_KEY=ResourceKey.create(Registries.ITEM,id("puppet_rune"));
  public static final Item RUNE_ITEM=Registry.register(BuiltInRegistries.ITEM,RUNE_ITEM_KEY,new BlockItem(PUPPET_RUNE,new Item.Properties().setId(RUNE_ITEM_KEY)));
  public static final Holder<MobEffect> POSSESSED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("possessed"),new DreamboundEffect());
+ public static final Holder<MobEffect> RUNIC_SNARE=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("runic_snare"),new DreamboundEffect());
+ public static final Holder<MobEffect> ECHO_VEIL=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("echo_veil"),new DreamboundEffect());
  public static final Holder<MobEffect> DREAMBOUND=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dreambound"),new DreamboundEffect());
  public static final Holder<MobEffect> MARKED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("wraith_mark"),new DreamboundEffect());
  public static final Holder<MobEffect> LIBERATED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("liberated"),new DreamboundEffect());
