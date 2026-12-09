@@ -3,6 +3,9 @@ on:
   push:
     branches: [veiled-oracle-prototype]
   workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,12 +18,34 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.7.1'
-      - name: Install audio tools
-        run: command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+      - name: Reuse unchanged sound assets from V0.10
+        id: previous_audio
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: veiled-oracle-jar
+          path: /tmp/previous-oracle
+          run-id: 48335120530
+          github-token: ${{ github.token }}
+      - name: Prepare audio
+        working-directory: veiled-oracle
+        run: |
+          python3 - <<'PY'
+          import pathlib,zipfile
+          for jar in pathlib.Path('/tmp/previous-oracle').glob('*.jar'):
+              with zipfile.ZipFile(jar) as z:
+                  paths=[n for n in z.namelist() if n.startswith('assets/veiled_oracle/sounds/') and n.endswith('.ogg')]
+                  if len(paths)==9:
+                      for n in paths: z.extract(n,'src/main/resources')
+                      break
+          PY
+          if [ "$(find src/main/resources/assets/veiled_oracle/sounds -name '*.ogg' 2>/dev/null | wc -l)" -ne 9 ]; then
+            command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+            python3 generate_sounds.py
+          fi
       - working-directory: veiled-oracle
         run: |
           python3 generate_textures.py
-          python3 generate_sounds.py
           mkdir -p /tmp/oracle-checks
           javac -d /tmp/oracle-checks src/main/java/org/silentcrown/oracle/GazeRules.java src/main/java/org/silentcrown/oracle/MarkStore.java tests/GazeChecks.java tests/MarkStoreChecks.java
           java -cp /tmp/oracle-checks GazeChecks
