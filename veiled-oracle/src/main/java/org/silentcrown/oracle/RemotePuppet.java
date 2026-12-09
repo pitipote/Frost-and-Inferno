@@ -117,7 +117,10 @@ public final class RemotePuppet {
   ItemStack stack=p.getInventory().removeItem(slot,1);
   if(stack.isEmpty())return false;
   ItemEntity item=new ItemEntity(l,p.getX(),p.getY()+.65,p.getZ(),stack);
-  item.setPickUpDelay(40);
+  // Prevent the dropped weapon from being picked up again during the spell.
+  item.setPickUpDelay(REMOTE_TICKS+20);
+  Vec3 direction=p.getViewVector(1);
+  item.setDeltaMovement(direction.x*.28,.20,direction.z*.28);
   if(!l.addFreshEntity(item)){p.getInventory().setItem(slot,stack);return false;}
   e.disarmed=true;p.getInventory().setChanged();p.containerMenu.broadcastChanges();
   emptyHand(p);
