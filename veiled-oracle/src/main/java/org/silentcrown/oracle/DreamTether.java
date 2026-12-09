@@ -28,6 +28,7 @@ public final class DreamTether {
  private static void end(ServerPlayer p,String reason){
   links.remove(p.getUUID());grace.put(p.getUUID(),p.tickCount+120);
   p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);
+  if(p.isAlive())p.playSound(OracleSounds.RELEASE,.8f,1f);
   p.sendOverlayMessage(Component.literal(reason));
  }
  private static void tick(ServerLevel level){
@@ -45,8 +46,8 @@ public final class DreamTether {
     p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,14,restrained(age)?5:1,false,false,true));
     if(restrained(age))p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,14,4,false,false,true));
    }
-   if(age%CYCLE==0)p.sendOverlayMessage(Component.literal("Spectral restraint — brace for the pull"));
-   if(age%CYCLE==RESTRAIN)p.sendOverlayMessage(Component.literal("The tether weakens — attack now!"));
+   if(age%CYCLE==0){source.playSound(OracleSounds.TETHER,.9f,1f);p.sendOverlayMessage(Component.literal("Spectral restraint — brace for the pull"));}
+   if(age%CYCLE==RESTRAIN){source.playSound(OracleSounds.OPENING,.85f,1f);p.sendOverlayMessage(Component.literal("The tether weakens — attack now!"));}
    if(pull(age)&&p.hasLineOfSight(source)){
     Vec3 d=source.position().subtract(p.position());double flat=Math.hypot(d.x,d.z);
     if(flat>2.8){Vec3 v=p.getDeltaMovement();p.setDeltaMovement(d.x/flat*.52,Math.max(-.1,Math.min(.16,v.y)),d.z/flat*.52);p.connection.send(new ClientboundSetEntityMotionPacket(p));}

@@ -16,7 +16,7 @@ jobs:
         with:
           gradle-version: '9.7.1'
       - name: Install audio tools
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg espeak-ng
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - working-directory: veiled-oracle
         run: |
           python3 generate_textures.py

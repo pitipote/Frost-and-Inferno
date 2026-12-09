@@ -40,6 +40,7 @@ public final class OracleEntity extends Monster {
   super.tick();
   if(!(level() instanceof ServerLevel s)||!isAlive())return;
   if(cooldown>0)cooldown--;
+  if(action()==IDLE&&tickCount%100==0&&getRandom().nextFloat()<.45f)playSound(OracleSounds.AMBIENT,.55f,.95f+getRandom().nextFloat()*.1f);
   if(tickCount%7==0)s.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,getX(),getY()+.25,getZ(),3,.24,.14,.24,.015);
   // The lens is a separate, optional cosmetic experience, only in creative and outside combat.
   // Removing it from the offhand ends new particles immediately. No input or camera changes.
@@ -61,6 +62,7 @@ public final class OracleEntity extends Monster {
      int after=exposure(before,looking(dot,d,p.hasLineOfSight(this)));exposure.put(id,after);
      entityData.set(INTENSITY,Math.max(entityData.get(INTENSITY),after));
      if(after>0&&t%8==0)msg(p,"Gaze exposure: "+after+" / "+THRESHOLD+" — look away");
+     if(before<DAZE_THRESHOLD&&after>=DAZE_THRESHOLD)playSound(OracleSounds.DAZE,.85f,1f);
      if(after>=DAZE_THRESHOLD&&after<THRESHOLD){
       p.addEffect(new MobEffectInstance(OracleMod.DAZED,8,Math.min(3,after/12),false,false,true));
      }else if(after<DAZE_THRESHOLD)p.removeEffect(OracleMod.DAZED);
@@ -81,7 +83,7 @@ public final class OracleEntity extends Monster {
     if(t==20)playSound(OracleSounds.WAVE,1.4f,1f);
     if(t>=55){last=WAVE;begin(RECOVER);}
    }else if(action()==STRIKE){
-    if(t==12){LivingEntity target=getTarget();if(target!=null&&distanceToSqr(target)<9&&getSensing().hasLineOfSight(target))doHurtTarget(s,target);playSound(SoundEvents.IRON_GOLEM_ATTACK,.9f,.85f);}
+    if(t==12){LivingEntity target=getTarget();if(target!=null&&distanceToSqr(target)<9&&getSensing().hasLineOfSight(target))doHurtTarget(s,target);playSound(OracleSounds.STRIKE,1.1f,1f);}
     if(t>=25){last=STRIKE;begin(RECOVER);}
    }else if(action()==RECOVER&&t>=20){begin(IDLE);cooldown=22;}
    return;
