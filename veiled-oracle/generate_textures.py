@@ -28,3 +28,13 @@ def egg(x,y):
 png(Path("entity/oracle.png"),256,256,stone)
 png(Path("item/contemplation_lens.png"),16,16,lens)
 png(Path("item/oracle_spawn_egg.png"),16,16,egg)
+
+def status_icon(x,y):
+ d=math.hypot(x-8.5,y-8.5)
+ if 6.5<d<8.5:return (153,131,185,255)
+ if d<6.5:
+  q=math.sin(math.atan2(y-8.5,x-8.5)-d*1.5)
+  return (141+int(q*22),116+int(q*20),177+int(q*23),255)
+ return (0,0,0,0)
+for name in ("dreambound","dazed"):
+ png(Path("mob_effect/"+name+".png"),18,18,status_icon)

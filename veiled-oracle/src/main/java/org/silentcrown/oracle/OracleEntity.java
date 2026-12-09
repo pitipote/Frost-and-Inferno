@@ -55,15 +55,20 @@ public final class OracleEntity extends Monster {
      UUID id=p.getUUID();int before=exposure.getOrDefault(id,0);
      int after=exposure(before,looking(dot,d,p.hasLineOfSight(this)));exposure.put(id,after);
      if(after>0&&t%8==0)msg(p,"Gaze exposure: "+after+" / "+THRESHOLD+" — look away");
+     if(after>=DAZE_THRESHOLD&&after<THRESHOLD){
+      p.addEffect(new MobEffectInstance(OracleMod.DAZED,12,0,false,false,true));
+     }else if(after<DAZE_THRESHOLD)p.removeEffect(OracleMod.DAZED);
      if(hit(before,after)&&hit.add(id)){
-      p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,80,1));
-      p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,100,0));
+      p.removeEffect(OracleMod.DAZED);
+      p.addEffect(new MobEffectInstance(OracleMod.DREAMBOUND,DREAM_TICKS,0,false,false,true));
+      p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,DREAM_TICKS,2));
+      p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,DREAM_TICKS,1));
       p.hurtServer(s,damageSources().mobAttack(this),6f);
-      msg(p,"Mesmeric hex • your character is slowed");
+      msg(p,"DREAMBOUND • 8 seconds — milk dispels the curse");
       playSound(SoundEvents.AMETHYST_BLOCK_CHIME,1f,.65f);
      }
     }
-    if(t>=82){last=GAZE;begin(RECOVER);}
+    if(t>=82){last=GAZE;begin(RECOVER); }
    }else if(action()==WAVE){
     if(t==1)announce(s,"Echo wave • move clear or jump");
     if(t<20&&t%5==0)ring(s,2.5);
@@ -82,9 +87,9 @@ public final class OracleEntity extends Monster {
   if(!(target instanceof Player)||!target.isAlive()){getNavigation().stop();return;}
   double d=distanceToSqr(target);
   getLookControl().setLookAt(target,30,30);
-  if(d>64||!getSensing().hasLineOfSight(target)){if(tickCount%5==0)getNavigation().moveTo(target,1.1);return;}
+  if(d>100||!getSensing().hasLineOfSight(target)){if(tickCount%5==0)getNavigation().moveTo(target,1.1);return;}
   getNavigation().stop();
-  if(cooldown==0){int next=d<7?(last==STRIKE?WAVE:STRIKE):(last==GAZE?WAVE:GAZE);begin(next);}
+  if(cooldown==0){int next=last!=GAZE?GAZE:(d<7?STRIKE:WAVE);begin(next);}
  }
  private void ring(ServerLevel s,double rad){for(int i=0;i<28;i++){double a=i*Math.PI/14;s.sendParticles(ParticleTypes.END_ROD,ox+Math.cos(a)*rad,oy+.15,oz+Math.sin(a)*rad,1,0,0,0,0);}}
  private void focus(ServerLevel s,ServerPlayer p){

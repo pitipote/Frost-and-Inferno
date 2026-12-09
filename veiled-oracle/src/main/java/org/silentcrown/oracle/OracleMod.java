@@ -3,6 +3,8 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
+import net.minecraft.core.Holder;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -20,6 +22,8 @@ public final class OracleMod implements ModInitializer {
  public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_KEY,new SpawnEggItem(new Item.Properties().setId(EGG_KEY).spawnEgg(ORACLE)));
  public static final ResourceKey<Item> LENS_KEY=ResourceKey.create(Registries.ITEM,id("contemplation_lens"));
  public static final Item LENS=Registry.register(BuiltInRegistries.ITEM,LENS_KEY,new Item(new Item.Properties().setId(LENS_KEY).stacksTo(1)));
+ public static final Holder<MobEffect> DREAMBOUND=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dreambound"),new DreamboundEffect());
+ public static final Holder<MobEffect> DAZED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dazed"),new DreamboundEffect());
  @Override public void onInitialize(){
  FabricDefaultAttributeRegistry.register(ORACLE,OracleEntity.attributes());
  CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(e->e.accept(EGG));
