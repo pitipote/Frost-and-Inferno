@@ -37,6 +37,7 @@ public final class RemotePuppet {
   final UUID source;final ServerLevel level;final int start,slot;final Vec3 origin;final boolean test;
   final Set<UUID> provoked=new HashSet<>();
   boolean disarmed;
+  int steps,strikes;boolean defensive;
   Mob target;
   int nextAttack,nextPlan;
   Episode(ServerPlayer p,ServerLevel l,UUID source,boolean test){
@@ -56,12 +57,14 @@ public final class RemotePuppet {
   UseBlockCallback.EVENT.register((player,world,hand,hit)->player.hasEffect(OracleMod.DREAM_PUPPET)?InteractionResult.FAIL:InteractionResult.PASS);
  }
  public static boolean running(ServerPlayer p){return active.containsKey(p.getUUID());}
- public static void start(ServerPlayer p,UUID source){
+ public static boolean ready(ServerPlayer p){return eligible(p)&&!running(p)&&p.level().getGameTime()>=cooldown.getOrDefault(p.getUUID(),0L);}
+ public static void start(ServerPlayer p,UUID source){start(p,source,false);}
+ public static void start(ServerPlayer p,UUID source,boolean defensive){
   ServerLevel l=p.level();
   if(!eligible(p)||running(p)||l.getGameTime()<cooldown.getOrDefault(p.getUUID(),0L))return;
-  active.put(p.getUUID(),new Episode(p,l,source,false));
+  Episode ep=new Episode(p,l,source,false);ep.defensive=defensive;active.put(p.getUUID(),ep);
   p.addEffect(new MobEffectInstance(OracleMod.DREAM_PUPPET,REMOTE_TICKS,0,false,false,true));
-  p.sendOverlayMessage(Component.literal("Dream possession — golden apple breaks the spell"));
+  p.sendOverlayMessage(Component.literal(defensive?"Wraith's ward — golden apple breaks the curse":"Dream possession — golden apple breaks the spell"));
   p.playSound(OracleSounds.TETHER,.7f,1f);
  }
  private static boolean eligible(ServerPlayer p){return p.isAlive()&&!p.isCreative()&&!p.isSpectator()&&!p.isPassenger();}
@@ -73,7 +76,7 @@ public final class RemotePuppet {
   Episode e=active.remove(p.getUUID());
   p.removeEffect(OracleMod.DREAM_PUPPET);
   if(e==null)return;
-  select(p,e.slot);cooldown.put(p.getUUID(),e.level.getGameTime()+REMOTE_RECOVERY);
+  select(p,e.slot);if(e.test)p.sendSystemMessage(Component.literal("[Dream puppet] finished: "+e.steps+" movement steps, "+e.strikes+" successful strikes, disarm attempted="+e.disarmed));cooldown.put(p.getUUID(),e.level.getGameTime()+REMOTE_RECOVERY);
   if(animation&&p.isAlive()){
    p.addEffect(new MobEffectInstance(OracleMod.LIBERATED,36,0,false,false,false));
    p.playSound(OracleSounds.RELEASE,.7f,1f);
@@ -125,32 +128,35 @@ public final class RemotePuppet {
   Mob best=null;double score=Double.NEGATIVE_INFINITY;
   for(Mob m:l.getEntitiesOfClass(Mob.class,p.getBoundingBox().inflate(12),m->m.isAlive()&&p.hasLineOfSight(m)&&!e.provoked.contains(m.getUUID()))){
    int type=category(m,p);if(type<0)continue;
-   double d=p.distanceTo(m);
+   double d=p.distanceTo(m);if(d>10||Math.abs(m.getY()-p.getY())>1.5)continue;
    double value=provocationScore(type,d,m.getTarget()==p);
    if(value>score){best=m;score=value;}
   }
   return best;
  }
  private static boolean walk(ServerLevel l,ServerPlayer p,Episode e,Vec3 goal,int age){
-  if(!p.onGround()||p.isInWater())return false;
+  if(p.isInWater()||!walkable(l,p,p.position()))return false;
   Vec3 here=p.position(),gap=goal.subtract(here);double flat=Math.hypot(gap.x,gap.z);
   if(flat<1.6)return false;
-  double angle=Math.atan2(gap.z,gap.x),speed=.32*(.55+.45*ease(age/20f));
+  double angle=Math.atan2(gap.z,gap.x),speed=.56*(.55+.45*ease(age/20f));
   double distance=here.distanceToSqr(goal);
   for(double offset:new double[]{0,.4,-.4,.8,-.8}){
    double a=angle+offset;
    Vec3 next=here.add(Math.cos(a)*speed,0,Math.sin(a)*speed);
-   if(next.distanceToSqr(e.origin)>64||next.distanceToSqr(goal)>=distance||!walkable(l,p,next))continue;
+   if(next.distanceToSqr(e.origin)>64||next.distanceToSqr(goal)>=distance||!walkable(l,p,here.lerp(next,.5))||!walkable(l,p,next))continue;
    p.connection.teleport(next.x,next.y,next.z,p.getYRot(),p.getXRot());
-   return true;
+   e.steps++;return true;
   }
   // No random fallback or jumps into terrain.
   return false;
  }
  private static boolean provoke(ServerPlayer p,Episode e,Mob target){
   if(!target.isAlive()||category(target,p)<0||p.distanceToSqr(target)>9||!p.hasLineOfSight(target))return false;
-  if(!e.provoked.add(target.getUUID()))return false;
-  emptyHand(p);p.swing(InteractionHand.MAIN_HAND);p.attack(target);
+  if(e.provoked.contains(target.getUUID()))return false;
+  emptyHand(p);p.swing(InteractionHand.MAIN_HAND);
+  // Direct game damage avoids the curse's own Weakness nullifying the scripted strike.
+  if(!target.hurtServer(p.level(),p.damageSources().playerAttack(p),2f))return false;
+  e.provoked.add(target.getUUID());e.strikes++;
   // Retaliation uses Minecraft's own AI; no arbitrary aggro on unrelated entities.
   return true;
  }
@@ -166,17 +172,25 @@ public final class RemotePuppet {
     // Explicit, bounded diagnostic. It does not create a persistent mark.
     e=new Episode(p,l,null,true);active.put(id,e);
    }
-   if(e==null)continue;
+   if(e==null){if(effect!=null&&effect.getAmplifier()!=1)p.removeEffect(OracleMod.DREAM_PUPPET);continue;}
    int age=p.tickCount-e.start;
    if(!eligible(p)||e.level!=l||effect==null||age<0||age>=REMOTE_TICKS||(e.source!=null&&!DreamTether.bound(p,e.source))){
     end(p,true);continue;
    }
    // Ordinary Minecraft debuffs; manual block/combat interactions are gated by callbacks.
    // Short expiry makes the movement restriction release automatically.
-   if(age%5==0)p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,7,6,false,false,false));
+   if(age%5==0)p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,7,4,false,false,false));
    // Allow a manually started item use (notably a golden apple) to finish.
    if(p.isUsingItem())continue;
    if(age<8||age>=REMOTE_TICKS-8)continue;
+   if(e.defensive&&age%5==0){
+    Vec3 w=wraithGoal(l,p,e);
+    if(w!=null&&w.distanceToSqr(p.position())<64){
+     Vec3 away=p.position().subtract(w);double h=Math.hypot(away.x,away.z);
+     if(h>.1)walk(l,p,e,p.position().add(away.x/h*4,0,away.z/h*4),age);
+     continue;
+    }
+   }
    // Decision tree, not a random timed action list.
    if(!e.disarmed&&age>=12){
     if(disarm(l,p,e))p.sendOverlayMessage(Component.literal("Wraith possession — weapon discarded"));
@@ -186,18 +200,22 @@ public final class RemotePuppet {
    }
    if(e.target!=null){
     if(p.distanceToSqr(e.target)<=9&&p.hasLineOfSight(e.target)){
-     if(age>=e.nextAttack&&provoke(p,e,e.target)){
+     if(age>=e.nextAttack){
+      e.nextAttack=age+24;
+      if(provoke(p,e,e.target)){
       e.nextAttack=age+24;
       p.sendOverlayMessage(Component.literal("Wraith possession — strikes "+e.target.getName().getString()));
       if(e.test)p.sendSystemMessage(Component.literal("[Dream puppet] Provoked "+e.target.getName().getString()));
       e.target=null;
+      }
      }
-    }else if(age%4==0)walk(l,p,e,e.target.position(),age);
-   }else if(age%4==0){
+    }else if(age%5==0)walk(l,p,e,e.target.position(),age);
+   }else if(age%5==0){
     Vec3 goal=wraithGoal(l,p,e);
     if(goal!=null)walk(l,p,e,goal,age);
     else emptyHand(p); // Disarm and deny combat rather than pointless wandering.
    }
+   if(e.test&&age%40==0)p.sendSystemMessage(Component.literal("[Dream puppet] target="+(e.target==null?"none":e.target.getName().getString())+", steps="+e.steps+", strikes="+e.strikes));
    if(age%15==0)l.sendParticles(ParticleTypes.END_ROD,p.getX(),p.getY()+.8,p.getZ(),2,.3,.5,.3,.005);
   }
  }

@@ -40,7 +40,7 @@ public final class DreamHud {
   // Advance on game ticks, not the display frame rate.
   int dt=Math.max(0,Math.min(20,p.tickCount-lastTick));lastTick=p.tickCount;
   smoothed=smoothValue(smoothed,target,dt);
-  double amount=smoothed;
+  double amount=smoothed*Math.max(0,Math.min(1,mc.options.screenEffectScale().get()));
   if(amount<.005)return;
   g.blit(RenderPipelines.GUI_TEXTURED,MIST,0,0,0f,0f,w,h,512,512,512,512,tint(amount));
   if(puppet!=null)g.blit(RenderPipelines.GUI_TEXTURED,FRAME,0,0,0f,0f,w,h,512,512,512,512,tint(.35*amount));

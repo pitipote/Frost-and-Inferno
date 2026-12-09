@@ -27,7 +27,7 @@ public final class OracleMod implements ModInitializer {
  public static final ResourceKey<Item> EGG_KEY=ResourceKey.create(Registries.ITEM,id("oracle_spawn_egg"));
  public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_KEY,new SpawnEggItem(new Item.Properties().setId(EGG_KEY).spawnEgg(ORACLE)));
  public static final ResourceKey<Item> LENS_KEY=ResourceKey.create(Registries.ITEM,id("contemplation_lens"));
- public static final Item LENS=Registry.register(BuiltInRegistries.ITEM,LENS_KEY,new Item(new Item.Properties().setId(LENS_KEY).stacksTo(1)));
+ public static final Item LENS=Registry.register(BuiltInRegistries.ITEM,LENS_KEY,new QuietLens(new Item.Properties().setId(LENS_KEY).stacksTo(1)));
  public static final ResourceKey<Block> RUNE_KEY=ResourceKey.create(Registries.BLOCK,id("puppet_rune"));
  public static final Block PUPPET_RUNE=Registry.register(BuiltInRegistries.BLOCK,RUNE_KEY,new Block(BlockBehaviour.Properties.of().setId(RUNE_KEY).strength(.4f).lightLevel(state->7)));
  public static final ResourceKey<Item> RUNE_ITEM_KEY=ResourceKey.create(Registries.ITEM,id("puppet_rune"));

@@ -39,7 +39,7 @@ public final class GazeRules {
  public static double puppetSpeed(int pressure){return Math.min(.38,.22+.04*Math.max(0,pressure-1));}
  public static float smoothValue(float current,float target,int ticks){return target+(current-target)*(float)Math.pow(.82,Math.max(0,ticks));}
  public static double blendedMotion(double current,double desired){return current+(desired-current)*.35;}
- public static final int REMOTE_TICKS=200,REMOTE_RECOVERY=200;
+ public static final int REMOTE_TICKS=200,REMOTE_RECOVERY=200,WARD_CHARGE=20,WARD_COOLDOWN=400;
  // 1 rune, 2 hostile attack, 3 jump, 4 hotbar selection, 5 bounded step.
  public static int remoteAction(int age){
   if(age<8||age>=REMOTE_TICKS-8)return 0;

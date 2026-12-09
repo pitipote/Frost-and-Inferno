@@ -143,7 +143,7 @@ public final class DreamTether {
     if(now>=c.next){begin(p,source,c);p.playSound(OracleSounds.CURSE,.5f,1f);}
     int age=now-c.start;
     if(age>=0&&age<BURST_TICKS){s.active++;int left=BURST_TICKS-age;if(left>longest){longest=left;s.form=manifestation(c.episode-1);}}
-    pull=pull.add(localPossession(level,p,source,c,s));
+    // RemotePuppet is the sole controller for natural possession.
    }
    s.clocks.keySet().retainAll(live);
    int pressure=s.active+s.possessing;

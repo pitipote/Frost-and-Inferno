@@ -22,7 +22,9 @@ public final class OracleEntity extends Monster {
  private static final EntityDataAccessor<Integer> ACTION=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  private static final EntityDataAccessor<Integer> TIME=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  private int cooldown=30,last=IDLE;
- private int orbit=1,attackCount;
+ private int orbit=1,attackCount,wardCooldown;
+ private UUID wardTarget;
+ private int wardTicks;
  private Vec3 rayStart=Vec3.ZERO,rayDirection=Vec3.ZERO,sealCenter=Vec3.ZERO,dashDirection=Vec3.ZERO;
  private Vec3 idleAnchor,lastClear;
  private boolean wasPhasing;
@@ -37,7 +39,7 @@ public final class OracleEntity extends Monster {
  @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(ACTION,IDLE);b.define(TIME,0);b.define(INTENSITY,0);}
  public int action(){return entityData.get(ACTION);}
  public int elapsed(){return entityData.get(TIME);}
- private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);exposure.clear();hit.clear();entityData.set(INTENSITY,0);ox=getX();oy=getY();oz=getZ();rayStart=getEyePosition();rayDirection=Vec3.ZERO;dashDirection=Vec3.ZERO;sealCenter=position();}
+ private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);hit.clear();ox=getX();oy=getY();oz=getZ();rayStart=getEyePosition();rayDirection=Vec3.ZERO;dashDirection=Vec3.ZERO;sealCenter=position();}
  @Override protected void registerGoals(){goalSelector.addGoal(7,new RandomLookAroundGoal(this));targetSelector.addGoal(1,new HurtByTargetGoal(this));}
  private List<Player> players(ServerLevel s,double radius){return s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(radius),p->p.isAlive()&&!p.isCreative()&&!p.isSpectator()&&p.distanceToSqr(this)<=radius*radius);}
  private void msg(Player p,String text){p.sendOverlayMessage(Component.literal(text));}
@@ -46,7 +48,7 @@ public final class OracleEntity extends Monster {
   noPhysics=true;setNoGravity(true);
   super.tick();
   if(!(level() instanceof ServerLevel s)||!isAlive())return;
-  if(cooldown>0)cooldown--;
+  if(cooldown>0)cooldown--;if(wardCooldown>0)wardCooldown--;
   boolean phasing=!s.noCollision(this,getBoundingBox());
   if(!phasing)lastClear=position();
   if(phasing!=wasPhasing){s.sendParticles(ParticleTypes.CLOUD,getX(),getY()+.65,getZ(),4,.18,.25,.18,.008);wasPhasing=phasing;}
@@ -61,6 +63,7 @@ public final class OracleEntity extends Monster {
    if(tickCount%27==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getY()+.8,getZ(),1,.2,.3,.2,.003);
   }
   if(phasing&&action()!=IDLE)begin(IDLE);
+  if(!phasing){updateGaze(s);updateWard(s);}else{exposure.clear();wardTarget=null;wardTicks=0;entityData.set(INTENSITY,0);}
   // The lens is a separate, optional cosmetic experience, only in creative and outside combat.
   // Removing it from the offhand ends new particles immediately. No input or camera changes.
   if(tickCount%5==0&&action()==IDLE&&getTarget()==null)for(Player p:s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(9),q->q.isCreative()&&!q.isSpectator()&&q.getOffhandItem().is(OracleMod.LENS))){
@@ -79,29 +82,6 @@ public final class OracleEntity extends Monster {
       for(int k=0;k<10;k++){double a=k*.72,rad=.08+k*.065;
        s.sendParticles(ParticleTypes.END_ROD,getX()+look.x*.65+rx*Math.cos(a)*rad,getEyeY()+Math.sin(a)*rad,getZ()+look.z*.65+rz*Math.cos(a)*rad,1,0,0,0,0);
       }
-     }
-    }
-    if(active(t)){
-     entityData.set(INTENSITY,0);
-     var candidates=players(s,LOCK_RADIUS);var present=new HashSet<UUID>();for(Player p:candidates)present.add(p.getUUID());exposure.keySet().retainAll(present);
-     var target=getTarget();if(target!=null)getLookControl().setLookAt(target,12,12);
-    }
-    if(active(t))for(Player p:players(s,LOCK_RADIUS)){
-     if(DreamTether.bound(p,getUUID())||DreamTether.recovering(p))continue;
-     Vec3 delta=getEyePosition().subtract(p.getEyePosition());
-     double d=delta.length();double dot=d<.1?0:p.getViewVector(1).dot(delta.scale(1/d));
-     UUID id=p.getUUID();int before=exposure.getOrDefault(id,0);
-     int after=exposure(before,looking(dot,d,p.hasLineOfSight(this)));exposure.put(id,after);
-     entityData.set(INTENSITY,Math.max(entityData.get(INTENSITY),after));
-     if(before<DAZE_THRESHOLD&&after>=DAZE_THRESHOLD)playSound(OracleSounds.DAZE,.85f,1f);
-     if(after>=DAZE_THRESHOLD&&after<THRESHOLD){
-      p.addEffect(new MobEffectInstance(OracleMod.DAZED,8,Math.min(3,after/10),false,false,true));
-     }
-     if(hit(before,after)&&hit.add(id)){
-      p.removeEffect(OracleMod.DAZED);
-      if(p instanceof ServerPlayer sp)DreamTether.bind(sp,this);
-      p.hurtServer(s,damageSources().mobAttack(this),4f);
-      playSound(OracleSounds.CURSE,1.4f,1f);
      }
     }
     if(t>=110){last=GAZE;begin(RECOVER); }
@@ -174,6 +154,51 @@ public final class OracleEntity extends Monster {
   double angle=Math.atan2(gap.z,gap.x)+orbit*.14;
   double radius=Math.max(3.2,Math.min(7.5,flat));
   fly(s,target.position().add(Math.cos(angle)*radius,1.1+.32*Math.sin(tickCount*.025),Math.sin(angle)*radius),.18);
+ }
+ private void updateGaze(ServerLevel s){
+  var candidates=players(s,LOCK_RADIUS);Set<UUID> present=new HashSet<>();int max=0;
+  for(Player p:candidates){
+   UUID id=p.getUUID();present.add(id);
+   if(!(p instanceof ServerPlayer sp)||DreamTether.recovering(p)||DreamTether.bound(p,getUUID())){exposure.remove(id);continue;}
+   Vec3 delta=getEyePosition().subtract(p.getEyePosition());double dist=delta.length();
+   double dot=dist<.1?0:p.getViewVector(1).dot(delta.scale(1/dist));
+   int before=exposure.getOrDefault(id,0),after=exposure(before,looking(dot,dist,p.hasLineOfSight(this)));
+   exposure.put(id,after);max=Math.max(max,after);
+   if(after>=DAZE_THRESHOLD&&after<THRESHOLD)p.addEffect(new MobEffectInstance(OracleMod.DAZED,8,Math.min(3,after/10),false,false,true));
+   if(hit(before,after)){
+    p.removeEffect(OracleMod.DAZED);DreamTether.bind(sp,this);playSound(OracleSounds.CURSE,1.1f,1);
+   }
+  }
+  exposure.keySet().retainAll(present);entityData.set(INTENSITY,max);
+  if(max>0&&tickCount%8==0)spellSigil(s,1.2);
+ }
+ private void updateWard(ServerLevel s){
+  if(wardCooldown>0)return;
+  ServerPlayer victim=null;
+  for(Player p:players(s,8))if(p instanceof ServerPlayer sp&&DreamTether.bound(p,getUUID())&&RemotePuppet.ready(sp)&&p.hasLineOfSight(this)){
+   if(victim==null||p.distanceToSqr(this)<victim.distanceToSqr(this))victim=sp;
+  }
+  if(victim==null){wardTarget=null;wardTicks=0;return;}
+  if(!victim.getUUID().equals(wardTarget)){wardTarget=victim.getUUID();wardTicks=0;victim.sendOverlayMessage(Component.literal("Wraith ward charging — retreat or break line of sight"));}
+  wardTicks++;
+  if(wardTicks%5==0){spellSigil(s,1.7);s.sendParticles(ParticleTypes.END_ROD,getX(),getEyeY(),getZ(),6,.45,.45,.45,.015);}
+  if(wardTicks>=WARD_CHARGE){
+   RemotePuppet.start(victim,getUUID(),true);
+   // Defensive strength comes from a temporary ward, not longer player restraint.
+   addEffect(new MobEffectInstance(MobEffects.RESISTANCE,100,2,false,false,true));
+   playSound(OracleSounds.WAVE,1.15f,.85f);wardCooldown=WARD_COOLDOWN;wardTarget=null;wardTicks=0;
+   begin(RECOVER);cooldown=40;
+  }
+ }
+ private void spellSigil(ServerLevel s,double size){
+  // Sparse world-space spiral-shaped magical sculpture, not a screen-filling stimulus.
+  Vec3 look=getViewVector(1);double flat=Math.hypot(look.x,look.z);if(flat<.01)return;
+  double rx=-look.z/flat,rz=look.x/flat;
+  for(int k=0;k<16;k++){
+   double a=k*.63,rad=(.08+k*.045)*size;
+   double depth=.65+k*.012;
+   s.sendParticles(ParticleTypes.END_ROD,getX()+look.x*depth+rx*Math.cos(a)*rad,getEyeY()+Math.sin(a)*rad,getZ()+look.z*depth+rz*Math.cos(a)*rad,1,0,0,0,0);
+  }
  }
  private void fly(ServerLevel s,Vec3 goal,double speed){
   Vec3 diff=goal.subtract(position());double len=diff.length();

@@ -44,7 +44,8 @@ public final class OracleModel extends EntityModel<OracleState>{
   core.y-=.8f+.5f*Mth.sin(t*.05f);
   core.xRot=.04f*Mth.sin(t*.04f)+(s.action==DASH?.20f*charge:0);
   mask.yRot=s.yRot*Mth.DEG_TO_RAD*.55f;mask.xRot=s.xRot*Mth.DEG_TO_RAD*.35f;
-  seal.visible=s.action==GAZE||s.action==LANCE;
+  seal.visible=s.action==GAZE||s.action==LANCE||s.intensity>0;
+  charge=Math.max(charge,s.intensity/(float)THRESHOLD);
   seal.xScale=seal.yScale=.2f+.8f*charge;
   seal.zRot=s.action==LANCE?0:s.elapsed*.012f;
   for(int i=0;i<4;i++){

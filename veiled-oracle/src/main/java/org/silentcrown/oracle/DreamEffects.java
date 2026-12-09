@@ -16,7 +16,7 @@ public final class DreamEffects{
    }
    // Explicit command-only diagnostic: amplifier 1, three seconds, no permanent mark.
    var test=p.getEffect(OracleMod.POSSESSED);
-   if(test!=null&&test.getAmplifier()==1){
+   if(test!=null&&test.getAmplifier()==1&&!RemotePuppet.running(p)){
     int remaining=Math.min(POSSESSION_TICKS,test.getDuration());
     int age=POSSESSION_TICKS-remaining;
     OracleEntity nearest=null;double best=POSSESSION_RADIUS*POSSESSION_RADIUS;
@@ -57,7 +57,7 @@ public final class DreamEffects{
    if(dream==null)continue;
    int age=Math.max(0,BURST_TICKS-dream.getDuration()),form=manifestation(dream.getAmplifier());
    int pressure=DreamTether.pressure(p);boolean trapped=pressure>0?DreamTether.restraint(p):restrained(age);
-   if(p.tickCount%5==0){
+   if(p.tickCount%5==0&&!RemotePuppet.running(p)){
     p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,9,stackedSlow(pressure,trapped),false,false,true));
     if(trapped){
      p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,9,Math.min(5,3+Math.max(1,pressure)),false,false,true));

@@ -40,6 +40,7 @@ public class GazeChecks {
   check(provocationScore(4,5,false)>provocationScore(1,1,false));
   check(provocationScore(4,5,true)<provocationScore(4,5,false));
   check(provocationScore(3,3,false)>provocationScore(3,8,false));
+  check(WARD_CHARGE==20&&WARD_COOLDOWN>=REMOTE_TICKS+REMOTE_RECOVERY);
   System.out.println("Gaze combat checks passed: "+n);
  }
 }
