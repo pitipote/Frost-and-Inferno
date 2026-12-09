@@ -1,0 +1,29 @@
+name: Build Veiled Oracle
+on:
+  push:
+    branches: [veiled-oracle-prototype]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.7.1'
+      - working-directory: veiled-oracle
+        run: |
+          python3 generate_textures.py
+          mkdir -p /tmp/oracle-checks
+          javac -d /tmp/oracle-checks src/main/java/org/silentcrown/oracle/GazeRules.java tests/GazeChecks.java
+          java -cp /tmp/oracle-checks GazeChecks
+          gradle --no-daemon clean build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: veiled-oracle-jar
+          path: veiled-oracle/build/libs/*.jar
+          if-no-files-found: error

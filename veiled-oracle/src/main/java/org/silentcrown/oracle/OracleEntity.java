@@ -1,0 +1,100 @@
+package org.silentcrown.oracle;
+import java.util.*;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.*;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.attributes.*;
+import net.minecraft.world.entity.ai.goal.*;
+import net.minecraft.world.entity.ai.goal.target.*;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import static org.silentcrown.oracle.GazeRules.*;
+public final class OracleEntity extends Monster {
+ private static final EntityDataAccessor<Integer> ACTION=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
+ private static final EntityDataAccessor<Integer> TIME=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
+ private int cooldown=30,last=IDLE;
+ private final Map<UUID,Integer> exposure=new HashMap<>();
+ private final Set<UUID> hit=new HashSet<>();
+ private double ox,oy,oz;
+ public OracleEntity(EntityType<? extends OracleEntity> type,Level world){super(type,world);xpReward=18;}
+ public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,64).add(Attributes.ARMOR,5).add(Attributes.MOVEMENT_SPEED,.24).add(Attributes.ATTACK_DAMAGE,7).add(Attributes.FOLLOW_RANGE,24).add(Attributes.KNOCKBACK_RESISTANCE,.4);}
+ @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(ACTION,IDLE);b.define(TIME,0);}
+ public int action(){return entityData.get(ACTION);}
+ public int elapsed(){return entityData.get(TIME);}
+ private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);exposure.clear();hit.clear();ox=getX();oy=getY();oz=getZ();}
+ @Override protected void registerGoals(){goalSelector.addGoal(0,new FloatGoal(this));goalSelector.addGoal(7,new RandomLookAroundGoal(this));targetSelector.addGoal(1,new HurtByTargetGoal(this));targetSelector.addGoal(2,new NearestAttackableTargetGoal<>(this,Player.class,true));}
+ private List<Player> players(ServerLevel s,double radius){return s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(radius,4,radius),p->p.isAlive()&&!p.isCreative()&&!p.isSpectator()&&p.distanceToSqr(this)<=radius*radius);}
+ private void msg(Player p,String text){p.sendOverlayMessage(Component.literal(text));}
+ private void announce(ServerLevel s,String text){for(Player p:players(s,16))msg(p,text);}
+ @Override public void tick(){
+  super.tick();
+  if(!(level() instanceof ServerLevel s)||!isAlive())return;
+  if(cooldown>0)cooldown--;
+  // The lens is a separate, optional cosmetic experience, only in creative and outside combat.
+  // Removing it from the offhand ends new particles immediately. No input or camera changes.
+  if(tickCount%5==0&&action()==IDLE&&getTarget()==null)for(Player p:s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(9),q->q.isCreative()&&!q.isSpectator()&&q.getOffhandItem().is(OracleMod.LENS))){
+   if(p instanceof ServerPlayer sp&&p.hasLineOfSight(this))focus(s,sp);
+  }
+  if(action()!=IDLE){
+   getNavigation().stop();Vec3 v=getDeltaMovement();setDeltaMovement(0,v.y,0);
+   int t=elapsed()+1;entityData.set(TIME,t);
+   if(action()==GAZE){
+    if(t==1)announce(s,"Veiled Oracle • Averted gaze breaks the spell");
+    if(t%8==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getEyeY(),getZ(),8,.24,.25,.24,.015);
+    if(active(t))for(Player p:players(s,12)){
+     Vec3 delta=getEyePosition().subtract(p.getEyePosition());
+     double d=delta.length();double dot=d<.1?0:p.getViewVector(1).dot(delta.scale(1/d));
+     UUID id=p.getUUID();int before=exposure.getOrDefault(id,0);
+     int after=exposure(before,looking(dot,d,p.hasLineOfSight(this)));exposure.put(id,after);
+     if(after>0&&t%8==0)msg(p,"Gaze exposure: "+after+" / "+THRESHOLD+" — look away");
+     if(hit(before,after)&&hit.add(id)){
+      p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,80,1));
+      p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,100,0));
+      p.hurtServer(s,damageSources().mobAttack(this),6f);
+      msg(p,"Mesmeric hex • your character is slowed");
+      playSound(SoundEvents.AMETHYST_BLOCK_CHIME,1f,.65f);
+     }
+    }
+    if(t>=82){last=GAZE;begin(RECOVER);}
+   }else if(action()==WAVE){
+    if(t==1)announce(s,"Echo wave • move clear or jump");
+    if(t<20&&t%5==0)ring(s,2.5);
+    if(t>=20&&t<=44){double rad=(t-20)*.4;if(t%3==0)ring(s,rad);
+     for(Player p:players(s,12))if(p.getY()-oy<.8&&p.getY()-oy>-1.5&&ring(Math.hypot(p.getX()-ox,p.getZ()-oz),t)&&p.hasLineOfSight(this)&&hit.add(p.getUUID()))if(p.hurtServer(s,damageSources().mobAttack(this),8))p.knockback(.8,ox-p.getX(),oz-p.getZ());
+    }
+    if(t==20)playSound(SoundEvents.AMETHYST_BLOCK_BREAK,1.3f,.6f);
+    if(t>=55){last=WAVE;begin(RECOVER);}
+   }else if(action()==STRIKE){
+    if(t==12){LivingEntity target=getTarget();if(target!=null&&distanceToSqr(target)<9&&getSensing().hasLineOfSight(target))doHurtTarget(s,target);playSound(SoundEvents.IRON_GOLEM_ATTACK,.9f,.85f);}
+    if(t>=25){last=STRIKE;begin(RECOVER);}
+   }else if(action()==RECOVER&&t>=20){begin(IDLE);cooldown=22;}
+   return;
+  }
+  LivingEntity target=getTarget();
+  if(!(target instanceof Player)||!target.isAlive()){getNavigation().stop();return;}
+  double d=distanceToSqr(target);
+  getLookControl().setLookAt(target,30,30);
+  if(d>64||!getSensing().hasLineOfSight(target)){if(tickCount%5==0)getNavigation().moveTo(target,1.1);return;}
+  getNavigation().stop();
+  if(cooldown==0){int next=d<7?(last==STRIKE?WAVE:STRIKE):(last==GAZE?WAVE:GAZE);begin(next);}
+ }
+ private void ring(ServerLevel s,double rad){for(int i=0;i<28;i++){double a=i*Math.PI/14;s.sendParticles(ParticleTypes.END_ROD,ox+Math.cos(a)*rad,oy+.15,oz+Math.sin(a)*rad,1,0,0,0,0);}}
+ private void focus(ServerLevel s,ServerPlayer p){
+  Vec3 forward=p.getEyePosition().subtract(getEyePosition());double d=forward.length();if(d<2||d>9)return;
+  // A low-density, low-speed world-space ornament, not a screen overlay or induction.
+  double h=Math.hypot(forward.x,forward.z);if(h<.1)return;
+  double rx=forward.z/h,rz=-forward.x/h;
+  double turn=tickCount*.012;
+  for(int i=0;i<18;i++){double a=turn+i*.42,rad=.08+i*.054;
+   s.sendParticles(p,ParticleTypes.END_ROD,false,false,getX()+rx*Math.cos(a)*rad,getEyeY()+Math.sin(a)*rad,getZ()+rz*Math.cos(a)*rad,1,0,0,0,0);
+  }
+ }
+}
