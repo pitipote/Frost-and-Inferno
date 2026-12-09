@@ -2,8 +2,8 @@ package org.silentcrown.oracle;
 public final class GazeRules {
  private GazeRules(){}
  public static final int IDLE=0,GAZE=1,WAVE=2,STRIKE=3,RECOVER=4;
- public static final int THRESHOLD=60;
- public static int exposure(int old,boolean looking){return looking?Math.min(THRESHOLD,old+1):Math.max(0,old-3);}
+ public static final int THRESHOLD=41;
+ public static int exposure(int old,boolean looking){return looking?Math.min(THRESHOLD,old+1):0;}
  public static boolean looking(double dot,double distance,boolean visible){return visible&&distance<=12&&distance>=.1&&dot>=.965;}
  public static final int DAZE_THRESHOLD=14,DREAM_TICKS=60;
  public static boolean active(int t){return t>=12&&t<=98;}
@@ -12,6 +12,7 @@ public final class GazeRules {
  public static final int CYCLE=100, RESTRAIN=32, MAX_LINK=900;
  public static boolean restrained(int age){return Math.floorMod(age,CYCLE)<RESTRAIN;}
  public static boolean pull(int age){return Math.floorMod(age,CYCLE)==8||Math.floorMod(age,CYCLE)==20;}
- public static boolean release(boolean alive,boolean sameWorld,double distance,int age){return !alive||!sameWorld||distance>20||age>=MAX_LINK;}
+ public static boolean release(boolean sourceKilled,boolean appleEaten){return sourceKilled||appleEaten;}
+ public static final int BURST_TICKS=140,MIN_DELAY=1200,MAX_DELAY=2400;
  public static float ease(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
 }

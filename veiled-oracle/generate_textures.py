@@ -53,3 +53,15 @@ def ghost(x,y):
  else:c=(61,108,143)
  return tuple(max(0,min(255,k+v+int(9*math.sin(y*.19)))) for k in c)+(255,)
 png(Path("entity/oracle.png"),256,256,ghost)
+
+# Smooth translucent, static fantasy fog and curling magical ribbons; no flashing.
+def mist(x,y):
+ dx=(x-255.5)/256;dy=(y-255.5)/256
+ r=math.hypot(dx,dy);a=math.atan2(dy,dx)
+ edge=min(1,max(0,(r-.35)/.8))
+ cloud=.5+.5*math.sin(9*dx+5*math.sin(4*dy))*math.cos(7*dy-2*dx)
+ ribbon=math.exp(-((math.sin(a-3.8*r+.35*math.sin(3*a)))**2)/.08)*min(1,r*2)
+ alpha=int(min(100,16+42*edge+25*edge*cloud+24*ribbon))
+ return (int(75+38*ribbon),int(87+55*ribbon),int(139+49*ribbon),alpha)
+png(Path("gui/dream_mist.png"),512,512,mist)
+png(Path("mob_effect/wraith_mark.png"),18,18,status_icon)

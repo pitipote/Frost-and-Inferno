@@ -12,5 +12,6 @@
   "subtitles.veiled_oracle.strike": "Wraith strikes",
   "subtitles.veiled_oracle.tether": "Spectral tether tightens",
   "subtitles.veiled_oracle.opening": "Spectral tether weakens",
-  "subtitles.veiled_oracle.release": "Spectral tether breaks"
+  "subtitles.veiled_oracle.release": "Spectral tether breaks",
+  "effect.veiled_oracle.wraith_mark": "Wraith Mark"
 }

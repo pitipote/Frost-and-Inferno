@@ -26,6 +26,7 @@ public final class OracleMod implements ModInitializer {
  public static final ResourceKey<Item> LENS_KEY=ResourceKey.create(Registries.ITEM,id("contemplation_lens"));
  public static final Item LENS=Registry.register(BuiltInRegistries.ITEM,LENS_KEY,new Item(new Item.Properties().setId(LENS_KEY).stacksTo(1)));
  public static final Holder<MobEffect> DREAMBOUND=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dreambound"),new DreamboundEffect());
+ public static final Holder<MobEffect> MARKED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("wraith_mark"),new DreamboundEffect());
  public static final Holder<MobEffect> DAZED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dazed"),new DreamboundEffect());
  @Override public void onInitialize(){
  OracleSounds.init();

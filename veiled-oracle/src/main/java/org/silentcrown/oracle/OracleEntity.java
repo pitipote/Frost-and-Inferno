@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.*;
 import net.minecraft.world.entity.ai.attributes.*;
 import net.minecraft.world.entity.ai.goal.*;
@@ -25,6 +26,7 @@ public final class OracleEntity extends Monster {
  private final Set<UUID> hit=new HashSet<>();
  private double ox,oy,oz;
  private static final EntityDataAccessor<Integer> INTENSITY=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
+ @Override public void die(DamageSource source){if(level() instanceof ServerLevel s)DreamTether.sourceDied(s,getUUID());super.die(source);}
  public int intensity(){return entityData.get(INTENSITY);}
  public OracleEntity(EntityType<? extends OracleEntity> type,Level world){super(type,world);xpReward=18;}
  public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,48).add(Attributes.ARMOR,3).add(Attributes.MOVEMENT_SPEED,.24).add(Attributes.ATTACK_DAMAGE,7).add(Attributes.FOLLOW_RANGE,24).add(Attributes.KNOCKBACK_RESISTANCE,.4);}
@@ -64,7 +66,7 @@ public final class OracleEntity extends Monster {
      if(after>0&&t%8==0)msg(p,"Gaze exposure: "+after+" / "+THRESHOLD+" — look away");
      if(before<DAZE_THRESHOLD&&after>=DAZE_THRESHOLD)playSound(OracleSounds.DAZE,.85f,1f);
      if(after>=DAZE_THRESHOLD&&after<THRESHOLD){
-      p.addEffect(new MobEffectInstance(OracleMod.DAZED,8,Math.min(3,after/12),false,false,true));
+      p.addEffect(new MobEffectInstance(OracleMod.DAZED,8,Math.min(3,after/10),false,false,true));
      }else if(after<DAZE_THRESHOLD)p.removeEffect(OracleMod.DAZED);
      if(hit(before,after)&&hit.add(id)){
       p.removeEffect(OracleMod.DAZED);

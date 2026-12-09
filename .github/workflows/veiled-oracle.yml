@@ -22,8 +22,9 @@ jobs:
           python3 generate_textures.py
           python3 generate_sounds.py
           mkdir -p /tmp/oracle-checks
-          javac -d /tmp/oracle-checks src/main/java/org/silentcrown/oracle/GazeRules.java tests/GazeChecks.java
+          javac -d /tmp/oracle-checks src/main/java/org/silentcrown/oracle/GazeRules.java src/main/java/org/silentcrown/oracle/MarkStore.java tests/GazeChecks.java tests/MarkStoreChecks.java
           java -cp /tmp/oracle-checks GazeChecks
+          java -cp /tmp/oracle-checks MarkStoreChecks
           gradle --no-daemon clean build
       - uses: actions/upload-artifact@v4
         with:

@@ -4,10 +4,12 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 import org.silentcrown.oracle.OracleMod;
-import org.silentcrown.oracle.GazeRules;
-/** Optional, low-opacity game curse visualization. No camera, input, or post-processing changes. */
+/** Optional fantasy curse art. The camera, controls and settings remain unchanged. */
 public final class DreamHud {
+ private static final Identifier MIST=OracleMod.id("textures/gui/dream_mist.png");
  public static void register(){HudElementRegistry.attachElementBefore(VanillaHudElements.HOTBAR,OracleMod.id("dream_visual"),DreamHud::draw);}
  private static void draw(GuiGraphicsExtractor g,DeltaTracker delta){
   var mc=Minecraft.getInstance();var p=mc.player;
@@ -15,19 +17,8 @@ public final class DreamHud {
   var dream=p.getEffect(OracleMod.DREAMBOUND);var daze=p.getEffect(OracleMod.DAZED);
   if(dream==null&&daze==null)return;
   int w=g.guiWidth(),h=g.guiHeight();
-  float age=dream==null?0:Math.max(0,GazeRules.DREAM_TICKS-dream.getDuration());
-  double amount=dream==null?Math.min(.6,.15+.13*daze.getAmplifier()):.82;
-  // A bounded decorative spiral, kept translucent. Small wobble applies only to graphic.
-  double time=(p.tickCount+delta.getGameTimeDeltaPartialTick(false))/20.0;
-  double cx=w*.5+Math.sin(time*1.6)*w*.009*amount,cy=h*.5+Math.cos(time*1.3)*h*.009*amount;
-  double radius=Math.min(w,h)*(.19+.54*amount);
-  int alpha=(int)(70*amount),color=(alpha<<24)|0xA898C5;
-  int thickness=Math.max(1,(int)(Math.min(w,h)*.006*amount));
-  for(int arm=0;arm<2;arm++)for(int i=0;i<320;i++){
-   double u=i/319.0,a=u*Math.PI*5+arm*Math.PI+time*.28;
-   int x=(int)(cx+Math.cos(a)*radius*u),y=(int)(cy+Math.sin(a)*radius*u);
-   if(x>=0&&x<w&&y>=0&&y<h)g.fill(x-thickness,y-thickness,x+thickness+1,y+thickness+1,color);
-  }
-  g.fill(0,0,w,h,((int)(20*amount)<<24)|0x35284E);
+  double amount=dream==null?.25+.13*daze.getAmplifier():Math.min(1,dream.getDuration()/20.0);
+  int alpha=(int)(amount*180);int tint=(alpha<<24)|0xffffff;
+  g.blit(RenderPipelines.GUI_TEXTURED,MIST,0,0,0f,0f,w,h,512,512,512,512,tint);
  }
 }
