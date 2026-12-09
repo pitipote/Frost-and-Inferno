@@ -31,6 +31,12 @@ public class GazeChecks {
   int[] counts=new int[6];for(int t=-10;t<220;t++){int action=remoteAction(t);check(action>=0&&action<=5);if(t<8||t>=192)check(action==0);counts[action]++;}
   check(REMOTE_TICKS==200&&REMOTE_RECOVERY==200);
   check(counts[1]==3&&counts[2]==3&&counts[3]==2&&counts[4]==2&&counts[5]>30);
+  check(beamHit(0,0,24)&&beamHit(24,.5,24)&&!beamHit(24.01,0,24)&&!beamHit(4,.73,24));
+  check(sealHit(5.76,2.2)&&!sealHit(5.77,0)&&!sealHit(0,2.21));
+  check(chooseAttack(IDLE,15,false,0)==GAZE);
+  for(int last:new int[]{GAZE,LANCE,SEAL,DASH})for(int count=0;count<30;count++)for(double dist:new double[]{2,7,14,24}){
+   int a=chooseAttack(last,dist,true,count);check(a==LANCE||a==SEAL||a==DASH);check(a!=last);
+  }
   System.out.println("Gaze combat checks passed: "+n);
  }
 }

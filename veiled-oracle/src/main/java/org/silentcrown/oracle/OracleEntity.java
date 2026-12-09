@@ -22,7 +22,8 @@ public final class OracleEntity extends Monster {
  private static final EntityDataAccessor<Integer> ACTION=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  private static final EntityDataAccessor<Integer> TIME=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  private int cooldown=30,last=IDLE;
- private int orbit=1;
+ private int orbit=1,attackCount;
+ private Vec3 rayStart=Vec3.ZERO,rayDirection=Vec3.ZERO,sealCenter=Vec3.ZERO,dashDirection=Vec3.ZERO;
  private Vec3 idleAnchor,lastClear;
  private boolean wasPhasing;
  private final Map<UUID,Integer> exposure=new HashMap<>();
@@ -32,11 +33,11 @@ public final class OracleEntity extends Monster {
  @Override public void die(DamageSource source){if(level() instanceof ServerLevel s)DreamTether.sourceDied(s,getUUID());super.die(source);}
  public int intensity(){return entityData.get(INTENSITY);}
  public OracleEntity(EntityType<? extends OracleEntity> type,Level world){super(type,world);xpReward=18;setNoGravity(true);noPhysics=true;}
- public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,48).add(Attributes.ARMOR,3).add(Attributes.MOVEMENT_SPEED,.24).add(Attributes.ATTACK_DAMAGE,7).add(Attributes.FOLLOW_RANGE,AGGRO_RADIUS).add(Attributes.KNOCKBACK_RESISTANCE,.4);}
+ public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,56).add(Attributes.ARMOR,3).add(Attributes.MOVEMENT_SPEED,.24).add(Attributes.ATTACK_DAMAGE,7).add(Attributes.FOLLOW_RANGE,AGGRO_RADIUS).add(Attributes.KNOCKBACK_RESISTANCE,.4);}
  @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(ACTION,IDLE);b.define(TIME,0);b.define(INTENSITY,0);}
  public int action(){return entityData.get(ACTION);}
  public int elapsed(){return entityData.get(TIME);}
- private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);exposure.clear();hit.clear();entityData.set(INTENSITY,0);ox=getX();oy=getY();oz=getZ();}
+ private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);exposure.clear();hit.clear();entityData.set(INTENSITY,0);ox=getX();oy=getY();oz=getZ();rayStart=getEyePosition();rayDirection=Vec3.ZERO;dashDirection=Vec3.ZERO;sealCenter=position();}
  @Override protected void registerGoals(){goalSelector.addGoal(7,new RandomLookAroundGoal(this));targetSelector.addGoal(1,new HurtByTargetGoal(this));}
  private List<Player> players(ServerLevel s,double radius){return s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(radius),p->p.isAlive()&&!p.isCreative()&&!p.isSpectator()&&p.distanceToSqr(this)<=radius*radius);}
  private void msg(Player p,String text){p.sendOverlayMessage(Component.literal(text));}
@@ -104,17 +105,51 @@ public final class OracleEntity extends Monster {
      }
     }
     if(t>=110){last=GAZE;begin(RECOVER); }
-   }else if(action()==WAVE){
-    if(t==1)announce(s,"Echo wave • move clear or jump");
-    if(t<20&&t%5==0)ring(s,2.5);
-    if(t>=20&&t<=44){double rad=(t-20)*.4;if(t%3==0)ring(s,rad);
-     for(Player p:players(s,12))if(p.getY()-oy<1.6&&p.getY()-oy>-2.5&&GazeRules.ring(Math.hypot(p.getX()-ox,p.getZ()-oz),t)&&p.hasLineOfSight(this)&&hit.add(p.getUUID()))if(p.hurtServer(s,damageSources().mobAttack(this),8))p.knockback(.8,ox-p.getX(),oz-p.getZ());
+   }else if(action()==LANCE){
+    LivingEntity target=getTarget();
+    if(t==1){announce(s,"Soul lance — sidestep the marked ray");playSound(OracleSounds.GAZE,.95f,.8f);}
+    if(t<=LANCE_LOCK&&target!=null){
+     rayStart=getEyePosition();rayDirection=target.position().add(0,1,0).subtract(rayStart).normalize();
+     getLookControl().setLookAt(target,16,16);
     }
-    if(t==20)playSound(OracleSounds.WAVE,1.4f,1f);
-    if(t>=55){last=WAVE;begin(RECOVER);}
-   }else if(action()==STRIKE){
-    if(t==12){LivingEntity target=getTarget();if(target!=null&&distanceToSqr(target)<9&&getSensing().hasLineOfSight(target))doHurtTarget(s,target);playSound(OracleSounds.STRIKE,1.1f,1f);}
-    if(t>=25){last=STRIKE;begin(RECOVER);}
+    if(t>=LANCE_LOCK&&t<LANCE_FIRE&&t%4==0)drawRay(s,ParticleTypes.END_ROD,1.3);
+    if(t==LANCE_FIRE){
+     playSound(OracleSounds.WAVE,1.35f,.7f);drawRay(s,ParticleTypes.SOUL_FIRE_FLAME,.32);
+     double length=rayLength(s);
+     for(Player p:players(s,LOCK_RADIUS)){
+      Vec3 d=p.position().add(0,.9,0).subtract(rayStart);double along=d.dot(rayDirection);
+      if(beamHit(along,d.subtract(rayDirection.scale(along)).lengthSqr(),length)&&p.hasLineOfSight(this))
+       p.hurtServer(s,damageSources().mobAttack(this),12f);
+     }
+    }
+    if(t>=52){last=LANCE;begin(RECOVER);}
+   }else if(action()==SEAL){
+    LivingEntity target=getTarget();
+    if(t==1){announce(s,"Grave seal — leave the circle");playSound(OracleSounds.TETHER,.9f,.85f);}
+    if(t<=SEAL_LOCK&&target!=null)sealCenter=target.position();
+    if(t>=SEAL_LOCK&&t<SEAL_FIRE&&t%4==0)sealRing(s,2.4,ParticleTypes.END_ROD);
+    if(t==SEAL_FIRE){
+     playSound(OracleSounds.CURSE,1.1f,.8f);sealRing(s,2.4,ParticleTypes.SOUL_FIRE_FLAME);
+     for(Player p:players(s,LOCK_RADIUS)){
+      Vec3 d=p.position().subtract(sealCenter);
+      if(sealHit(d.x*d.x+d.z*d.z,d.y)&&p.hasLineOfSight(this)&&p.hurtServer(s,damageSources().mobAttack(this),10f)){
+       p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,60,1));p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,60,1));
+      }
+     }
+    }
+    if(t>=55){last=SEAL;begin(RECOVER);}
+   }else if(action()==DASH){
+    LivingEntity target=getTarget();
+    if(t==1){announce(s,"Spectral rush — move sideways");playSound(OracleSounds.STRIKE,.9f,.8f);}
+    if(t<=12&&target!=null)dashDirection=target.position().add(0,.8,0).subtract(position()).normalize();
+    if(t>=12&&t<DASH_FIRE&&t%4==0)for(int k=1;k<=8;k++){Vec3 v=position().add(dashDirection.scale(k*.8));s.sendParticles(ParticleTypes.END_ROD,v.x,v.y+.5,v.z,1,0,0,0,0);}
+    if(t>=DASH_FIRE&&t<30){
+     if(t==DASH_FIRE)playSound(OracleSounds.WAVE,1.1f,1.2f);
+     setDeltaMovement(dashDirection.scale(.65));
+     s.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,getX(),getY()+.65,getZ(),3,.2,.3,.2,.01);
+     for(Player p:players(s,2.2))if(p.hasLineOfSight(this)&&hit.add(p.getUUID()))p.hurtServer(s,damageSources().mobAttack(this),10f);
+    }
+    if(t>=42){last=DASH;begin(RECOVER);}
    }else if(action()==RECOVER&&t>=20){begin(IDLE);cooldown=22;}
    return;
   }
@@ -132,8 +167,7 @@ public final class OracleEntity extends Monster {
   boolean visible=getSensing().hasLineOfSight(target);
   if(phasing||!visible||d>LOCK_RADIUS*LOCK_RADIUS){fly(s,target.position().add(0,1.3,0),.24);return;}
   if(cooldown==0){
-   if(last!=GAZE&&!DreamTether.bound((Player)target,getUUID())){begin(GAZE);return;}
-   if(d<=100){begin(d<7?STRIKE:WAVE);return;}
+   if(d<=LOCK_RADIUS*LOCK_RADIUS){begin(chooseAttack(last,Math.sqrt(d),DreamTether.bound((Player)target,getUUID()),attackCount++));return;}
   }
   Vec3 gap=position().subtract(target.position());double flat=Math.hypot(gap.x,gap.z);
   if(tickCount%100==0)orbit=getRandom().nextBoolean()?1:-1;
@@ -148,6 +182,17 @@ public final class OracleEntity extends Monster {
   setDeltaMovement(getDeltaMovement().scale(.68).add(desired.scale(.32)));
  }
  @Override public boolean isInWall(){return false;}
+ private double rayLength(ServerLevel s){
+  Vec3 end=rayStart.add(rayDirection.scale(24));
+  return Math.min(24,s.clip(new net.minecraft.world.level.ClipContext(rayStart,end,net.minecraft.world.level.ClipContext.Block.COLLIDER,net.minecraft.world.level.ClipContext.Fluid.NONE,this)).getLocation().distanceTo(rayStart));
+ }
+ private void drawRay(ServerLevel s,net.minecraft.core.particles.SimpleParticleType type,double step){
+  double length=rayLength(s);
+  for(double k=.4;k<=length;k+=step){Vec3 v=rayStart.add(rayDirection.scale(k));s.sendParticles(type,v.x,v.y,v.z,1,.03,.03,.03,0);}
+ }
+ private void sealRing(ServerLevel s,double radius,net.minecraft.core.particles.SimpleParticleType type){
+  for(int i=0;i<28;i++){double a=i*Math.PI/14;s.sendParticles(type,sealCenter.x+Math.cos(a)*radius,sealCenter.y+.12,sealCenter.z+Math.sin(a)*radius,1,0,0,0,0);}
+ }
  private void ring(ServerLevel s,double rad){for(int i=0;i<28;i++){double a=i*Math.PI/14;s.sendParticles(ParticleTypes.END_ROD,ox+Math.cos(a)*rad,oy+.15,oz+Math.sin(a)*rad,1,0,0,0,0);}}
  private void focus(ServerLevel s,ServerPlayer p){
   Vec3 forward=p.getEyePosition().subtract(getEyePosition());double d=forward.length();if(d<2||d>9)return;

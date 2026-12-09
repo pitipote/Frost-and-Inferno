@@ -229,3 +229,32 @@ png(Path("mob_effect/echo_veil.png"),18,18,echo_icon)
 
 # Dream puppet uses the same linked rune motif.
 png(Path("mob_effect/dream_puppet.png"),18,18,possessed_icon)
+
+# V0.18: mineral mask, suspended shale fragments and desaturated soul ribbons.
+# Reuse exact native-pixel face UV painter, then add deliberate face markings.
+atlas=[[(0,0,0,0) for _ in range(128)] for _ in range(128)]
+for u,v,w,h,d,base,kind in [
+ (0,0,8,11,6,(40,57,65),"cloth"),
+ (0,20,6,3,4,(50,73,79),"cloth"),
+ (32,0,10,9,2,(96,111,113),"stone"),
+ (32,13,6,4,2,(76,91,97),"stone"),
+ (32,22,8,1,4,(108,120,121),"stone"),
+ (64,0,4,4,1,(47,77,85),"seal")]:
+ paint_cube(u,v,w,h,d,base,kind)
+# The mask front is x34..43, y2..10. Recessed eyes, irregular hairline cracks.
+for y in range(9):
+ for x in range(10):
+  c=(93,107,110)
+  if x in (0,9) or y==0:c=(121,134,133)
+  if y in (3,4,5) and x in (1,2,3,6,7,8):c=(20,32,39)
+  if y==4 and x in (2,3,6,7):c=(119,185,180)
+  if (x,y) in ((5,0),(5,1),(4,2),(4,3),(8,7),(7,8)):c=(42,56,62)
+  if y>=7 and 3<=x<=6:c=(58,72,78)
+  atlas[2+y][34+x]=c+(255,)
+for i in range(4):
+ paint_cube(64+i*16,12,3,6,3,(70+i*5,87+i*4,94+i*4),"stone")
+ paint_cube(64+i*16,24,2,2,2,(49,73,82),"stone")
+for i in range(3):
+ paint_cube(i*16,36,3,8-i,2,(64,103,112),"cloth")
+ paint_cube(i*16,48,1,4,1,(47,77,88),"cloth")
+png(Path("entity/oracle.png"),128,128,lambda x,y:atlas[y][x])

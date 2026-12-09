@@ -2,6 +2,16 @@ package org.silentcrown.oracle;
 public final class GazeRules {
  private GazeRules(){}
  public static final int IDLE=0,GAZE=1,WAVE=2,STRIKE=3,RECOVER=4;
+ public static final int LANCE=5,SEAL=6,DASH=7;
+ public static final int LANCE_LOCK=20,LANCE_FIRE=34,SEAL_LOCK=14,SEAL_FIRE=38,DASH_FIRE=20;
+ public static boolean beamHit(double along,double sideSquared,double length){return along>=0&&along<=length&&sideSquared<=.85*.85;}
+ public static boolean sealHit(double horizontalSquared,double height){return horizontalSquared<=2.4*2.4&&Math.abs(height)<=2.2;}
+ public static int chooseAttack(int last,double distance,boolean marked,int count){
+  if(!marked&&last!=GAZE&&count%3==0)return GAZE;
+  if(distance<5.5&&last!=DASH)return DASH;
+  if(distance>12&&last!=LANCE)return LANCE;
+  return last==SEAL?LANCE:SEAL;
+ }
  public static final int THRESHOLD=30;
  public static final double LOCK_RADIUS=24,AGGRO_RADIUS=32;
  public static int exposure(int old,boolean looking){return looking?Math.min(THRESHOLD,old+1):0;}
