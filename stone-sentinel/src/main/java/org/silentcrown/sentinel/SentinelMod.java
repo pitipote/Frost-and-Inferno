@@ -23,7 +23,7 @@ public final class SentinelMod implements ModInitializer {
  public static final ResourceKey<EntityType<?>> BOSS_KEY=ResourceKey.create(Registries.ENTITY_TYPE,id("crownless_sovereign"));
  public static final EntityType<SovereignEntity> BOSS=Registry.register(BuiltInRegistries.ENTITY_TYPE,BOSS_KEY,EntityType.Builder.<SovereignEntity>of(SovereignEntity::new,MobCategory.MONSTER).sized(2.6f,4.6f).eyeHeight(3.75f).clientTrackingRange(16).build(BOSS_KEY));
  public static final ResourceKey<Item> HEART_ID=ResourceKey.create(Registries.ITEM,id("crownheart"));
- public static final Item HEART=Registry.register(BuiltInRegistries.ITEM,HEART_ID,new Item(new Item.Properties().setId(HEART_ID).stacksTo(16)));
+ public static final Item HEART=Registry.register(BuiltInRegistries.ITEM,HEART_ID,new CrownheartItem(new Item.Properties().setId(HEART_ID).stacksTo(1)));
  public static final ResourceKey<Item> BOSS_EGG_ID=ResourceKey.create(Registries.ITEM,id("sovereign_spawn_egg"));
  public static final Item BOSS_EGG=Registry.register(BuiltInRegistries.ITEM,BOSS_EGG_ID,new SpawnEggItem(new Item.Properties().setId(BOSS_EGG_ID).spawnEgg(BOSS)));
  @Override public void onInitialize(){

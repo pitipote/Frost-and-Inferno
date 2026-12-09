@@ -54,7 +54,7 @@ public final class SovereignEntity extends Monster {
  @Override public void tick(){
   super.tick();
   if(!(level() instanceof ServerLevel s)||!isAlive())return;
-  bar.setProgress(Math.max(0,getHealth()/getMaxHealth()));
+  bar.setProgress(Math.max(0,Math.min(1,getHealth()/getMaxHealth())));
   if(cooldown>0)cooldown--;
   if(!announced){announced=true;ox=getX();oy=getY();oz=getZ();tell(s,"VHAROK — The Crownless Sovereign");}
   if(action()!=AWAKEN&&action()!=TRANSITION&&phase<phase(getHealth()/getMaxHealth())){
@@ -81,7 +81,7 @@ public final class SovereignEntity extends Monster {
   if(cooldown>0)return;
   int next=choose(phase,d,last,getRandom().nextInt(1000));begin(next);getNavigation().stop();
   if(next==CROWNFALL){
-   List<Player> targets=players(s,22);targets.sort(Comparator.comparingDouble(p->p.distanceToSqr(this)));
+   List<Player> targets=new ArrayList<>(players(s,22));targets.sort(Comparator.comparingDouble(p->p.distanceToSqr(this)));
    for(Player p:targets){if(marks.size()>=4)break;marks.add(new Vec3(p.getX(),oy,p.getZ()));}
    Vec3 center=new Vec3(target.getX(),oy,target.getZ());
    if(marks.isEmpty())marks.add(center);
@@ -97,7 +97,7 @@ public final class SovereignEntity extends Monster {
   if(p.hurtServer(s,damageSources().mobAttack(this),scaled(amount)))p.knockback(knock,ox-p.getX(),oz-p.getZ());
  }
  private double flat(Player p){return Math.hypot(p.getX()-ox,p.getZ()-oz);}
- private boolean ground(Player p){return p.getY()-oy<1.45&&p.getY()-oy> -2;}
+ private boolean ground(Player p){return p.getY()-oy<.80&&p.getY()-oy> -2;}
  private void point(ServerLevel s,SimpleParticleType type,double x,double y,double z){s.sendParticles(type,x,y,z,1,0,0,0,0);}
  private void ring(ServerLevel s,double x,double z,double radius,SimpleParticleType type,int count){
   for(int i=0;i<count;i++){double a=i*Math.PI*2/count;point(s,type,x+Math.cos(a)*radius,oy+.12,z+Math.sin(a)*radius);}
@@ -173,5 +173,5 @@ public final class SovereignEntity extends Monster {
   return super.hurtServer(s,source,amount);
  }
  @Override protected void addAdditionalSaveData(ValueOutput out){super.addAdditionalSaveData(out);out.putInt("sovereign_phase",phase);out.putInt("sovereign_action",action());out.putInt("sovereign_elapsed",elapsed());}
- @Override protected void readAdditionalSaveData(ValueInput in){super.readAdditionalSaveData(in);phase=Math.max(1,Math.min(3,in.getInt("sovereign_phase").orElse(1)));entityData.set(PHASE,phase);int saved=in.getInt("sovereign_action").orElse(AWAKEN);begin(saved==AWAKEN?AWAKEN:IDLE);if(saved==AWAKEN)entityData.set(ELAPSED,Math.max(0,Math.min(89,in.getInt("sovereign_elapsed").orElse(0))));cooldown=20;}
+ @Override protected void readAdditionalSaveData(ValueInput in){super.readAdditionalSaveData(in);phase=Math.max(1,Math.min(3,in.getInt("sovereign_phase").orElse(1)));entityData.set(PHASE,phase);if(phase>1){bar.setName(Component.literal(phase==2?"Vharok • The Crown Shatters":"Vharok • Wrath of the Mountain"));bar.setColor(phase==2?BossEvent.BossBarColor.RED:BossEvent.BossBarColor.YELLOW);}int saved=in.getInt("sovereign_action").orElse(AWAKEN);begin(saved==AWAKEN?AWAKEN:IDLE);if(saved==AWAKEN)entityData.set(ELAPSED,Math.max(0,Math.min(89,in.getInt("sovereign_elapsed").orElse(0))));cooldown=20;}
 }
