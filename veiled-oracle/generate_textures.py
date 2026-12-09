@@ -141,3 +141,14 @@ def veiled(x,y):
  else:c=(141,172,211)
  return tuple(max(0,min(255,k+v+int(7*math.cos(y*.14)))) for k in c)+(255,)
 png(Path("entity/oracle.png"),256,256,veiled)
+
+# Golden liberation sigil, gently fading over a short gameplay transition.
+def release_art(x,y):
+ dx=(x-127.5)/128;dy=(y-127.5)/128
+ rad=math.hypot(dx,dy);a=math.atan2(dy,dx)
+ ring=math.exp(-((rad-.72)/.035)**2)
+ arc=math.exp(-((rad-.88)/.024)**2)*(.5+.5*math.cos(8*a))**4
+ spark=math.exp(-((rad-.48)/.12)**2)*(.5+.5*math.cos(8*a))**12
+ return (255,219,146,int(min(220,175*ring+135*arc+75*spark)))
+png(Path("gui/release.png"),256,256,release_art)
+png(Path("mob_effect/liberated.png"),18,18,status_icon)

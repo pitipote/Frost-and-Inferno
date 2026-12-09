@@ -77,7 +77,7 @@ public final class OracleEntity extends Monster {
      var target=getTarget();if(target!=null)getLookControl().setLookAt(target,30,30);
     }
     if(active(t))for(Player p:players(s,LOCK_RADIUS)){
-     if(DreamTether.bound(p)||DreamTether.recovering(p))continue;
+     if(DreamTether.bound(p,getUUID())||DreamTether.recovering(p))continue;
      Vec3 delta=getEyePosition().subtract(p.getEyePosition());
      double d=delta.length();double dot=d<.1?0:p.getViewVector(1).dot(delta.scale(1/d));
      UUID id=p.getUUID();int before=exposure.getOrDefault(id,0);
@@ -86,7 +86,7 @@ public final class OracleEntity extends Monster {
      if(before<DAZE_THRESHOLD&&after>=DAZE_THRESHOLD)playSound(OracleSounds.DAZE,.85f,1f);
      if(after>=DAZE_THRESHOLD&&after<THRESHOLD){
       p.addEffect(new MobEffectInstance(OracleMod.DAZED,8,Math.min(3,after/10),false,false,true));
-     }else if(after<DAZE_THRESHOLD)p.removeEffect(OracleMod.DAZED);
+     }
      if(hit(before,after)&&hit.add(id)){
       p.removeEffect(OracleMod.DAZED);
       if(p instanceof ServerPlayer sp)DreamTether.bind(sp,this);
@@ -123,7 +123,7 @@ public final class OracleEntity extends Monster {
   boolean visible=getSensing().hasLineOfSight(target);
   if(phasing||!visible||d>LOCK_RADIUS*LOCK_RADIUS){fly(s,target.position().add(0,1.3,0),.24);return;}
   if(cooldown==0){
-   if(last!=GAZE&&!DreamTether.bound((Player)target)){begin(GAZE);return;}
+   if(last!=GAZE&&!DreamTether.bound((Player)target,getUUID())){begin(GAZE);return;}
    if(d<=100){begin(d<7?STRIKE:WAVE);return;}
   }
   Vec3 gap=position().subtract(target.position());double flat=Math.hypot(gap.x,gap.z);

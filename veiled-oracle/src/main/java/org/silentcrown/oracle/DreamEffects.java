@@ -9,15 +9,20 @@ public final class DreamEffects{
  public static void register(){ServerTickEvents.END_LEVEL_TICK.register(level->{
   for(var p:level.players()){
    if(!p.isAlive()||p.isCreative()||p.isSpectator())continue;
+   var liberation=p.getEffect(OracleMod.LIBERATED);
+   if(liberation!=null&&p.tickCount%3==0){
+    double rad=.25+(36-liberation.getDuration())*.085;
+    for(int k=0;k<16;k++){double a=k*Math.PI/8;level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*rad,p.getY()+.25+rad*.35,p.getZ()+Math.sin(a)*rad,1,0,0,0,0);}
+   }
    var dream=p.getEffect(OracleMod.DREAMBOUND);
    if(dream==null)continue;
    int age=Math.max(0,BURST_TICKS-dream.getDuration()),form=manifestation(dream.getAmplifier());
-   boolean trapped=restrained(age);
+   int pressure=DreamTether.pressure(p);boolean trapped=pressure>0?DreamTether.restraint(p):restrained(age);
    if(p.tickCount%5==0){
-    p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,9,trapped?6:1,false,false,true));
+    p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,9,stackedSlow(pressure,trapped),false,false,true));
     if(trapped){
-     p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,9,4,false,false,true));
-     p.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE,9,2,false,false,true));
+     p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,9,Math.min(5,3+Math.max(1,pressure)),false,false,true));
+     p.addEffect(new MobEffectInstance(MobEffects.MINING_FATIGUE,9,Math.min(3,1+Math.max(1,pressure)),false,false,true));
     }
    }
    if(p.tickCount%15==0)p.addEffect(new MobEffectInstance(MobEffects.DARKNESS,40,0,false,false,false));

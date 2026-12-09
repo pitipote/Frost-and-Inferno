@@ -17,131 +17,136 @@ import net.minecraft.stats.Stats;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.phys.Vec3;
 import static org.silentcrown.oracle.GazeRules.*;
-/** Persistent fictional curse; only bounded gameplay debuffs are reapplied. */
+/** Independent source clocks, aggregate bounded character effects, no input changes. */
 public final class DreamTether {
  private static MarkStore store=new MarkStore();
  private static Path file;
- private record Pulse(int start,int next){}
- private record Possession(int start,int next){}
- private static final Map<UUID,Possession> possessions=new HashMap<>();
- private static final Map<UUID,Integer> episodes=new HashMap<>();
- private static final Map<UUID,Pulse> pulses=new HashMap<>();
+ private static boolean dirty;
+ private static final Map<UUID,Session> sessions=new HashMap<>();
  private static final Map<UUID,Integer> grace=new HashMap<>();
  private static final Set<UUID> released=new HashSet<>();
- private static boolean dirty;
+ private static final class Clock{
+  int start,next,possessStart,possessNext,episode;
+  Clock(int now,int delay){start=now-BURST_TICKS;next=now+delay;possessStart=now-POSSESSION_TICKS;possessNext=now+80;}
+ }
+ private static final class Session{
+  final Map<UUID,Clock> clocks=new HashMap<>();
+  int lastTick=-1,active,possessing,form,windowStart;
+  boolean rendered;
+ }
  public static void register(){
   ServerLifecycleEvents.SERVER_STARTED.register(server->{
-   store=new MarkStore();pulses.clear();possessions.clear();episodes.clear();grace.clear();released.clear();dirty=false;
+   store=new MarkStore();sessions.clear();grace.clear();released.clear();dirty=false;
    file=server.getWorldPath(LevelResource.ROOT).resolve("data/dream_wraith_marks.properties");
    try{store.load(file);}catch(IOException e){System.err.println("[Dream Wraith] Cannot load marks: "+e);}
   });
-  ServerLifecycleEvents.SERVER_STOPPING.register(server->{save();pulses.clear();possessions.clear();episodes.clear();grace.clear();released.clear();file=null;});
+  ServerLifecycleEvents.SERVER_STOPPING.register(server->{save();sessions.clear();grace.clear();released.clear();file=null;});
   ServerTickEvents.END_LEVEL_TICK.register(DreamTether::tick);
  }
  private static void save(){if(file==null||!dirty)return;try{store.save(file);dirty=false;}catch(IOException e){System.err.println("[Dream Wraith] Cannot save marks: "+e);}}
  private static int apples(ServerPlayer p){return p.getStats().getValue(Stats.ITEM_USED.get(Items.GOLDEN_APPLE));}
  private static int enchanted(ServerPlayer p){return p.getStats().getValue(Stats.ITEM_USED.get(Items.ENCHANTED_GOLDEN_APPLE));}
  public static boolean bound(Player p){return store.contains(p.getUUID());}
+ public static boolean bound(Player p,UUID source){return store.contains(p.getUUID(),source);}
  public static boolean recovering(Player p){return grace.getOrDefault(p.getUUID(),-1)>p.tickCount;}
  private static int delay(ServerPlayer p){return MIN_DELAY+p.getRandom().nextInt(MAX_DELAY-MIN_DELAY+1);}
+ private static Session session(ServerPlayer p){
+  UUID id=p.getUUID();Session s=sessions.computeIfAbsent(id,k->new Session());
+  if(s.lastTick>p.tickCount){s=new Session();sessions.put(id,s);}
+  s.lastTick=p.tickCount;return s;
+ }
+ private static void begin(ServerPlayer p,Clock c){
+  c.start=p.tickCount;c.next=c.start+BURST_TICKS+delay(p);c.episode++;
+ }
  public static void bind(ServerPlayer p,OracleEntity source){
-  if(bound(p)||recovering(p)||p.isCreative()||p.isSpectator())return;
-  source.setPersistenceRequired();
-  store.put(p.getUUID(),new MarkStore.Mark(source.getUUID(),apples(p),enchanted(p)));
-  dirty=true;save();begin(p);
-  p.sendOverlayMessage(Component.literal("WRAITH MARK — defeat the original wraith or eat a golden apple"));
+  if(bound(p,source.getUUID())||recovering(p)||p.isCreative()||p.isSpectator())return;
+  if(!store.put(p.getUUID(),new MarkStore.Mark(source.getUUID(),apples(p),enchanted(p))))return;
+  source.setPersistenceRequired();dirty=true;save();
+  Session s=session(p);Clock c=new Clock(p.tickCount,delay(p));s.clocks.put(source.getUUID(),c);begin(p,c);
+  p.playSound(OracleSounds.CURSE,.9f,1f);
+  p.sendOverlayMessage(Component.literal("Wraith marks: "+store.get(p.getUUID()).size()+" — golden apple breaks all marks"));
  }
  public static void sourceDied(ServerLevel level,UUID source){
-  Set<UUID> ids=store.removeSource(source);
-  if(ids.isEmpty())return;
+  Set<UUID> ids=store.removeSource(source);if(ids.isEmpty())return;
+  for(UUID id:ids){Session s=sessions.get(id);if(s!=null)s.clocks.remove(source);}
   released.addAll(ids);dirty=true;save();
-  for(ServerPlayer p:level.players())if(ids.contains(p.getUUID()))clear(p,"The original wraith is defeated.");
  }
- private static void begin(ServerPlayer p){
-  pulses.put(p.getUUID(),new Pulse(p.tickCount,p.tickCount+BURST_TICKS+delay(p)));
-  int form=manifestation(episodes.merge(p.getUUID(),1,Integer::sum)-1);
-  p.addEffect(new MobEffectInstance(OracleMod.DREAMBOUND,BURST_TICKS,form,false,false,true));
-  p.playSound(OracleSounds.CURSE,.9f,1f);
-  p.sendOverlayMessage(Component.literal(switch(form){case 1->"Dreambound — phantom echoes";case 2->"Dreambound — spectral mist";default->"Dreambound — spectral restraint";}));
+ private static void releaseVisual(ServerLevel level,ServerPlayer p,boolean all){
+  if(!p.isAlive())return;
+  p.addEffect(new MobEffectInstance(OracleMod.LIBERATED,36,all?1:0,false,false,false));
+  p.playSound(OracleSounds.RELEASE,.8f,1f);
+  p.sendOverlayMessage(Component.literal(all?"The curse is broken.":"One tether breaks — "+store.get(p.getUUID()).size()+" remain"));
  }
- private static void clear(ServerPlayer p,String reason){
-  UUID id=p.getUUID();pulses.remove(id);possessions.remove(id);episodes.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
+ private static void clear(ServerLevel level,ServerPlayer p){
+  UUID id=p.getUUID();sessions.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
   p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);
-  if(p.isAlive())p.playSound(OracleSounds.RELEASE,.8f,1f);
-  p.sendOverlayMessage(Component.literal(reason));
+  releaseVisual(level,p,true);
  }
- private static void localPossession(ServerLevel level,ServerPlayer p,UUID sourceId){
-  UUID id=p.getUUID();int now=p.tickCount;
-  Possession state=possessions.get(id);
-  if(state==null||now<state.start()){state=new Possession(now-POSSESSION_TICKS,now+80);possessions.put(id,state);}
-  boolean active=now-state.start()<POSSESSION_TICKS;
-  if(!active&&now<state.next())return;
+ private static Vec3 localPossession(ServerLevel level,ServerPlayer p,UUID sourceId,Clock c,Session s){
+  int now=p.tickCount;boolean active=now-c.possessStart<POSSESSION_TICKS;
+  if(!active&&now<c.possessNext)return Vec3.ZERO;
   var nearby=level.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(7),e->e.getUUID().equals(sourceId)&&e.isAlive()&&possessionRange(p.distanceTo(e),p.hasLineOfSight(e)));
-  if(nearby.isEmpty()){
-   if(active)possessions.put(id,new Possession(now-POSSESSION_TICKS,state.next()));
-   return;
-  }
+  if(nearby.isEmpty()){if(active)c.possessStart=now-POSSESSION_TICKS;return Vec3.ZERO;}
   OracleEntity source=nearby.getFirst();
-  if(!active){
-   state=new Possession(now,now+POSSESSION_TICKS+POSSESSION_COOLDOWN);possessions.put(id,state);
-   p.playSound(OracleSounds.TETHER,.9f,1f);
-   p.sendOverlayMessage(Component.literal("Spectral possession — break the tether"));
+  if(!active){c.possessStart=now;c.possessNext=now+POSSESSION_TICKS+POSSESSION_COOLDOWN;p.playSound(OracleSounds.TETHER,.8f,1f);}
+  int age=now-c.possessStart;
+  if(age%6==0){Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);for(int k=1;k<10;k++){Vec3 v=from.lerp(to,k/10.0);level.sendParticles(ParticleTypes.END_ROD,v.x,v.y,v.z,1,0,0,0,0);}}
+  if(age<12)return Vec3.ZERO;
+  s.possessing++;
+  if(!possessionPull(age)||!p.onGround())return Vec3.ZERO;
+  Vec3 delta=source.position().subtract(p.position());double flat=Math.hypot(delta.x,delta.z);
+  return flat>2.2?new Vec3(delta.x/flat*.32,0,delta.z/flat*.32):Vec3.ZERO;
+ }
+ private static void push(ServerLevel level,ServerPlayer p,Vec3 v){
+  double length=v.length();if(length<.01)return;
+  Vec3 step=v.scale(Math.min(length,.48)/length);
+  var box=p.getBoundingBox().move(step.scale(2));
+  if(level.noCollision(p,box)&&!level.noCollision(p,box.move(0,-.55,0))){
+   p.setDeltaMovement(step.x,p.getDeltaMovement().y,step.z);p.connection.send(new ClientboundSetEntityMotionPacket(p));
   }
-  int age=now-state.start();
-  if(age>=12&&age%5==0){
-   p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,9,5,false,false,true));
-   p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,9,3,false,false,true));
-  }
-  if(possessionPull(age)&&p.onGround()){
-   Vec3 delta=source.position().subtract(p.position());double flat=Math.hypot(delta.x,delta.z);
-   if(flat>2.2){
-    Vec3 step=new Vec3(delta.x/flat*.24,0,delta.z/flat*.24);
-    // Do not pull into collision or over a ledge; ordinary game physics still apply.
-    var box=p.getBoundingBox().move(step.scale(2));
-    if(level.noCollision(p,box)&&!level.noCollision(p,box.move(0,-.55,0))){
-     Vec3 v=p.getDeltaMovement();p.setDeltaMovement(step.x,v.y,step.z);p.connection.send(new ClientboundSetEntityMotionPacket(p));
-    }
-   }
-  }
-  if(age%6==0){
-   Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);
-   for(int k=1;k<10;k++){Vec3 v=from.lerp(to,k/10.0);level.sendParticles(ParticleTypes.END_ROD,v.x,v.y,v.z,1,0,0,0,0);}
-  }
+ }
+ public static int pressure(ServerPlayer p){Session s=sessions.get(p.getUUID());return s==null?0:s.active+s.possessing;}
+ public static boolean restraint(ServerPlayer p){Session s=sessions.get(p.getUUID());return s!=null&&s.active+s.possessing>0&&stackedRestraint(p.tickCount-s.windowStart,s.active+s.possessing);}
+ private static void sync(ServerPlayer p,net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect,int ticks,int amp){
+  var old=p.getEffect(effect);
+  if(old!=null&&old.getAmplifier()!=amp){p.removeEffect(effect);old=null;}
+  if(old==null||old.getDuration()<ticks-5)p.addEffect(new MobEffectInstance(effect,ticks,amp,false,false,true));
  }
  private static void tick(ServerLevel level){
   for(ServerPlayer p:level.players()){
-   UUID id=p.getUUID();var mark=store.get(id);
-   if(mark==null){
-    if(released.contains(id)||p.hasEffect(OracleMod.MARKED))clear(p,"The spectral mark has been broken.");
+   UUID id=p.getUUID();var marks=store.get(id);
+   if(marks.isEmpty()){
+    if(released.contains(id)||p.hasEffect(OracleMod.MARKED))clear(level,p);
     if(grace.getOrDefault(id,-1)<=p.tickCount)grace.remove(id);continue;
    }
-   if(apples(p)>mark.apple()||enchanted(p)>mark.enchanted()){
-    store.remove(id);dirty=true;save();clear(p,"The golden apple destroys the wraith mark.");continue;
+   if(marks.stream().anyMatch(m->apples(p)>m.apple()||enchanted(p)>m.enchanted())){
+    store.remove(id);dirty=true;save();clear(level,p);continue;
    }
-   if(!p.isAlive()||p.isCreative()||p.isSpectator()){pulses.remove(id);possessions.remove(id);continue;}
-   if(p.tickCount%40==0||!p.hasEffect(OracleMod.MARKED))p.addEffect(new MobEffectInstance(OracleMod.MARKED,100,0,false,false,true));
-   Pulse pulse=pulses.get(id);
-   if(pulse==null||p.tickCount<pulse.start()){
-    pulse=new Pulse(p.tickCount-BURST_TICKS,p.tickCount+delay(p));pulses.put(id,pulse);
+   if(!p.isAlive()||p.isCreative()||p.isSpectator()){sessions.remove(id);continue;}
+   if(released.remove(id))releaseVisual(level,p,false);
+   sync(p,OracleMod.MARKED,100,Math.min(254,marks.size()-1));
+   Session s=session(p);int now=p.tickCount;
+   boolean milk=s.rendered&&!p.hasEffect(OracleMod.DREAMBOUND);
+   int prev=s.active+s.possessing;s.active=0;s.possessing=0;Vec3 pull=Vec3.ZERO;
+   Set<UUID> live=new HashSet<>();
+   int longest=0;
+   for(var mark:marks){
+    UUID source=mark.source();live.add(source);
+    Clock c=s.clocks.computeIfAbsent(source,k->new Clock(now,delay(p)));
+    if(milk&&now-c.start<BURST_TICKS){c.start=now-BURST_TICKS;c.next=now+delay(p);}
+    if(now>=c.next){begin(p,c);p.playSound(OracleSounds.CURSE,.65f,1f);}
+    int age=now-c.start;
+    if(age>=0&&age<BURST_TICKS){s.active++;int left=BURST_TICKS-age;if(left>longest){longest=left;s.form=manifestation(c.episode-1);}}
+    pull=pull.add(localPossession(level,p,source,c,s));
    }
-   if(p.tickCount>=pulse.next()){begin(p);pulse=pulses.get(id);}
-   localPossession(level,p,mark.source());
-   int age=p.tickCount-pulse.start();
-   if(age>=BURST_TICKS)continue;
-   // Milk interrupts the current episode but does not erase the world-saved mark.
-   if(!p.hasEffect(OracleMod.DREAMBOUND)){pulses.put(id,new Pulse(p.tickCount-BURST_TICKS,p.tickCount+delay(p)));continue;}
-   if(age%CYCLE==0){p.playSound(OracleSounds.TETHER,.7f,1f);p.sendOverlayMessage(Component.literal("Spectral restraint"));}
-   if(age%CYCLE==RESTRAIN){p.playSound(OracleSounds.OPENING,.7f,1f);p.sendOverlayMessage(Component.literal("The tether weakens — move or attack"));}
-   // Local-only pull; remote relapses never move players across the world.
-   if(pull(age)||age%6==0){
-    var nearby=level.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(20),e->e.getUUID().equals(mark.source())&&e.isAlive()&&p.hasLineOfSight(e));
-    if(!nearby.isEmpty()){
-     OracleEntity source=nearby.getFirst();
-     if(pull(age)){Vec3 d=source.position().subtract(p.position());double flat=Math.hypot(d.x,d.z);
-      if(flat>2.8){Vec3 v=p.getDeltaMovement();p.setDeltaMovement(d.x/flat*.52,Math.max(-.1,Math.min(.16,v.y)),d.z/flat*.52);p.connection.send(new ClientboundSetEntityMotionPacket(p));}}
-     if(age%6==0){Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);for(int k=1;k<12;k++){Vec3 v=from.lerp(to,k/12.0);level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,v.x,v.y,v.z,1,0,0,0,0);}}
-    }
-   }
+   s.clocks.keySet().retainAll(live);
+   int pressure=s.active+s.possessing;
+   if(prev==0&&pressure>0)s.windowStart=now;
+   if(pressure>0){
+    // A common recovery window prevents overlapping sources from removing every opportunity to act.
+    if(stackedRestraint(now-s.windowStart,pressure))push(level,p,pull);
+    sync(p,OracleMod.DREAMBOUND,Math.max(12,longest),s.form);s.rendered=true;
+   }else if(s.rendered){p.removeEffect(OracleMod.DREAMBOUND);s.rendered=false;}
   }
   if(level.getGameTime()%100==0){save();if(grace.size()>512)grace.clear();}
  }
