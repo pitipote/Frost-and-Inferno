@@ -87,10 +87,6 @@ public final class DreamTether {
    if(age>=BURST_TICKS)continue;
    // Milk interrupts the current episode but does not erase the world-saved mark.
    if(!p.hasEffect(OracleMod.DREAMBOUND)){pulses.put(id,new Pulse(p.tickCount-BURST_TICKS,p.tickCount+delay(p)));continue;}
-   if(age%10==0){
-    p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,14,restrained(age)?5:1,false,false,true));
-    if(restrained(age))p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,14,4,false,false,true));
-   }
    if(age%CYCLE==0){p.playSound(OracleSounds.TETHER,.7f,1f);p.sendOverlayMessage(Component.literal("Spectral restraint"));}
    if(age%CYCLE==RESTRAIN){p.playSound(OracleSounds.OPENING,.7f,1f);p.sendOverlayMessage(Component.literal("The tether weakens — move or attack"));}
    // Local-only pull; remote relapses never move players across the world.

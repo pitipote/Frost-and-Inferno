@@ -43,7 +43,7 @@ public final class OracleEntity extends Monster {
   if(!(level() instanceof ServerLevel s)||!isAlive())return;
   if(cooldown>0)cooldown--;
   if(action()==IDLE&&tickCount%100==0&&getRandom().nextFloat()<.45f)playSound(OracleSounds.AMBIENT,.55f,.95f+getRandom().nextFloat()*.1f);
-  if(tickCount%7==0)s.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,getX(),getY()+.25,getZ(),3,.24,.14,.24,.015);
+  if(tickCount%7==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getY()+.3,getZ(),2,.24,.14,.24,.012);
   // The lens is a separate, optional cosmetic experience, only in creative and outside combat.
   // Removing it from the offhand ends new particles immediately. No input or camera changes.
   if(tickCount%5==0&&action()==IDLE&&getTarget()==null)for(Player p:s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(9),q->q.isCreative()&&!q.isSpectator()&&q.getOffhandItem().is(OracleMod.LENS))){
@@ -55,7 +55,11 @@ public final class OracleEntity extends Monster {
    if(action()==GAZE){
     if(t==1){announce(s,"Veiled Oracle • Averted gaze breaks the spell");playSound(OracleSounds.GAZE,1.4f,1f);}
     if(t%8==0)s.sendParticles(ParticleTypes.END_ROD,getX(),getEyeY(),getZ(),8,.24,.25,.24,.015);
-    if(active(t))entityData.set(INTENSITY,0);
+    if(active(t)){
+     entityData.set(INTENSITY,0);
+     var candidates=players(s,12);var present=new HashSet<UUID>();for(Player p:candidates)present.add(p.getUUID());exposure.keySet().retainAll(present);
+     var target=getTarget();if(target!=null)getLookControl().setLookAt(target,30,30);
+    }
     if(active(t))for(Player p:players(s,12)){
      if(DreamTether.bound(p)||DreamTether.recovering(p))continue;
      Vec3 delta=getEyePosition().subtract(p.getEyePosition());

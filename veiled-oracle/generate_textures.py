@@ -65,3 +65,36 @@ def mist(x,y):
  return (int(75+38*ribbon),int(87+55*ribbon),int(139+49*ribbon),alpha)
 png(Path("gui/dream_mist.png"),512,512,mist)
 png(Path("mob_effect/wraith_mark.png"),18,18,status_icon)
+
+# Face and body material regions are explicitly matched to the model's UV offsets.
+def cute(x,y):
+ if 160<=x<172 and y<9:return (44,43,78,255)
+ if 180<=x<188 and y<6:return (243,252,255,255)
+ if 160<=x<170 and 16<=y<22:return (58,56,94,255)
+ if 176<=x<188 and 16<=y<24:return (220,164,218,255)
+ if 128<=x<144 and y<10:
+  dx=x-132;dy=y-3.5;rad=math.hypot(dx,dy)
+  v=.5+.5*math.sin(math.atan2(dy,dx)-rad*1.7)
+  return (int(117+v*45),int(154+v*48),int(189+v*44),255)
+ q=random.Random(x*8191+y*131);v=q.randrange(-3,4)
+ if 96<=x<128:c=(174,225,238)
+ elif 64<=x<96:c=(164,198,231)
+ elif y>=48:c=(207,234,244)
+ else:c=(188,217,242)
+ return tuple(max(0,min(255,k+v+int(6*math.cos(y*.14)))) for k in c)+(255,)
+png(Path("entity/oracle.png"),256,256,cute)
+# A painted, nonflashing dreamscape vignette with a clear playable center.
+def dream_art(x,y):
+ dx=(x-255.5)/256;dy=(y-255.5)/256
+ r=math.hypot(dx,dy)
+ edge=min(1,max(0,(r-.22)/.8))
+ cloud=.5+.5*math.sin(5*dx+3*math.sin(4*dy))*math.cos(7*dy-2*dx)
+ arc=math.exp(-((math.hypot(dx+.48,dy+.25)-.72)/.035)**2)
+ arc+=math.exp(-((math.hypot(dx-.42,dy-.3)-.77)/.045)**2)
+ arc=min(1,arc)*edge
+ fleck=0
+ for xx,yy in ((65,112),(420,88),(453,350),(108,418),(360,454),(35,263),(300,55)):
+  fleck+=math.exp(-((x-xx)**2+(y-yy)**2)/20)
+ alpha=int(min(210,24+135*edge+36*cloud*edge+22*arc+45*fleck))
+ return (int(64+40*cloud+52*arc+50*min(1,fleck)),int(57+47*cloud+66*arc+55*min(1,fleck)),int(119+49*cloud+47*arc),alpha)
+png(Path("gui/dream_mist.png"),512,512,dream_art)
