@@ -16,6 +16,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.item.SpawnEggItem;
 public final class OracleMod implements ModInitializer {
  public static Identifier id(String path){return Identifier.fromNamespaceAndPath("veiled_oracle",path);}
@@ -25,6 +28,10 @@ public final class OracleMod implements ModInitializer {
  public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_KEY,new SpawnEggItem(new Item.Properties().setId(EGG_KEY).spawnEgg(ORACLE)));
  public static final ResourceKey<Item> LENS_KEY=ResourceKey.create(Registries.ITEM,id("contemplation_lens"));
  public static final Item LENS=Registry.register(BuiltInRegistries.ITEM,LENS_KEY,new Item(new Item.Properties().setId(LENS_KEY).stacksTo(1)));
+ public static final ResourceKey<Block> RUNE_KEY=ResourceKey.create(Registries.BLOCK,id("puppet_rune"));
+ public static final Block PUPPET_RUNE=Registry.register(BuiltInRegistries.BLOCK,RUNE_KEY,new Block(BlockBehaviour.Properties.of().setId(RUNE_KEY).strength(.4f).lightLevel(state->7)));
+ public static final ResourceKey<Item> RUNE_ITEM_KEY=ResourceKey.create(Registries.ITEM,id("puppet_rune"));
+ public static final Item RUNE_ITEM=Registry.register(BuiltInRegistries.ITEM,RUNE_ITEM_KEY,new BlockItem(PUPPET_RUNE,new Item.Properties().setId(RUNE_ITEM_KEY)));
  public static final Holder<MobEffect> DREAMBOUND=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dreambound"),new DreamboundEffect());
  public static final Holder<MobEffect> MARKED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("wraith_mark"),new DreamboundEffect());
  public static final Holder<MobEffect> LIBERATED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("liberated"),new DreamboundEffect());
@@ -43,6 +50,6 @@ public final class OracleMod implements ModInitializer {
  });
  FabricDefaultAttributeRegistry.register(ORACLE,OracleEntity.attributes());
  CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(e->e.accept(EGG));
- CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(e->e.accept(LENS));
+ CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(e->{e.accept(LENS);e.accept(RUNE_ITEM);});
  }
 }

@@ -33,6 +33,8 @@ public final class DreamTether {
   final Map<UUID,Clock> clocks=new HashMap<>();
   int lastTick=-1,active,possessing,form,windowStart;
   boolean rendered;
+  OracleEntity puppetSource;
+  int puppetAge;
  }
  public static void register(){
   ServerLifecycleEvents.SERVER_STARTED.register(server->{
@@ -93,6 +95,7 @@ public final class DreamTether {
   if(age%6==0){Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);for(int k=1;k<10;k++){Vec3 v=from.lerp(to,k/10.0);level.sendParticles(ParticleTypes.END_ROD,v.x,v.y,v.z,1,0,0,0,0);}}
   if(age<12)return Vec3.ZERO;
   s.possessing++;
+  if(s.puppetSource==null||p.distanceToSqr(source)<p.distanceToSqr(s.puppetSource)){s.puppetSource=source;s.puppetAge=age;}
   if(!possessionPull(age)||!p.onGround())return Vec3.ZERO;
   Vec3 delta=source.position().subtract(p.position());double flat=Math.hypot(delta.x,delta.z);
   return flat>2.2?new Vec3(delta.x/flat*.32,0,delta.z/flat*.32):Vec3.ZERO;
@@ -127,7 +130,7 @@ public final class DreamTether {
    sync(p,OracleMod.MARKED,100,Math.min(254,marks.size()-1));
    Session s=session(p);int now=p.tickCount;
    boolean milk=s.rendered&&!p.hasEffect(OracleMod.DREAMBOUND);
-   int prev=s.active+s.possessing;s.active=0;s.possessing=0;Vec3 pull=Vec3.ZERO;
+   int prev=s.active+s.possessing;s.active=0;s.possessing=0;s.puppetSource=null;Vec3 pull=Vec3.ZERO;
    Set<UUID> live=new HashSet<>();
    int longest=0;
    for(var mark:marks){
@@ -144,7 +147,10 @@ public final class DreamTether {
    if(prev==0&&pressure>0)s.windowStart=now;
    if(pressure>0){
     // A common recovery window prevents overlapping sources from removing every opportunity to act.
-    if(stackedRestraint(now-s.windowStart,pressure))push(level,p,pull);
+    if(stackedRestraint(now-s.windowStart,pressure)){
+     if(s.puppetSource!=null)PuppetController.act(level,p,s.puppetSource,s.puppetAge,pressure);
+     else push(level,p,pull);
+    }
     sync(p,OracleMod.DREAMBOUND,Math.max(12,longest),s.form);s.rendered=true;
    }else if(s.rendered){p.removeEffect(OracleMod.DREAMBOUND);s.rendered=false;}
   }

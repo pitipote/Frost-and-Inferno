@@ -14,5 +14,6 @@
   "subtitles.veiled_oracle.opening": "Spectral tether weakens",
   "subtitles.veiled_oracle.release": "Spectral tether breaks",
   "effect.veiled_oracle.wraith_mark": "Wraith Mark",
-  "effect.veiled_oracle.liberated": "Liberation"
+  "effect.veiled_oracle.liberated": "Liberation",
+  "block.veiled_oracle.puppet_rune": "Puppet Rune"
 }

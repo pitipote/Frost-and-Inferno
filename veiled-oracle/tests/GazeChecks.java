@@ -13,6 +13,9 @@ public class GazeChecks {
   check(MIN_DELAY==300&&MAX_DELAY==600);for(int i=0;i<30;i++)check(manifestation(i)==i%3);
   check(POSSESSION_TICKS==60&&POSSESSION_COOLDOWN==400);check(possessionRange(7,true));check(!possessionRange(7.01,true));check(!possessionRange(2,false));for(int i=0;i<80;i++)check(possessionPull(i)==(i>=12&&i<60&&i%6==0));
   for(int n=1;n<40;n++){check(stackedSlow(n,true)<=6);check(stackedSlow(n,false)<=3);int rest=0;for(int t=0;t<100;t++)if(stackedRestraint(t,n))rest++;check(rest>=32&&rest<=64);}
+  for(int t=0;t<80;t++){int action=puppetAction(t);check(action>=0&&action<=2);if(t<12||t>=60)check(action==0);}
+  check(puppetAction(12)==1);check(puppetAction(18)==2);check(puppetAction(36)==1);check(puppetAction(42)==2);
+  for(int n=0;n<40;n++)check(puppetSpeed(n)>=.22&&puppetSpeed(n)<=.38);
   System.out.println("Gaze combat checks passed: "+n);
  }
 }

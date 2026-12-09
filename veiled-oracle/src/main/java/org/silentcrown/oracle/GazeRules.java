@@ -21,5 +21,8 @@ public final class GazeRules {
  public static boolean possessionPull(int age){return age>=12&&age<POSSESSION_TICKS&&age%6==0;}
  public static int stackedSlow(int pressure,boolean restrained){return restrained?Math.min(6,4+Math.max(1,pressure)):Math.min(3,Math.max(1,pressure));}
  public static boolean stackedRestraint(int age,int pressure){return Math.floorMod(age,100)<Math.min(64,32+12*Math.max(0,pressure-1));}
+ // 1 rune interaction, 2 hostile attack; otherwise ordinary movement.
+ public static int puppetAction(int age){if(age<12||age>=POSSESSION_TICKS)return 0;return age%24==12?1:age%24==18?2:0;}
+ public static double puppetSpeed(int pressure){return Math.min(.38,.22+.04*Math.max(0,pressure-1));}
  public static float ease(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
 }
