@@ -152,3 +152,56 @@ def release_art(x,y):
  return (255,219,146,int(min(220,175*ring+135*arc+75*spark)))
 png(Path("gui/release.png"),256,256,release_art)
 png(Path("mob_effect/liberated.png"),18,18,status_icon)
+
+# V0.14: exact cuboid face UV islands, native-resolution pixel clusters.
+# The same UV coordinates are used in OracleModel.java.
+atlas=[[(0,0,0,0) for _ in range(128)] for _ in range(128)]
+def paint_cube(u,v,w,h,d,base,kind):
+ faces=[(u+d,v,w,d,"top"),(u+d+w,v,w,d,"bottom"),
+        (u,v+d,d,h,"side"),(u+d,v+d,w,h,"front"),
+        (u+d+w,v+d,d,h,"side"),(u+2*d+w,v+d,w,h,"back")]
+ for x0,y0,fw,fh,face in faces:
+  for y in range(fh):
+   for x in range(fw):
+    rng=random.Random((x0+x)//2*8191+(y0+y)//2*131)
+    q=rng.choice((-4,0,0,0,4))
+    shade={"top":8,"bottom":-10,"side":-5,"front":0,"back":-3}[face]
+    if kind=="cloth":
+     shade+=-9 if x in (0,fw-1) else 0
+     if x==fw//2 and y>1:shade+=6
+     if y==fh-1:shade-=9
+    c=tuple(max(0,min(255,b+shade+q)) for b in base)
+    if kind=="mask" and face=="front":
+     c=(39,48,57) if y<=5 else (57,69,76)
+     if y in (3,4) and x in (1,2,5,6):c=(151,198,195) if y==3 else (107,157,160)
+     if y==2 and x in (1,2,5,6):c=(25,32,40)
+    if kind=="seal" and face=="front":
+     pattern=[".##.","#..#","#.#.",".##."]
+     c=(140,187,190) if pattern[y][x]=="#" else (49,67,80)
+    atlas[y0+y][x0+x]=c+(255,)
+for u,v,w,h,d,base,kind in [
+ (0,0,8,8,5,(92,113,125),"cloth"),
+ (0,16,10,3,6,(110,127,137),"cloth"),
+ (0,28,8,8,7,(55,67,77),"mask"),
+ (32,0,10,2,10,(100,119,132),"cloth"),
+ (32,14,10,10,2,(74,93,110),"cloth"),
+ (32,27,1,10,8,(82,102,119),"cloth"),
+ (52,27,1,10,8,(82,102,119),"cloth"),
+ (32,47,8,2,8,(73,92,109),"cloth"),
+ (112,0,4,4,1,(66,86,99),"seal"),
+ (0,46,8,5,5,(89,110,126),"cloth"),
+ (0,58,3,5,4,(76,97,116),"cloth"),
+ (16,58,3,3,3,(82,105,121),"cloth"),
+ (80,0,3,6,3,(90,111,125),"cloth"),
+ (80,12,2,3,2,(108,130,140),"cloth"),
+ (96,0,3,6,3,(90,111,125),"cloth"),
+ (96,12,2,3,2,(108,130,140),"cloth")]:
+ paint_cube(u,v,w,h,d,base,kind)
+png(Path("entity/oracle.png"),128,128,lambda x,y:atlas[y][x])
+# Restrained dream vignette, clear center, cool desaturated edge fog.
+def refined_mist(x,y):
+ dx=(x-255.5)/256;dy=(y-255.5)/256;r=math.hypot(dx,dy)
+ e=max(0,min(1,(r-.42)/.76));e=e*e*(3-2*e)
+ cloud=.5+.5*math.sin(4*dx+2*math.cos(3*dy))*math.cos(5*dy-2*dx)
+ return (int(62+16*cloud),int(80+18*cloud),int(99+20*cloud),int(e*(68+30*cloud)))
+png(Path("gui/dream_mist.png"),512,512,refined_mist)

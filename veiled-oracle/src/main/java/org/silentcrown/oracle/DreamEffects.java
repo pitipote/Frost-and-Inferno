@@ -10,9 +10,9 @@ public final class DreamEffects{
   for(var p:level.players()){
    if(!p.isAlive()||p.isCreative()||p.isSpectator())continue;
    var liberation=p.getEffect(OracleMod.LIBERATED);
-   if(liberation!=null&&p.tickCount%3==0){
+   if(liberation!=null&&p.tickCount%5==0){
     double rad=.25+(36-liberation.getDuration())*.085;
-    for(int k=0;k<16;k++){double a=k*Math.PI/8;level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*rad,p.getY()+.25+rad*.35,p.getZ()+Math.sin(a)*rad,1,0,0,0,0);}
+    for(int k=0;k<10;k++){double a=k*Math.PI/5;level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*rad,p.getY()+.25+rad*.35,p.getZ()+Math.sin(a)*rad,1,0,0,0,0);}
    }
    var dream=p.getEffect(OracleMod.DREAMBOUND);
    if(dream==null)continue;
@@ -26,20 +26,20 @@ public final class DreamEffects{
     }
    }
    if(p.tickCount%15==0)p.addEffect(new MobEffectInstance(MobEffects.DARKNESS,40,0,false,false,false));
-   if(p.tickCount%8!=0)continue;
+   if(p.tickCount%14!=0)continue;
    if(form==1){
     for(int k=0;k<3;k++){
      double a=k*Math.PI*2/3+p.tickCount*.008;
      double x=p.getX()+Math.cos(a)*3.2,z=p.getZ()+Math.sin(a)*3.2,y=p.getY()+.8;
-     level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,x,y,z,4,.16,.28,.16,.008);
+     level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,x,y,z,2,.12,.22,.12,.004);
      level.sendParticles(ParticleTypes.END_ROD,x+.17,y+.52,z,1,0,0,0,0);
      level.sendParticles(ParticleTypes.END_ROD,x-.17,y+.52,z,1,0,0,0,0);
     }
    }else if(form==2){
-    level.sendParticles(ParticleTypes.CLOUD,p.getX(),p.getY()+.35,p.getZ(),9,2.4,.22,2.4,.009);
-    level.sendParticles(ParticleTypes.END_ROD,p.getX(),p.getY()+1.3,p.getZ(),6,2.1,.8,2.1,.006);
+    level.sendParticles(ParticleTypes.CLOUD,p.getX(),p.getY()+.35,p.getZ(),4,2.4,.22,2.4,.005);
+    level.sendParticles(ParticleTypes.END_ROD,p.getX(),p.getY()+1.3,p.getZ(),3,2.1,.8,2.1,.003);
    }else{
-    for(int i=0;i<8;i++){double a=i*Math.PI/4+p.tickCount*.025;level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*.75,p.getY()+.3+i*.12,p.getZ()+Math.sin(a)*.75,1,0,0,0,0);}
+    for(int i=0;i<5;i++){double a=i*Math.PI*2/5+p.tickCount*.025;level.sendParticles(ParticleTypes.END_ROD,p.getX()+Math.cos(a)*.75,p.getY()+.3+i*.12,p.getZ()+Math.sin(a)*.75,1,0,0,0,0);}
    }
   }
  });}

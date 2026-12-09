@@ -24,5 +24,7 @@ public final class GazeRules {
  // 1 rune interaction, 2 hostile attack; otherwise ordinary movement.
  public static int puppetAction(int age){if(age<12||age>=POSSESSION_TICKS)return 0;return age%24==12?1:age%24==18?2:0;}
  public static double puppetSpeed(int pressure){return Math.min(.38,.22+.04*Math.max(0,pressure-1));}
+ public static float smoothValue(float current,float target,int ticks){return target+(current-target)*(float)Math.pow(.82,Math.max(0,ticks));}
+ public static double blendedMotion(double current,double desired){return current+(desired-current)*.35;}
  public static float ease(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
 }

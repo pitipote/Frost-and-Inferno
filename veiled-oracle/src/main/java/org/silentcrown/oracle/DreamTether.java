@@ -90,9 +90,9 @@ public final class DreamTether {
   var nearby=level.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(7),e->e.getUUID().equals(sourceId)&&e.isAlive()&&possessionRange(p.distanceTo(e),p.hasLineOfSight(e)));
   if(nearby.isEmpty()){if(active)c.possessStart=now-POSSESSION_TICKS;return Vec3.ZERO;}
   OracleEntity source=nearby.getFirst();
-  if(!active){c.possessStart=now;c.possessNext=now+POSSESSION_TICKS+POSSESSION_COOLDOWN;p.playSound(OracleSounds.TETHER,.8f,1f);}
+  if(!active){c.possessStart=now;c.possessNext=now+POSSESSION_TICKS+POSSESSION_COOLDOWN;p.playSound(OracleSounds.TETHER,.6f,1f);}
   int age=now-c.possessStart;
-  if(age%6==0){Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);for(int k=1;k<10;k++){Vec3 v=from.lerp(to,k/10.0);level.sendParticles(ParticleTypes.END_ROD,v.x,v.y,v.z,1,0,0,0,0);}}
+  if(age%10==0){Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);for(int k=1;k<6;k++){Vec3 v=from.lerp(to,k/6.0);level.sendParticles(ParticleTypes.END_ROD,v.x,v.y,v.z,1,0,0,0,0);}}
   if(age<12)return Vec3.ZERO;
   s.possessing++;
   if(s.puppetSource==null||p.distanceToSqr(source)<p.distanceToSqr(s.puppetSource)){s.puppetSource=source;s.puppetAge=age;}
@@ -137,7 +137,7 @@ public final class DreamTether {
     UUID source=mark.source();live.add(source);
     Clock c=s.clocks.computeIfAbsent(source,k->new Clock(now,delay(p)));
     if(milk&&now-c.start<BURST_TICKS){c.start=now-BURST_TICKS;c.next=now+delay(p);}
-    if(now>=c.next){begin(p,c);p.playSound(OracleSounds.CURSE,.65f,1f);}
+    if(now>=c.next){begin(p,c);p.playSound(OracleSounds.CURSE,.5f,1f);}
     int age=now-c.start;
     if(age>=0&&age<BURST_TICKS){s.active++;int left=BURST_TICKS-age;if(left>longest){longest=left;s.form=manifestation(c.episode-1);}}
     pull=pull.add(localPossession(level,p,source,c,s));

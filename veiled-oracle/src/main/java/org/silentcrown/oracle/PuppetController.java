@@ -31,8 +31,8 @@ public final class PuppetController {
    if(best!=null){
     p.swing(InteractionHand.MAIN_HAND);
     if(p.gameMode.destroyBlock(best)){
-     p.sendOverlayMessage(Component.literal("Puppet spell • shatters a rune"));
-     level.sendParticles(ParticleTypes.END_ROD,best.getX()+.5,best.getY()+.5,best.getZ()+.5,12,.25,.25,.25,.03);
+     
+     level.sendParticles(ParticleTypes.END_ROD,best.getX()+.5,best.getY()+.5,best.getZ()+.5,5,.18,.18,.18,.015);
     }
     return;
    }
@@ -44,24 +44,24 @@ public final class PuppetController {
    }
    if(target!=null){
     p.swing(InteractionHand.MAIN_HAND);p.attack(target);
-    p.sendOverlayMessage(Component.literal("Puppet spell • strikes a hostile creature"));
+    
     return;
    }
   }
   if(!p.onGround()||p.isInWater())return;
   Vec3 gap=source.position().subtract(p.position());double flat=Math.hypot(gap.x,gap.z);
   if(flat<=2.4)return;
-  double speed=puppetSpeed(pressure);
+  double speed=puppetSpeed(pressure)*(.55+.45*ease((age-12)/12f));
   Vec3 step=new Vec3(gap.x/flat*speed,0,gap.z/flat*speed);
   var ahead=p.getBoundingBox().move(step.scale(2));
   boolean clear=level.noCollision(p,ahead),supported=!level.noCollision(p,ahead.move(0,-.55,0));
   Vec3 motion=p.getDeltaMovement();
   if(clear&&supported){
-   p.setDeltaMovement(step.x,motion.y,step.z);
+   p.setDeltaMovement(blendedMotion(motion.x,step.x),motion.y,blendedMotion(motion.z,step.z));
   }else if(!clear&&age%6==0&&level.noCollision(p,ahead.move(0,1.05,0))&&!level.noCollision(p,ahead.move(0,.45,0))&&level.noCollision(p,p.getBoundingBox().move(0,.65,0))){
    // Step-height obstacle only; never jump across an unsupported gap.
    p.setDeltaMovement(step.x,.42,step.z);
-   p.sendOverlayMessage(Component.literal("Puppet spell • vaults an obstacle"));
+   
   }else return;
   p.connection.send(new ClientboundSetEntityMotionPacket(p));
  }

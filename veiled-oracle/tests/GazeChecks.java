@@ -16,6 +16,9 @@ public class GazeChecks {
   for(int t=0;t<80;t++){int action=puppetAction(t);check(action>=0&&action<=2);if(t<12||t>=60)check(action==0);}
   check(puppetAction(12)==1);check(puppetAction(18)==2);check(puppetAction(36)==1);check(puppetAction(42)==2);
   for(int n=0;n<40;n++)check(puppetSpeed(n)>=.22&&puppetSpeed(n)<=.38);
+  check(smoothValue(0,1,0)==0);check(smoothValue(1,0,0)==1);
+  for(int t=1;t<100;t++){check(smoothValue(0,1,t)>=smoothValue(0,1,t-1));check(smoothValue(1,0,t)<=smoothValue(1,0,t-1));}
+  check(blendedMotion(0,.3)>0&&blendedMotion(0,.3)<.3);
   System.out.println("Gaze combat checks passed: "+n);
  }
 }
