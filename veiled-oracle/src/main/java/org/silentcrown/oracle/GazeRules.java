@@ -29,5 +29,15 @@ public final class GazeRules {
  public static double puppetSpeed(int pressure){return Math.min(.38,.22+.04*Math.max(0,pressure-1));}
  public static float smoothValue(float current,float target,int ticks){return target+(current-target)*(float)Math.pow(.82,Math.max(0,ticks));}
  public static double blendedMotion(double current,double desired){return current+(desired-current)*.35;}
+ public static final int REMOTE_TICKS=200,REMOTE_RECOVERY=200;
+ // 1 rune, 2 hostile attack, 3 jump, 4 hotbar selection, 5 bounded step.
+ public static int remoteAction(int age){
+  if(age<8||age>=REMOTE_TICKS-8)return 0;
+  if(age==12||age==112)return 4;
+  if(age==50||age==150)return 3;
+  if(age==36||age==96||age==156)return 2;
+  if(age==64||age==128||age==180)return 1;
+  return age%4==0?5:0;
+ }
  public static float ease(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
 }

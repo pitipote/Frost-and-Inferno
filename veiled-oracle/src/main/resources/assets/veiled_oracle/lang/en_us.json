@@ -18,5 +18,6 @@
   "block.veiled_oracle.puppet_rune": "Puppet Rune",
   "effect.veiled_oracle.possessed": "Possessed",
   "effect.veiled_oracle.runic_snare": "Runic Snare",
-  "effect.veiled_oracle.echo_veil": "Echo Veil"
+  "effect.veiled_oracle.echo_veil": "Echo Veil",
+  "effect.veiled_oracle.dream_puppet": "Dream Possession"
 }

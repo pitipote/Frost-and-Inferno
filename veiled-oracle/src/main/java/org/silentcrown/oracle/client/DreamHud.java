@@ -27,7 +27,8 @@ public final class DreamHud {
   var dream=p.getEffect(OracleMod.DREAMBOUND);var daze=p.getEffect(OracleMod.DAZED);
   var mark=p.getEffect(OracleMod.MARKED);
   var liberated=p.getEffect(OracleMod.LIBERATED);
-  if(dream==null&&daze==null&&mark==null&&liberated==null&&smoothed<.005f)return;
+  var puppet=p.getEffect(OracleMod.DREAM_PUPPET);
+  if(dream==null&&daze==null&&mark==null&&liberated==null&&puppet==null&&smoothed<.005f)return;
   int w=g.guiWidth(),h=g.guiHeight();
   if(liberated!=null){
    double t=1-Math.min(1,liberated.getDuration()/36.0);
@@ -35,14 +36,15 @@ public final class DreamHud {
    int size=(int)(Math.min(w,h)*(.8+.4*ease((float)t)*(mc.options.screenEffectScale().get())));
    g.blit(RenderPipelines.GUI_TEXTURED,RELEASE,(w-size)/2,(h-size)/2,0f,0f,size,size,256,256,256,256,tint(opacity));
   }
-  float target=dream!=null?.74f:(daze!=null?.22f+.07f*daze.getAmplifier():(mark!=null?.16f:0f));
+  float target=puppet!=null?.85f:dream!=null?.74f:(daze!=null?.22f+.07f*daze.getAmplifier():(mark!=null?.16f:0f));
   // Advance on game ticks, not the display frame rate.
   int dt=Math.max(0,Math.min(20,p.tickCount-lastTick));lastTick=p.tickCount;
   smoothed=smoothValue(smoothed,target,dt);
   double amount=smoothed;
   if(amount<.005)return;
   g.blit(RenderPipelines.GUI_TEXTURED,MIST,0,0,0f,0f,w,h,512,512,512,512,tint(amount));
-  if(mark!=null)g.blit(RenderPipelines.GUI_TEXTURED,FRAME,0,0,0f,0f,w,h,512,512,512,512,tint(.18));
+  if(puppet!=null)g.blit(RenderPipelines.GUI_TEXTURED,FRAME,0,0,0f,0f,w,h,512,512,512,512,tint(.35*amount));
+  if(mark!=null&&puppet==null)g.blit(RenderPipelines.GUI_TEXTURED,FRAME,0,0,0f,0f,w,h,512,512,512,512,tint(.18));
 
  }
 }

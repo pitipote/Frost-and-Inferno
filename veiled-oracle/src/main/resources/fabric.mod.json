@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "veiled_oracle",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "name": "Silent Crown: The Veiled Oracle",
   "environment": "*",
   "entrypoints": {

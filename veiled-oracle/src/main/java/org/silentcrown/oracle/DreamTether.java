@@ -59,14 +59,14 @@ public final class DreamTether {
   if(s.lastTick>p.tickCount){s=new Session();sessions.put(id,s);}
   s.lastTick=p.tickCount;return s;
  }
- private static void begin(ServerPlayer p,Clock c){
-  c.start=p.tickCount;c.next=c.start+BURST_TICKS+delay(p);c.episode++;
+ private static void begin(ServerPlayer p,UUID source,Clock c){
+  c.start=p.tickCount;c.next=c.start+BURST_TICKS+delay(p);c.episode++;RemotePuppet.start(p,source);
  }
  public static void bind(ServerPlayer p,OracleEntity source){
   if(bound(p,source.getUUID())||recovering(p)||p.isCreative()||p.isSpectator())return;
   if(!store.put(p.getUUID(),new MarkStore.Mark(source.getUUID(),apples(p),enchanted(p))))return;
   source.setPersistenceRequired();dirty=true;save();
-  Session s=session(p);Clock c=new Clock(p.tickCount,delay(p));s.clocks.put(source.getUUID(),c);begin(p,c);
+  Session s=session(p);Clock c=new Clock(p.tickCount,delay(p));s.clocks.put(source.getUUID(),c);begin(p,source.getUUID(),c);
   p.playSound(OracleSounds.CURSE,.9f,1f);
   p.sendOverlayMessage(Component.literal("Wraith marks: "+store.get(p.getUUID()).size()+" — golden apple breaks all marks"));
  }
@@ -84,6 +84,7 @@ public final class DreamTether {
  private static void clear(ServerLevel level,ServerPlayer p){
   UUID id=p.getUUID();sessions.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
   p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);p.removeEffect(OracleMod.POSSESSED);p.removeEffect(OracleMod.RUNIC_SNARE);p.removeEffect(OracleMod.ECHO_VEIL);
+  RemotePuppet.end(p,false);
   releaseVisual(level,p,true);
  }
  private static Vec3 localPossession(ServerLevel level,ServerPlayer p,UUID sourceId,Clock c,Session s){
@@ -139,7 +140,7 @@ public final class DreamTether {
     UUID source=mark.source();live.add(source);
     Clock c=s.clocks.computeIfAbsent(source,k->new Clock(now,delay(p)));
     if(milk&&now-c.start<BURST_TICKS){c.start=now-BURST_TICKS;c.next=now+delay(p);}
-    if(now>=c.next){begin(p,c);p.playSound(OracleSounds.CURSE,.5f,1f);}
+    if(now>=c.next){begin(p,source,c);p.playSound(OracleSounds.CURSE,.5f,1f);}
     int age=now-c.start;
     if(age>=0&&age<BURST_TICKS){s.active++;int left=BURST_TICKS-age;if(left>longest){longest=left;s.form=manifestation(c.episode-1);}}
     pull=pull.add(localPossession(level,p,source,c,s));
@@ -149,7 +150,7 @@ public final class DreamTether {
    // The local action clock is independent of the remote dream cycle.
    if(s.puppetSource!=null){
     var effect=p.getEffect(OracleMod.POSSESSED);
-    if(effect==null||effect.getAmplifier()==0){
+    if(!RemotePuppet.running(p)&&(effect==null||effect.getAmplifier()==0)){
      sync(p,OracleMod.POSSESSED,12,0);
      PuppetController.act(level,p,s.puppetSource,s.puppetAge,pressure,false);
     }

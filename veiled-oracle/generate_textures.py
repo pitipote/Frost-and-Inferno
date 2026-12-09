@@ -226,3 +226,6 @@ def echo_icon(x,y):
  return (0,0,0,0)
 png(Path("mob_effect/runic_snare.png"),18,18,snare_icon)
 png(Path("mob_effect/echo_veil.png"),18,18,echo_icon)
+
+# Dream puppet uses the same linked rune motif.
+png(Path("mob_effect/dream_puppet.png"),18,18,possessed_icon)

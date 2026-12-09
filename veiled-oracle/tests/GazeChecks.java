@@ -28,6 +28,9 @@ public class GazeChecks {
    check(mine==2&&attack==2&&steps==44);
   }
   check(!puppetWindow(11)&&puppetWindow(12)&&puppetWindow(59)&&!puppetWindow(60));
+  int[] counts=new int[6];for(int t=-10;t<220;t++){int action=remoteAction(t);check(action>=0&&action<=5);if(t<8||t>=192)check(action==0);counts[action]++;}
+  check(REMOTE_TICKS==200&&REMOTE_RECOVERY==200);
+  check(counts[1]==3&&counts[2]==3&&counts[3]==2&&counts[4]==2&&counts[5]>30);
   System.out.println("Gaze combat checks passed: "+n);
  }
 }
