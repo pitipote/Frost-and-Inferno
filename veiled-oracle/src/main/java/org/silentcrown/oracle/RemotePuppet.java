@@ -96,7 +96,8 @@ public final class RemotePuppet {
   int slot=swordSlot(p);if(slot<0){emptyHand(p);return false;}
   select(p,slot);
   // One vanilla, recoverable dropped sword per episode. Never drop armor, bags or cure items.
-  boolean dropped=p.drop(false);
+  p.drop(false);
+  boolean dropped=!p.getInventory().getItem(slot).is(ItemTags.SWORDS);
   emptyHand(p);
   return dropped;
  }
@@ -114,7 +115,7 @@ public final class RemotePuppet {
  private static int category(Mob m,ServerPlayer p){
   // Neutral retaliation is more valuable to the Wraith than harmless livestock.
   if(m instanceof OracleEntity)return -1;
-  if(m instanceof TamableAnimal pet&&pet.isTame())return p.getUUID().equals(pet.getOwnerUUID())?2:-1;
+  if(m instanceof TamableAnimal pet&&pet.isTame())return pet.isOwnedBy(p)?2:-1;
   if(m instanceof NeutralMob)return 4;
   if(m instanceof Monster)return 3;
   if(m instanceof Animal)return 1;
