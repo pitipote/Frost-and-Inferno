@@ -26,7 +26,7 @@ public final class SovereignEntity extends Monster {
  private static final EntityDataAccessor<Integer> ACTION=SynchedEntityData.defineId(SovereignEntity.class,EntityDataSerializers.INT);
  private static final EntityDataAccessor<Integer> ELAPSED=SynchedEntityData.defineId(SovereignEntity.class,EntityDataSerializers.INT);
  private static final EntityDataAccessor<Integer> PHASE=SynchedEntityData.defineId(SovereignEntity.class,EntityDataSerializers.INT);
- private final ServerBossEvent bar=new ServerBossEvent(Component.literal("Vharok • The Crownless Sovereign"),BossEvent.BossBarColor.PURPLE,BossEvent.BossBarOverlay.PROGRESS);
+ private final ServerBossEvent bar=new ServerBossEvent(UUID.randomUUID(),Component.literal("Vharok • The Crownless Sovereign"),BossEvent.BossBarColor.PURPLE,BossEvent.BossBarOverlay.PROGRESS);
  private final Set<UUID> hitPlayers=new HashSet<>();
  private final List<Vec3> marks=new ArrayList<>();
  private int cooldown=24,last=IDLE,phase=1;
@@ -45,7 +45,7 @@ public final class SovereignEntity extends Monster {
  @Override public void die(DamageSource source){super.die(source);bar.removeAllPlayers();}
  @Override public boolean removeWhenFarAway(double distance){return false;}
  private List<Player> players(ServerLevel s,double radius){return s.getEntitiesOfClass(Player.class,getBoundingBox().inflate(radius,8,radius),p->p.isAlive()&&!p.isCreative()&&!p.isSpectator()&&p.distanceToSqr(this)<=radius*radius+64);}
- private void tell(ServerLevel s,String message){for(Player p:players(s,40))p.displayClientMessage(Component.literal(message),true);}
+ private void tell(ServerLevel s,String message){for(Player p:players(s,40))p.sendOverlayMessage(Component.literal(message));}
  private void aim(LivingEntity target){
   if(target==null)return;double dx=target.getX()-getX(),dz=target.getZ()-getZ(),d=Math.hypot(dx,dz);
   if(d>.001){fx=dx/d;fz=dz/d;float yaw=(float)Math.toDegrees(Math.atan2(-fx,fz));setYRot(yaw);yBodyRot=yaw;yHeadRot=yaw;}
@@ -110,7 +110,7 @@ public final class SovereignEntity extends Monster {
   for(int i=1;i<=17;i++){for(int sign:new int[]{-1,1})point(s,type,ox+fx*i+sign*fz*1.65,oy+.16,oz+fz*i-sign*fx*1.65);}
  }
  private void debris(ServerLevel s,double x,double z,int n,double spread){s.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK,Blocks.DEEPSLATE.defaultBlockState()),x,oy+.3,z,n,spread,.35,spread,.16);}
- private void boom(){playSound(SoundEvents.GENERIC_EXPLODE,1.8f,.55f);playSound(SoundEvents.IRON_GOLEM_ATTACK,2,.55f);}
+ private void boom(){playSound(SoundEvents.GENERIC_EXPLODE.value(),1.8f,.55f);playSound(SoundEvents.IRON_GOLEM_ATTACK,2,.55f);}
  private void cleave(ServerLevel s,double xdir,double zdir,float damage){
   boom();arc(s,xdir,zdir,5.7,ParticleTypes.SOUL_FIRE_FLAME);debris(s,ox+xdir*3,oz+zdir*3,50,1.8);
   for(Player p:players(s,8))if(Math.abs(p.getY()-oy)<3&&insideArc(p.getX()-ox,p.getZ()-oz,xdir,zdir,5.9,.45))damage(s,p,damage,1.2);

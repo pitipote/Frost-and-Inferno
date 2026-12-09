@@ -12,16 +12,16 @@ public final class CrownRitual {
    if(player.isSpectator()||!player.getItemInHand(hand).is(SentinelMod.ANCIENT_KEY)||!world.getBlockState(hit.getBlockPos()).is(Blocks.CHISELED_DEEPSLATE))return InteractionResult.PASS;
    if(!(world instanceof ServerLevel server))return InteractionResult.SUCCESS;
    var stack=player.getItemInHand(hand);
-   if(stack.getCount()<3){player.displayClientMessage(Component.literal("The throne demands three Ancient Keys."),true);return InteractionResult.SUCCESS;}
+   if(stack.getCount()<3){player.sendOverlayMessage(Component.literal("The throne demands three Ancient Keys."));return InteractionResult.SUCCESS;}
    BlockPos pos=hit.getBlockPos().above();
-   if(!server.getEntitiesOfClass(SovereignEntity.class,player.getBoundingBox().inflate(64),e->e.isAlive()).isEmpty()){player.displayClientMessage(Component.literal("A Sovereign already walks these halls."),true);return InteractionResult.SUCCESS;}
+   if(!server.getEntitiesOfClass(SovereignEntity.class,player.getBoundingBox().inflate(64),e->e.isAlive()).isEmpty()){player.sendOverlayMessage(Component.literal("A Sovereign already walks these halls."));return InteractionResult.SUCCESS;}
    SovereignEntity boss=SentinelMod.BOSS.create(server,EntitySpawnReason.TRIGGERED);
    if(boss==null)return InteractionResult.SUCCESS;
    boss.setPos(pos.getX()+.5,pos.getY(),pos.getZ()+.5);
-   if(!server.noCollision(boss)){player.displayClientMessage(Component.literal("The Sovereign needs a clear chamber above the altar."),true);return InteractionResult.SUCCESS;}
+   if(!server.noCollision(boss)){player.sendOverlayMessage(Component.literal("The Sovereign needs a clear chamber above the altar."));return InteractionResult.SUCCESS;}
    if(server.addFreshEntity(boss)){
     if(!player.isCreative())stack.shrink(3);
-    player.displayClientMessage(Component.literal("The mountain remembers its king."),false);
+    player.sendSystemMessage(Component.literal("The mountain remembers its king."));
    }
    return InteractionResult.SUCCESS;
   });
