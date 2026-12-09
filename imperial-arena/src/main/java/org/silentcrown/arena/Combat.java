@@ -1,8 +1,9 @@
 package org.silentcrown.arena;
 public final class Combat {
- public static final int IDLE=0,INTRO=1,SWEEP=2,THRUST=3,RAIN=4,QUAKE=5,DUEL=6,TRANSITION=7,CHARGE=8;
+ public static final int IDLE=0,INTRO=1,SWEEP=2,THRUST=3,RAIN=4,QUAKE=5,DUEL=6,TRANSITION=7,CHARGE=8,GUARD=9,STAGGER=10,COUNTER=11;
  public static int phase(float health){return health>.65f?1:health>.30f?2:3;}
- public static int duration(int a,int p){return switch(a){case INTRO->85;case TRANSITION->65;case SWEEP->43;case THRUST->48;case RAIN->70;case QUAKE->64;case DUEL->66;case CHARGE->50;default->1;};}
+ public static int duration(int a,int p){return switch(a){case INTRO->85;case TRANSITION->65;case SWEEP->43;case THRUST->48;case RAIN->70;case QUAKE->64;case DUEL->66;case CHARGE->50;case GUARD->48;case STAGGER->42;case COUNTER->38;default->1;};}
+ public static boolean exposed(int action,int elapsed){return action==STAGGER||action==QUAKE&&elapsed>=50||action==THRUST&&elapsed>=32||action==DUEL&&elapsed>=52||action==CHARGE&&elapsed>=36;}
  public static int recovery(int p){return p==1?18:p==2?12:7;}
  public static int choose(int phase,double d,int last,int roll){
   int[] pool=d<5?(phase==1?new int[]{SWEEP,THRUST,QUAKE}:new int[]{DUEL,SWEEP,QUAKE,CHARGE}):d>15?new int[]{RAIN,THRUST,CHARGE}:new int[]{THRUST,RAIN,CHARGE,QUAKE};

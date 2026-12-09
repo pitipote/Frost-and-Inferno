@@ -11,6 +11,7 @@ public class Checks{
   for(int p=1;p<=3;p++)for(int last=2;last<=8;last++)for(int roll=0;roll<100;roll++)for(double d:new double[]{2,8,20}){check(choose(p,d,last,roll)!=last);check(duration(choose(p,d,last,roll),p)>20);}
   check(arc(0,5,0,1,6,.26)&&!arc(0,-5,0,1,6,.26));check(lane(1,24,0,1,25,1.35)&&!lane(2,24,0,1,25,1.35));
   check(shock(6.5,0,32)&&!shock(6.5,1.1,32));check(circle(2,1,2.7)&&!circle(3,0,2.7));
+  check(exposed(STAGGER,0)&&exposed(DUEL,52)&&!exposed(DUEL,50));check(duration(GUARD,1)==48&&duration(COUNTER,1)==38);
   System.out.println("Arena blocks: "+cells.size()+"; checks passed: "+n);
  }
 }

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "imperial-arena-test",
+  "version": "1.0.0",
+  "name": "Aurelian runtime checks",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "org.silentcrown.arena.test.ChampionGameTest"
+    ]
+  },
+  "depends": {
+    "imperial_arena": "*"
+  }
+}

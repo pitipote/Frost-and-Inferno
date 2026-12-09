@@ -25,7 +25,7 @@ public final class Champion extends Monster{
  private static final ResourceKey<DamageType> IMPERIAL=ResourceKey.create(Registries.DAMAGE_TYPE,ArenaMod.id("imperial_judgment"));
  private final ServerBossEvent bar=new ServerBossEvent(UUID.randomUUID(),Component.literal("Aurelian — The Last Imperator"),BossEvent.BossBarColor.YELLOW,BossEvent.BossBarOverlay.PROGRESS);
  private final Set<UUID> hit=new HashSet<>();private final List<Vec3> marks=new ArrayList<>();
- private int stage=1,last=IDLE,cd=18,count;private double fx=0,fz=1,ox,oy,oz;
+ private int stage=1,last=IDLE,cd=18,count,guardCharge,guardCooldown;private boolean landed;private double fx=0,fz=1,ox,oy,oz;
  private Vec3 home;private boolean announced;
  public Champion(EntityType<? extends Champion> t,Level l){super(t,l);setPersistenceRequired();xpReward=350;}
  public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,380).add(Attributes.ARMOR,15).add(Attributes.ARMOR_TOUGHNESS,6).add(Attributes.MOVEMENT_SPEED,.32).add(Attributes.ATTACK_DAMAGE,20).add(Attributes.FOLLOW_RANGE,64).add(Attributes.KNOCKBACK_RESISTANCE,1);}
@@ -40,18 +40,21 @@ public final class Champion extends Monster{
  private void tell(ServerLevel s,String message){for(Player p:players(s,60))p.sendOverlayMessage(Component.literal(message));}
  private void aim(LivingEntity p){if(p==null)return;double dx=p.getX()-getX(),dz=p.getZ()-getZ(),d=Math.hypot(dx,dz);if(d>.01){fx=dx/d;fz=dz/d;face();}}
  private void face(){float y=(float)Math.toDegrees(Math.atan2(-fx,fz));setYRot(y);yBodyRot=y;yHeadRot=y;}
- private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);hit.clear();marks.clear();ox=getX();oy=getY();oz=getZ();}
+ private void begin(int a){entityData.set(ACTION,a);entityData.set(TIME,0);hit.clear();marks.clear();landed=false;guardCharge=0;ox=getX();oy=getY();oz=getZ();}
  @Override public void tick(){
   super.tick();if(!(level() instanceof ServerLevel s)||!isAlive())return;
   if(home==null)home=position();if(!announced){announced=true;begin(INTRO);tell(s,"AURELIAN — THE LAST IMPERATOR");}
-  bar.setProgress(getHealth()/getMaxHealth());if(cd>0)cd--;
+  bar.setProgress(getHealth()/getMaxHealth());if(cd>0)cd--;if(guardCooldown>0)guardCooldown--;
   if(action()!=INTRO&&action()!=TRANSITION&&stage<phase(getHealth()/getMaxHealth())){
    stage++;entityData.set(PHASE,stage);begin(TRANSITION);bar.setName(Component.literal(stage==2?"Aurelian — The Broken Standard":"Aurelian — The Final Triumph"));bar.setColor(stage==2?BossEvent.BossBarColor.RED:BossEvent.BossBarColor.PURPLE);tell(s,stage==2?"II — THE BROKEN STANDARD":"III — THE FINAL TRIUMPH");playSound(ArenaSounds.FRACTURE,2.4f,1);
   }
   if(action()!=IDLE){
    getNavigation().stop();Vec3 v=getDeltaMovement();setDeltaMovement(0,v.y,0);face();
    int t=elapsed()+1;entityData.set(TIME,t);perform(s,action(),t);
-   if(t>=duration(action(),stage)){if(action()!=INTRO&&action()!=TRANSITION)last=action();begin(IDLE);cd=recovery(stage);}
+   if(t>=duration(action(),stage)){int finished=action();if(finished!=INTRO&&finished!=TRANSITION&&finished!=STAGGER)last=finished;
+    if((finished==DUEL||finished==CHARGE||finished==COUNTER)&&!landed){begin(STAGGER);tell(s,"Aurelian is exposed!");playSound(ArenaSounds.FRACTURE,1,.75f);}
+    else{begin(IDLE);cd=recovery(stage);}
+   }
    return;
   }
   LivingEntity target=getTarget();
@@ -59,12 +62,14 @@ public final class Champion extends Monster{
   double d=distanceTo(target);aim(target);getLookControl().setLookAt(target,30,30);
   if(d>22||!getSensing().hasLineOfSight(target)||cd>0&&d>4.5){if(tickCount%5==0)getNavigation().moveTo(target,stage==3?1.4:1.15);if(d>32||!getSensing().hasLineOfSight(target))return;}else getNavigation().stop();
   if(cd>0)return;
-  int a=choose(stage,d,last,getRandom().nextInt(1000));if(count++%5==4&&stage>1&&last!=DUEL)a=DUEL;
+  int a=choose(stage,d,last,getRandom().nextInt(1000));
+  if(stage==1&&d<7&&guardCooldown==0&&last!=GUARD&&count%4==2){a=GUARD;guardCooldown=180;}
+  if(stage>1&&count%4==3&&last!=DUEL)a=DUEL;count++;
   begin(a);aim(target);
   if(a==RAIN){for(Player p:players(s,32)){if(marks.size()>=4)break;marks.add(p.position());}
    if(marks.isEmpty())marks.add(target.position());
    Vec3 v=target.position();marks.add(v.add(fz*3.4,0,-fx*3.4));marks.add(v.add(-fz*3.4,0,fx*3.4));if(stage==3)marks.add(v.add(fx*4,0,fz*4));}
-  tell(s,switch(a){case SWEEP->"GLADIUS — sweeping cut";case THRUST->"PILUM — dodge the spear lane";case RAIN->"LEGION VOLLEY — leave the marked circles";case QUAKE->"EARTHBREAKER — jump the shockwave";case DUEL->"LAST STAND — two cuts, then thrust";case CHARGE->"IMPERIAL CHARGE — sidestep";default->"";});
+  tell(s,switch(a){case SWEEP->"GLADIUS — sweeping cut";case THRUST->"PILUM — dodge the spear lane";case RAIN->"LEGION VOLLEY — leave the marked circles";case QUAKE->"EARTHBREAKER — jump the shockwave";case DUEL->"LAST STAND — two cuts, then thrust";case CHARGE->"IMPERIAL CHARGE — sidestep";case GUARD->"Imperial guard — circle behind him";default->"";});
   playSound(ArenaSounds.TELL,1.8f,1);
  }
  private void point(ServerLevel s,SimpleParticleType type,double x,double y,double z){s.sendParticles(type,x,y,z,1,0,0,0,0);}
@@ -75,7 +80,7 @@ public final class Champion extends Monster{
  private void damage(ServerLevel s,Player p,float n,boolean piercing){
   if(!p.hasLineOfSight(this)||!hit.add(p.getUUID()))return;
   DamageSource source=piercing?new DamageSource(s.registryAccess().lookupOrThrow(Registries.DAMAGE_TYPE).getOrThrow(IMPERIAL),this):damageSources().mobAttack(this);
-  if(p.hurtServer(s,source,n*scale(stage)))p.knockback(.75,ox-p.getX(),oz-p.getZ());
+  if(p.hurtServer(s,source,n*scale(stage))){landed=true;p.knockback(.75,ox-p.getX(),oz-p.getZ());}
  }
  private void sweep(ServerLevel s,double dx,double dz,float n){
   hit.clear();impact(s,position());arcVisual(s,dx,dz,ParticleTypes.FLAME);
@@ -91,6 +96,15 @@ public final class Champion extends Monster{
    if(t==1&&a==INTRO)playSound(ArenaSounds.AWAKEN,2,1);
    if(t%6==0)ringAt(s,center,2+t*.11,ParticleTypes.END_ROD,36);
    if(t==42||t==72)impact(s,center);
+  }else if(a==GUARD){
+   if(t==10)playSound(ArenaSounds.CHARGE,1.2f,.75f);
+   if(t>=12&&t<=36&&t%8==0)arcVisual(s,fx,fz,ParticleTypes.END_ROD);
+   if(t>=12&&guardCharge>=2){begin(COUNTER);tell(s,"Counterattack — dodge!");}
+  }else if(a==COUNTER){
+   if(t<15&&t%3==0)arcVisual(s,fx,fz,ParticleTypes.END_ROD);
+   if(t==15)sweep(s,fx,fz,34);
+  }else if(a==STAGGER){
+   if(t%12==0)s.sendParticles(ParticleTypes.CLOUD,getX(),getY()+1.8,getZ(),5,.3,.3,.3,.01);
   }else if(a==SWEEP){
    if(t<22&&t%4==0)arcVisual(s,fx,fz,ParticleTypes.END_ROD);
    if(t==22)sweep(s,fx,fz,29);
@@ -113,7 +127,7 @@ public final class Champion extends Monster{
    if(t<18&&t%4==0)arcVisual(s,fx,fz,ParticleTypes.END_ROD);
    if(t>18&&t<34&&t%4==0)arcVisual(s,-fx,-fz,ParticleTypes.END_ROD);
    if(t>34&&t<50&&t%4==0)laneVisual(s,ParticleTypes.END_ROD,25);
-   if(t==18)sweep(s,fx,fz,24);if(t==34)sweep(s,-fx,-fz,24);if(t==50)thrust(s,25);
+   if(t==18)sweep(s,fx,fz,24);if(t==34)sweep(s,-fx,-fz,24);if(t==38)aim(getTarget());if(t==50)thrust(s,25);
   }else if(a==CHARGE){
    if(t<20&&t%4==0)laneVisual(s,ParticleTypes.END_ROD,12);
    if(t==20)playSound(ArenaSounds.CHARGE,2,1);
@@ -128,7 +142,8 @@ public final class Champion extends Monster{
  @Override public boolean hurtServer(ServerLevel s,DamageSource source,float amount){
   if((action()==INTRO||action()==TRANSITION)&&source.getEntity()!=null)return false;
   // The intact shield resists frontal attacks, exposing rear and recovery windows.
-  if(stage==1&&action()!=IDLE&&source.getEntity()!=null){Vec3 d=source.getEntity().position().subtract(position());double len=Math.hypot(d.x,d.z);if(len>.01&&(d.x*fx+d.z*fz)/len>.5)amount*=.55f;}
+  if(exposed(action(),elapsed()))amount*=1.35f;
+  else if(stage==1&&source.getEntity()!=null){Vec3 d=source.getEntity().position().subtract(position());double len=Math.hypot(d.x,d.z);if(len>.01&&(d.x*fx+d.z*fz)/len>.5){if(action()==GUARD&&elapsed()>=10&&elapsed()<=36){guardCharge++;playSound(ArenaSounds.TELL,.8f,.65f);amount*=.15f;}else if(action()!=IDLE)amount*=.65f;}}
   return super.hurtServer(s,source,amount);
  }
  @Override protected void addAdditionalSaveData(ValueOutput out){super.addAdditionalSaveData(out);out.putInt("phase",stage);out.putInt("awakened",announced?1:0);}

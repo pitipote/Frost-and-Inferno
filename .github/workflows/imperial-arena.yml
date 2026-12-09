@@ -20,6 +20,7 @@ jobs:
       - working-directory: imperial-arena
         run: |
           python3 generate_assets.py
+          python3 generate_rig.py
           mkdir -p /tmp/arena-checks
           javac -d /tmp/arena-checks src/main/java/org/silentcrown/arena/ArenaPlan.java src/main/java/org/silentcrown/arena/Combat.java tests/Checks.java
           java -cp /tmp/arena-checks Checks
@@ -29,3 +30,15 @@ jobs:
           name: imperial-arena-jar
           path: imperial-arena/build/libs/*.jar
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aurelian-model
+          path: |
+            imperial-arena/art/aurelian.bbmodel
+            imperial-arena/art/aurelian_rig.json
+      - name: Minecraft runtime smoke test
+        timeout-minutes: 8
+        working-directory: imperial-arena
+        run: |
+          command -v xvfb-run >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq xvfb)
+          ALSOFT_DRIVERS=null xvfb-run -a gradle --no-daemon runClientGameTest
