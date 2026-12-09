@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "veiled-oracle-test",
+  "version": "1.0.0",
+  "name": "Veiled Oracle integration checks",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "org.silentcrown.oracle.test.PossessionGameTest"
+    ]
+  },
+  "depends": {
+    "veiled_oracle": "*"
+  }
+}

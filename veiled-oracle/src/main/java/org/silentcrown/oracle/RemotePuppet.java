@@ -26,6 +26,11 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.Commands;
 import static org.silentcrown.oracle.GazeRules.*;
 /** A short, server-directed combat status. No client input interception, camera takeover,
  * player attacks, forced consumption, container transfers or arbitrary mining. */
@@ -34,14 +39,14 @@ public final class RemotePuppet {
  private static final Map<UUID,Episode> active=new HashMap<>();
  private static final Map<UUID,Long> cooldown=new HashMap<>();
  private static final class Episode {
-  final UUID source;final ServerLevel level;final int start,slot;final Vec3 origin;final boolean test;
+  final UUID source;final ServerLevel level;final long start;final int slot;final Vec3 origin;final boolean test;
   final Set<UUID> provoked=new HashSet<>();
   boolean disarmed;
   int steps,strikes;boolean defensive;
   Mob target;
   int nextAttack,nextPlan;
   Episode(ServerPlayer p,ServerLevel l,UUID source,boolean test){
-   this.source=source;this.test=test;level=l;start=p.tickCount;slot=p.getInventory().getSelectedSlot();
+   this.source=source;this.test=test;level=l;start=l.getGameTime();slot=p.getInventory().getSelectedSlot();
    origin=p.position();nextPlan=0;nextAttack=20;
   }
  }
@@ -50,6 +55,15 @@ public final class RemotePuppet {
   ServerLifecycleEvents.SERVER_STOPPING.register(s->{for(var p:s.getPlayerList().getPlayers())end(p,false);active.clear();cooldown.clear();});
   ServerPlayConnectionEvents.DISCONNECT.register((handler,server)->{end(handler.player,false);cooldown.remove(handler.player.getUUID());});
   ServerTickEvents.END_LEVEL_TICK.register(RemotePuppet::tick);
+  CommandRegistrationCallback.EVENT.register((dispatcher,registry,environment)->dispatcher.register(Commands.literal("wraith_test").executes(ctx->{
+   ServerPlayer p=ctx.getSource().getPlayerOrException();
+   if(!eligible(p)){p.sendSystemMessage(Component.literal("[Wraith 0.21] Test requires Survival or Adventure, not riding."));return 0;}
+   end(p,false);
+   Episode e=new Episode(p,p.level(),null,true);active.put(p.getUUID(),e);
+   p.addEffect(new MobEffectInstance(OracleMod.DREAM_PUPPET,REMOTE_TICKS,1,false,false,true));
+   p.sendSystemMessage(Component.literal("[Wraith 0.21] Started actual controller for 200 world ticks."));
+   return 1;
+  })));
   // Only game combat/block interactions are restricted. Item use (including cure),
   // inventory inspection, camera, chat, pause and exit retain their normal behaviour.
   AttackEntityCallback.EVENT.register((player,world,hand,entity,hit)->player.hasEffect(OracleMod.DREAM_PUPPET)?InteractionResult.FAIL:InteractionResult.PASS);
@@ -94,15 +108,21 @@ public final class RemotePuppet {
   for(int i=0;i<9;i++){var stack=p.getInventory().getItem(i);if(!stack.is(ItemTags.SWORDS)&&!stack.is(ItemTags.AXES)){select(p,i);return;}}
  }
  private static boolean disarm(ServerLevel l,ServerPlayer p,Episode e){
-  if(e.disarmed||!p.onGround()||!walkable(l,p,p.position()))return false;
-  e.disarmed=true;
-  int slot=swordSlot(p);if(slot<0){emptyHand(p);return false;}
-  select(p,slot);
-  // One vanilla, recoverable dropped sword per episode. Never drop armor, bags or cure items.
-  p.drop(false);
-  boolean dropped=!p.getInventory().getItem(slot).is(ItemTags.SWORDS);
+  if(e.disarmed)return false;
+  // Inventory actions do not depend on collision with mobs or grounded movement.
+  if(p.isInWater()||!l.getFluidState(p.blockPosition()).isEmpty()||!l.getFluidState(p.blockPosition().below()).isEmpty())return false;
+  int slot=swordSlot(p);if(slot<0){e.disarmed=true;emptyHand(p);if(e.test)p.sendSystemMessage(Component.literal("[Wraith 0.21] No sword in hotbar."));return false;}
+  // Remove precisely the chosen stack and create a recoverable item entity.
+  // Roll back if entity creation fails. Do not rely on selected-slot packets.
+  ItemStack stack=p.getInventory().removeItem(slot,1);
+  if(stack.isEmpty())return false;
+  ItemEntity item=new ItemEntity(l,p.getX(),p.getY()+.65,p.getZ(),stack);
+  item.setPickUpDelay(40);
+  if(!l.addFreshEntity(item)){p.getInventory().setItem(slot,stack);return false;}
+  e.disarmed=true;p.getInventory().setChanged();p.containerMenu.broadcastChanges();
   emptyHand(p);
-  return dropped;
+  if(e.test)p.sendSystemMessage(Component.literal("[Wraith 0.21] Sword removed from slot "+slot+"; item entity spawned."));
+  return true;
  }
  private static boolean walkable(ServerLevel l,ServerPlayer p,Vec3 at){
   if(!l.noCollision(p,p.getBoundingBox().move(at.subtract(p.position()))))return false;
@@ -129,7 +149,7 @@ public final class RemotePuppet {
   for(Mob m:l.getEntitiesOfClass(Mob.class,p.getBoundingBox().inflate(12),m->m.isAlive()&&p.hasLineOfSight(m)&&!e.provoked.contains(m.getUUID()))){
    int type=category(m,p);if(type<0)continue;
    double d=p.distanceTo(m);if(d>10||Math.abs(m.getY()-p.getY())>1.5)continue;
-   double value=provocationScore(type,d,m.getTarget()==p);
+   double value=provocationScore(type,d,m.getTarget()==p)+(d<=3?60:0);
    if(value>score){best=m;score=value;}
   }
   return best;
@@ -155,7 +175,7 @@ public final class RemotePuppet {
   if(e.provoked.contains(target.getUUID()))return false;
   emptyHand(p);p.swing(InteractionHand.MAIN_HAND);
   // Direct game damage avoids the curse's own Weakness nullifying the scripted strike.
-  if(!target.hurtServer(p.level(),p.damageSources().playerAttack(p),2f))return false;
+  if(!target.hurtServer(p.level(),p.damageSources().playerAttack(p),2f)){if(e.test)p.sendSystemMessage(Component.literal("[Wraith 0.21] Target refused damage: "+target.getName().getString()));return false;}
   e.provoked.add(target.getUUID());e.strikes++;
   // Retaliation uses Minecraft's own AI; no arbitrary aggro on unrelated entities.
   return true;
@@ -170,10 +190,10 @@ public final class RemotePuppet {
    var effect=p.getEffect(OracleMod.DREAM_PUPPET);
    if(e==null&&effect!=null&&effect.getAmplifier()==1&&eligible(p)){
     // Explicit, bounded diagnostic. It does not create a persistent mark.
-    e=new Episode(p,l,null,true);active.put(id,e);
+    e=new Episode(p,l,null,true);active.put(id,e);p.sendSystemMessage(Component.literal("[Wraith 0.21] Effect command started controller."));
    }
    if(e==null){if(effect!=null&&effect.getAmplifier()!=1)p.removeEffect(OracleMod.DREAM_PUPPET);continue;}
-   int age=p.tickCount-e.start;
+   int age=(int)(l.getGameTime()-e.start);
    if(!eligible(p)||e.level!=l||effect==null||age<0||age>=REMOTE_TICKS||(e.source!=null&&!DreamTether.bound(p,e.source))){
     end(p,true);continue;
    }
@@ -181,7 +201,7 @@ public final class RemotePuppet {
    // Short expiry makes the movement restriction release automatically.
    if(age%5==0)p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,7,4,false,false,false));
    // Allow a manually started item use (notably a golden apple) to finish.
-   if(p.isUsingItem())continue;
+   if(p.isUsingItem()&&(p.getUseItem().is(Items.GOLDEN_APPLE)||p.getUseItem().is(Items.ENCHANTED_GOLDEN_APPLE)))continue;
    if(age<8||age>=REMOTE_TICKS-8)continue;
    if(e.defensive&&age%5==0){
     Vec3 w=wraithGoal(l,p,e);
@@ -195,7 +215,7 @@ public final class RemotePuppet {
    if(!e.disarmed&&age>=12){
     if(disarm(l,p,e))p.sendOverlayMessage(Component.literal("Wraith possession — weapon discarded"));
    }
-   if(e.target==null||!e.target.isAlive()||e.provoked.contains(e.target.getUUID())||age>=e.nextPlan){
+   if(age>=e.nextPlan||e.target!=null&&(!e.target.isAlive()||e.provoked.contains(e.target.getUUID()))){
     e.target=plan(l,p,e);e.nextPlan=age+10;
    }
    if(e.target!=null){
@@ -215,7 +235,7 @@ public final class RemotePuppet {
     if(goal!=null)walk(l,p,e,goal,age);
     else emptyHand(p); // Disarm and deny combat rather than pointless wandering.
    }
-   if(e.test&&age%40==0)p.sendSystemMessage(Component.literal("[Dream puppet] target="+(e.target==null?"none":e.target.getName().getString())+", steps="+e.steps+", strikes="+e.strikes));
+   if(e.test&&age%20==0)p.sendSystemMessage(Component.literal("[Dream puppet] target="+(e.target==null?"none":e.target.getName().getString())+", steps="+e.steps+", strikes="+e.strikes));
    if(age%15==0)l.sendParticles(ParticleTypes.END_ROD,p.getX(),p.getY()+.8,p.getZ(),2,.3,.5,.3,.005);
   }
  }

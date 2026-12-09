@@ -140,7 +140,7 @@ public final class DreamTether {
     UUID source=mark.source();live.add(source);
     Clock c=s.clocks.computeIfAbsent(source,k->new Clock(now,delay(p)));
     if(milk&&now-c.start<BURST_TICKS){c.start=now-BURST_TICKS;c.next=now+delay(p);}
-    if(now>=c.next){begin(p,source,c);p.playSound(OracleSounds.CURSE,.5f,1f);}
+    if(now>=c.next&&RemotePuppet.ready(p)){begin(p,source,c);p.playSound(OracleSounds.CURSE,.5f,1f);}
     int age=now-c.start;
     if(age>=0&&age<BURST_TICKS){s.active++;int left=BURST_TICKS-age;if(left>longest){longest=left;s.form=manifestation(c.episode-1);}}
     // RemotePuppet is the sole controller for natural possession.
@@ -156,7 +156,8 @@ public final class DreamTether {
     }
    }else if(p.hasEffect(OracleMod.POSSESSED)&&p.getEffect(OracleMod.POSSESSED).getAmplifier()==0)p.removeEffect(OracleMod.POSSESSED);
    if(prev==0&&pressure>0)s.windowStart=now;
-   if(pressure>0){
+   if(RemotePuppet.running(p)){sync(p,OracleMod.DREAMBOUND,Math.max(12,longest),s.form);s.rendered=true;}
+   else if(pressure>0){
     // A common recovery window prevents overlapping sources from removing every opportunity to act.
     // Character movement is handled once by the local controller above.
     sync(p,OracleMod.DREAMBOUND,Math.max(12,longest),s.form);s.rendered=true;
