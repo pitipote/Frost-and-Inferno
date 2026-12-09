@@ -49,7 +49,8 @@ public final class RemotePuppet {
  }
  public static boolean running(ServerPlayer p){return active.containsKey(p.getUUID());}
  public static void start(ServerPlayer p,UUID source){
-  if(!(p.level() instanceof ServerLevel l)||!eligible(p)||running(p)||l.getGameTime()<cooldown.getOrDefault(p.getUUID(),0L))return;
+  ServerLevel l=p.level();
+  if(!eligible(p)||running(p)||l.getGameTime()<cooldown.getOrDefault(p.getUUID(),0L))return;
   active.put(p.getUUID(),new Episode(p,l,source,false));
   p.addEffect(new MobEffectInstance(OracleMod.DREAM_PUPPET,REMOTE_TICKS,0,false,false,true));
   p.sendOverlayMessage(Component.literal("Dream possession — golden apple breaks the spell"));
@@ -144,6 +145,8 @@ public final class RemotePuppet {
    // Ordinary Minecraft debuffs; manual block/combat interactions are gated by callbacks.
    // Short expiry makes the movement restriction release automatically.
    if(age%5==0)p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,7,6,false,false,false));
+   // Allow a manually started item use (notably a golden apple) to finish.
+   if(p.isUsingItem())continue;
    int action=remoteAction(age);
    boolean acted=false;
    if(action==1)acted=mine(l,p,age);
