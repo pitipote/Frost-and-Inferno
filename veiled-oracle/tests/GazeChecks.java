@@ -10,6 +10,7 @@ public class GazeChecks {
   check(DAZE_THRESHOLD<THRESHOLD);check(DREAM_TICKS==60);
   for(int i=0;i<300;i++){check(restrained(i)==(i%100<32));check(pull(i)==(i%100==8||i%100==20));}
   check(!release(false,false));check(release(true,false));check(release(false,true));check(release(true,true));check(THRESHOLD==41);check(BURST_TICKS==140);
+  check(MIN_DELAY==300&&MAX_DELAY==600);for(int i=0;i<30;i++)check(manifestation(i)==i%3);
   System.out.println("Gaze combat checks passed: "+n);
  }
 }

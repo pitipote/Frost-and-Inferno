@@ -22,13 +22,14 @@ public final class OracleEntity extends Monster {
  private static final EntityDataAccessor<Integer> ACTION=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  private static final EntityDataAccessor<Integer> TIME=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  private int cooldown=30,last=IDLE;
+ private int orbit=1;
  private final Map<UUID,Integer> exposure=new HashMap<>();
  private final Set<UUID> hit=new HashSet<>();
  private double ox,oy,oz;
  private static final EntityDataAccessor<Integer> INTENSITY=SynchedEntityData.defineId(OracleEntity.class,EntityDataSerializers.INT);
  @Override public void die(DamageSource source){if(level() instanceof ServerLevel s)DreamTether.sourceDied(s,getUUID());super.die(source);}
  public int intensity(){return entityData.get(INTENSITY);}
- public OracleEntity(EntityType<? extends OracleEntity> type,Level world){super(type,world);xpReward=18;}
+ public OracleEntity(EntityType<? extends OracleEntity> type,Level world){super(type,world);xpReward=18;setNoGravity(true);}
  public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,48).add(Attributes.ARMOR,3).add(Attributes.MOVEMENT_SPEED,.24).add(Attributes.ATTACK_DAMAGE,7).add(Attributes.FOLLOW_RANGE,24).add(Attributes.KNOCKBACK_RESISTANCE,.4);}
  @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(ACTION,IDLE);b.define(TIME,0);b.define(INTENSITY,0);}
  public int action(){return entityData.get(ACTION);}
@@ -50,7 +51,7 @@ public final class OracleEntity extends Monster {
    if(p instanceof ServerPlayer sp&&p.hasLineOfSight(this))focus(s,sp);
   }
   if(action()!=IDLE){
-   getNavigation().stop();Vec3 v=getDeltaMovement();setDeltaMovement(0,v.y,0);
+   getNavigation().stop();setDeltaMovement(Vec3.ZERO);
    int t=elapsed()+1;entityData.set(TIME,t);
    if(action()==GAZE){
     if(t==1){announce(s,"Veiled Oracle • Averted gaze breaks the spell");playSound(OracleSounds.GAZE,1.4f,1f);}
@@ -84,7 +85,7 @@ public final class OracleEntity extends Monster {
     if(t==1)announce(s,"Echo wave • move clear or jump");
     if(t<20&&t%5==0)ring(s,2.5);
     if(t>=20&&t<=44){double rad=(t-20)*.4;if(t%3==0)ring(s,rad);
-     for(Player p:players(s,12))if(p.getY()-oy<.8&&p.getY()-oy>-1.5&&GazeRules.ring(Math.hypot(p.getX()-ox,p.getZ()-oz),t)&&p.hasLineOfSight(this)&&hit.add(p.getUUID()))if(p.hurtServer(s,damageSources().mobAttack(this),8))p.knockback(.8,ox-p.getX(),oz-p.getZ());
+     for(Player p:players(s,12))if(p.getY()-oy<1.6&&p.getY()-oy>-2.5&&GazeRules.ring(Math.hypot(p.getX()-ox,p.getZ()-oz),t)&&p.hasLineOfSight(this)&&hit.add(p.getUUID()))if(p.hurtServer(s,damageSources().mobAttack(this),8))p.knockback(.8,ox-p.getX(),oz-p.getZ());
     }
     if(t==20)playSound(OracleSounds.WAVE,1.4f,1f);
     if(t>=55){last=WAVE;begin(RECOVER);}
@@ -95,12 +96,29 @@ public final class OracleEntity extends Monster {
    return;
   }
   LivingEntity target=getTarget();
-  if(!(target instanceof Player)||!target.isAlive()){getNavigation().stop();return;}
+  if(!(target instanceof Player)||!target.isAlive()){getNavigation().stop();setDeltaMovement(Vec3.ZERO);return;}
   double d=distanceToSqr(target);
   getLookControl().setLookAt(target,30,30);
-  if(d>100||!getSensing().hasLineOfSight(target)){if(tickCount%5==0)getNavigation().moveTo(target,1.1);return;}
   getNavigation().stop();
-  if(cooldown==0){int next=last!=GAZE?GAZE:(d<7?STRIKE:WAVE);begin(next);}
+  boolean visible=getSensing().hasLineOfSight(target);
+  if(d>100||!visible){fly(s,target.position().add(0,.8,0),.20);return;}
+  if(cooldown==0){int next=last!=GAZE&&!DreamTether.bound((Player)target)?GAZE:(d<9?STRIKE:WAVE);if(next==STRIKE&&d>7)next=WAVE;begin(next);return;}
+  Vec3 gap=position().subtract(target.position());double flat=Math.hypot(gap.x,gap.z);
+  if(tickCount%45==0)orbit=getRandom().nextBoolean()?1:-1;
+  double angle=Math.atan2(gap.z,gap.x)+orbit*.24;
+  double radius=Math.max(2.6,Math.min(5.5,flat));
+  fly(s,target.position().add(Math.cos(angle)*radius,.55,Math.sin(angle)*radius),.15);
+ }
+ private void fly(ServerLevel s,Vec3 goal,double speed){
+  Vec3 diff=goal.subtract(position());double len=diff.length();
+  if(len<.08){setDeltaMovement(Vec3.ZERO);return;}
+  Vec3 step=diff.scale(Math.min(speed,len)/len);
+  if(s.noCollision(this,getBoundingBox().move(step))){setDeltaMovement(step);return;}
+  for(double y:new double[]{.13,-.13,0}){
+   Vec3 side=new Vec3(-step.z*orbit,y,step.x*orbit);
+   if(s.noCollision(this,getBoundingBox().move(side))){setDeltaMovement(side);return;}
+  }
+  setDeltaMovement(Vec3.ZERO);orbit=-orbit;
  }
  private void ring(ServerLevel s,double rad){for(int i=0;i<28;i++){double a=i*Math.PI/14;s.sendParticles(ParticleTypes.END_ROD,ox+Math.cos(a)*rad,oy+.15,oz+Math.sin(a)*rad,1,0,0,0,0);}}
  private void focus(ServerLevel s,ServerPlayer p){

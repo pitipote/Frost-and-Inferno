@@ -13,6 +13,7 @@ public final class GazeRules {
  public static boolean restrained(int age){return Math.floorMod(age,CYCLE)<RESTRAIN;}
  public static boolean pull(int age){return Math.floorMod(age,CYCLE)==8||Math.floorMod(age,CYCLE)==20;}
  public static boolean release(boolean sourceKilled,boolean appleEaten){return sourceKilled||appleEaten;}
- public static final int BURST_TICKS=140,MIN_DELAY=1200,MAX_DELAY=2400;
+ public static final int BURST_TICKS=140,MIN_DELAY=300,MAX_DELAY=600;
+ public static int manifestation(int n){return Math.floorMod(n,3);}
  public static float ease(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
 }

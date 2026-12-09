@@ -19,16 +19,20 @@ public final class DreamHud {
   var mc=Minecraft.getInstance();var p=mc.player;
   if(p==null||mc.screen!=null||!p.isAlive())return;
   var dream=p.getEffect(OracleMod.DREAMBOUND);var daze=p.getEffect(OracleMod.DAZED);
-  if(dream==null&&daze==null)return;
+  var mark=p.getEffect(OracleMod.MARKED);
+  if(dream==null&&daze==null&&mark==null)return;
   int w=g.guiWidth(),h=g.guiHeight();
   double age=dream==null?0:Math.max(0,BURST_TICKS-dream.getDuration());
-  double amount=dream==null?.20+.12*daze.getAmplifier():Math.min(1,dream.getDuration()/18.0)*(.55+.45*ease((float)(age/20)));
+  double amount=dream==null?(daze==null?.12:.20+.12*daze.getAmplifier()):Math.min(1,dream.getDuration()/18.0)*(.55+.45*ease((float)(age/20)));
   // Default-on spell animation. Reduced-motion mode retains static artwork.
   double motion=mc.options.screenEffectScale().get();
   double time=(p.tickCount+delta.getGameTimeDeltaPartialTick(false))/20.0;
   int dx=(int)(Math.sin(time*.6)*w*.015*motion),dy=(int)(Math.cos(time*.5)*h*.015*motion);
   g.fill(0,0,w,h,((int)(amount*50)<<24)|0x40335E);
   g.blit(RenderPipelines.GUI_TEXTURED,MIST,0,0,0f,0f,w,h,512,512,512,512,tint(amount));
+  if(dream==null&&daze==null){
+   g.blit(RenderPipelines.GUI_TEXTURED,FRAME,0,0,0f,0f,w,h,512,512,512,512,tint(.30));return;
+  }
   if(dream!=null){
    int pad=Math.max(2,Math.min(w,h)/25);
    g.blit(RenderPipelines.GUI_TEXTURED,STARS,-pad+dx,-pad+dy,0f,0f,w+2*pad,h+2*pad,512,512,512,512,tint(amount*.82));

@@ -22,17 +22,18 @@ public final class DreamTether {
  private static MarkStore store=new MarkStore();
  private static Path file;
  private record Pulse(int start,int next){}
+ private static final Map<UUID,Integer> episodes=new HashMap<>();
  private static final Map<UUID,Pulse> pulses=new HashMap<>();
  private static final Map<UUID,Integer> grace=new HashMap<>();
  private static final Set<UUID> released=new HashSet<>();
  private static boolean dirty;
  public static void register(){
   ServerLifecycleEvents.SERVER_STARTED.register(server->{
-   store=new MarkStore();pulses.clear();grace.clear();released.clear();dirty=false;
+   store=new MarkStore();pulses.clear();episodes.clear();grace.clear();released.clear();dirty=false;
    file=server.getWorldPath(LevelResource.ROOT).resolve("data/dream_wraith_marks.properties");
    try{store.load(file);}catch(IOException e){System.err.println("[Dream Wraith] Cannot load marks: "+e);}
   });
-  ServerLifecycleEvents.SERVER_STOPPING.register(server->{save();pulses.clear();grace.clear();released.clear();file=null;});
+  ServerLifecycleEvents.SERVER_STOPPING.register(server->{save();pulses.clear();episodes.clear();grace.clear();released.clear();file=null;});
   ServerTickEvents.END_LEVEL_TICK.register(DreamTether::tick);
  }
  private static void save(){if(file==null||!dirty)return;try{store.save(file);dirty=false;}catch(IOException e){System.err.println("[Dream Wraith] Cannot save marks: "+e);}}
@@ -56,12 +57,13 @@ public final class DreamTether {
  }
  private static void begin(ServerPlayer p){
   pulses.put(p.getUUID(),new Pulse(p.tickCount,p.tickCount+BURST_TICKS+delay(p)));
-  p.addEffect(new MobEffectInstance(OracleMod.DREAMBOUND,BURST_TICKS,0,false,false,true));
+  int form=manifestation(episodes.merge(p.getUUID(),1,Integer::sum)-1);
+  p.addEffect(new MobEffectInstance(OracleMod.DREAMBOUND,BURST_TICKS,form,false,false,true));
   p.playSound(OracleSounds.CURSE,.9f,1f);
-  p.sendOverlayMessage(Component.literal("Dreambound — the wraith's curse returns"));
+  p.sendOverlayMessage(Component.literal(switch(form){case 1->"Dreambound — phantom echoes";case 2->"Dreambound — spectral mist";default->"Dreambound — spectral restraint";}));
  }
  private static void clear(ServerPlayer p,String reason){
-  UUID id=p.getUUID();pulses.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
+  UUID id=p.getUUID();pulses.remove(id);episodes.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
   p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);
   if(p.isAlive())p.playSound(OracleSounds.RELEASE,.8f,1f);
   p.sendOverlayMessage(Component.literal(reason));
