@@ -41,7 +41,7 @@ public final class SovereignEntity extends Monster {
  private double fx=0,fz=1,ox,oy,oz;
  private boolean announced=false;
  public SovereignEntity(EntityType<? extends SovereignEntity> type,Level level){super(type,level);setPersistenceRequired();xpReward=220;bar.setDarkenScreen(true);}
- public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,560).add(Attributes.ARMOR,16).add(Attributes.ARMOR_TOUGHNESS,4).add(Attributes.MOVEMENT_SPEED,.31).add(Attributes.ATTACK_DAMAGE,25).add(Attributes.FOLLOW_RANGE,48).add(Attributes.KNOCKBACK_RESISTANCE,1);}
+ public static AttributeSupplier.Builder attributes(){return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH,300).add(Attributes.ARMOR,16).add(Attributes.ARMOR_TOUGHNESS,4).add(Attributes.MOVEMENT_SPEED,.31).add(Attributes.ATTACK_DAMAGE,25).add(Attributes.FOLLOW_RANGE,48).add(Attributes.KNOCKBACK_RESISTANCE,1);}
  @Override protected void defineSynchedData(SynchedEntityData.Builder b){super.defineSynchedData(b);b.define(ACTION,AWAKEN);b.define(ELAPSED,0);b.define(PHASE,1);}
  public int action(){return entityData.get(ACTION);}
  public int elapsed(){return entityData.get(ELAPSED);}
