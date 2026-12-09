@@ -37,6 +37,9 @@ public class GazeChecks {
   for(int last:new int[]{GAZE,LANCE,SEAL,DASH})for(int count=0;count<30;count++)for(double dist:new double[]{2,7,14,24}){
    int a=chooseAttack(last,dist,true,count);check(a==LANCE||a==SEAL||a==DASH);check(a!=last);
   }
+  check(provocationScore(4,5,false)>provocationScore(1,1,false));
+  check(provocationScore(4,5,true)<provocationScore(4,5,false));
+  check(provocationScore(3,3,false)>provocationScore(3,8,false));
   System.out.println("Gaze combat checks passed: "+n);
  }
 }

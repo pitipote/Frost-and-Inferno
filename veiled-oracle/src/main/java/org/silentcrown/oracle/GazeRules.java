@@ -49,5 +49,8 @@ public final class GazeRules {
   if(age==64||age==128||age==180)return 1;
   return age%4==0?5:0;
  }
+ public static double provocationScore(int category,double distance,boolean alreadyAggro){
+  return category*12-Math.max(0,distance)*1.5-(alreadyAggro?25:0);
+ }
  public static float ease(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
 }

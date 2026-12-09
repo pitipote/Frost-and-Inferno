@@ -18,22 +18,30 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.tags.ItemTags;
 import static org.silentcrown.oracle.GazeRules.*;
 /** A short, server-directed combat status. No client input interception, camera takeover,
- * item transfers, drops, consumptions, attacks on players or arbitrary mining. */
+ * player attacks, forced consumption, container transfers or arbitrary mining. */
 public final class RemotePuppet {
  private RemotePuppet(){}
  private static final Map<UUID,Episode> active=new HashMap<>();
  private static final Map<UUID,Long> cooldown=new HashMap<>();
  private static final class Episode {
-  final UUID source;final ServerLevel level;final int start,slot;final Vec3 origin;final boolean test;final double angle;
+  final UUID source;final ServerLevel level;final int start,slot;final Vec3 origin;final boolean test;
+  final Set<UUID> provoked=new HashSet<>();
+  boolean disarmed;
+  Mob target;
+  int nextAttack,nextPlan;
   Episode(ServerPlayer p,ServerLevel l,UUID source,boolean test){
    this.source=source;this.test=test;level=l;start=p.tickCount;slot=p.getInventory().getSelectedSlot();
-   origin=p.position();angle=p.getRandom().nextDouble()*Math.PI*2;
+   origin=p.position();nextPlan=0;nextAttack=20;
   }
  }
  public static void register(){
@@ -72,15 +80,25 @@ public final class RemotePuppet {
    p.sendOverlayMessage(Component.literal("You regain control."));
   }
  }
- private static void chooseItem(ServerPlayer p,boolean mining,int age){
-  // Never move stacks, access containers, or force item consumption.
-  for(int i=0;i<9;i++){
-   var stack=p.getInventory().getItem(i);
-   if(mining?stack.is(ItemTags.PICKAXES):stack.is(ItemTags.SWORDS)){select(p,i);return;}
-  }
-  for(int k=0;k<9;k++){int i=Math.floorMod(age/20+k,9);
-   if(!p.getInventory().getItem(i).isEmpty()){select(p,i);return;}
-  }
+ private static int swordSlot(ServerPlayer p){
+  int held=p.getInventory().getSelectedSlot();
+  if(p.getInventory().getItem(held).is(ItemTags.SWORDS))return held;
+  for(int i=0;i<9;i++)if(p.getInventory().getItem(i).is(ItemTags.SWORDS))return i;
+  return -1;
+ }
+ private static void emptyHand(ServerPlayer p){
+  for(int i=0;i<9;i++)if(p.getInventory().getItem(i).isEmpty()){select(p,i);return;}
+  for(int i=0;i<9;i++){var stack=p.getInventory().getItem(i);if(!stack.is(ItemTags.SWORDS)&&!stack.is(ItemTags.AXES)){select(p,i);return;}}
+ }
+ private static boolean disarm(ServerLevel l,ServerPlayer p,Episode e){
+  if(e.disarmed||!p.onGround()||!walkable(l,p,p.position()))return false;
+  e.disarmed=true;
+  int slot=swordSlot(p);if(slot<0){emptyHand(p);return false;}
+  select(p,slot);
+  // One vanilla, recoverable dropped sword per episode. Never drop armor, bags or cure items.
+  boolean dropped=p.drop(false);
+  emptyHand(p);
+  return dropped;
  }
  private static boolean walkable(ServerLevel l,ServerPlayer p,Vec3 at){
   if(!l.noCollision(p,p.getBoundingBox().move(at.subtract(p.position()))))return false;
@@ -93,41 +111,51 @@ public final class RemotePuppet {
   }
   return true;
  }
- private static boolean walk(ServerLevel l,ServerPlayer p,Episode e,int age){
+ private static int category(Mob m,ServerPlayer p){
+  // Neutral retaliation is more valuable to the Wraith than harmless livestock.
+  if(m instanceof OracleEntity)return -1;
+  if(m instanceof TamableAnimal pet&&pet.isTame())return p.getUUID().equals(pet.getOwnerUUID())?2:-1;
+  if(m instanceof NeutralMob)return 4;
+  if(m instanceof Monster)return 3;
+  if(m instanceof Animal)return 1;
+  return -1;
+ }
+ private static Mob plan(ServerLevel l,ServerPlayer p,Episode e){
+  Mob best=null;double score=Double.NEGATIVE_INFINITY;
+  for(Mob m:l.getEntitiesOfClass(Mob.class,p.getBoundingBox().inflate(12),m->m.isAlive()&&p.hasLineOfSight(m)&&!e.provoked.contains(m.getUUID()))){
+   int type=category(m,p);if(type<0)continue;
+   double d=p.distanceTo(m);
+   double value=provocationScore(type,d,m.getTarget()==p);
+   if(value>score){best=m;score=value;}
+  }
+  return best;
+ }
+ private static boolean walk(ServerLevel l,ServerPlayer p,Episode e,Vec3 goal,int age){
   if(!p.onGround()||p.isInWater())return false;
-  Vec3 here=p.position();
-  // Local route is selected from current terrain; no travel toward unloaded source.
-  // Position changes are deliberately small and bounded, not raw velocity alone.
-  double angle=e.angle+Math.floor(age/48.0)*Math.PI/2;
-  double speed=.30*(.55+.45*ease(age/20f));
-  for(int k=0;k<4;k++){
-   double a=angle+k*Math.PI/2;
+  Vec3 here=p.position(),gap=goal.subtract(here);double flat=Math.hypot(gap.x,gap.z);
+  if(flat<1.6)return false;
+  double angle=Math.atan2(gap.z,gap.x),speed=.32*(.55+.45*ease(age/20f));
+  double distance=here.distanceToSqr(goal);
+  for(double offset:new double[]{0,.4,-.4,.8,-.8}){
+   double a=angle+offset;
    Vec3 next=here.add(Math.cos(a)*speed,0,Math.sin(a)*speed);
-   if(next.distanceToSqr(e.origin)>16||!walkable(l,p,next))continue;
+   if(next.distanceToSqr(e.origin)>64||next.distanceToSqr(goal)>=distance||!walkable(l,p,next))continue;
    p.connection.teleport(next.x,next.y,next.z,p.getYRot(),p.getXRot());
    return true;
   }
+  // No random fallback or jumps into terrain.
   return false;
  }
- private static boolean attack(ServerLevel l,ServerPlayer p,int age){
-  Monster target=null;double best=9;
-  for(Monster m:l.getEntitiesOfClass(Monster.class,p.getBoundingBox().inflate(3),m->m.isAlive()&&!(m instanceof OracleEntity)&&p.hasLineOfSight(m))){
-   double d=p.distanceToSqr(m);if(d<best){best=d;target=m;}
-  }
-  if(target==null)return false;
-  chooseItem(p,false,age);p.swing(InteractionHand.MAIN_HAND);p.attack(target);return true;
+ private static boolean provoke(ServerPlayer p,Episode e,Mob target){
+  if(!target.isAlive()||category(target,p)<0||p.distanceToSqr(target)>9||!p.hasLineOfSight(target))return false;
+  if(!e.provoked.add(target.getUUID()))return false;
+  emptyHand(p);p.swing(InteractionHand.MAIN_HAND);p.attack(target);
+  // Retaliation uses Minecraft's own AI; no arbitrary aggro on unrelated entities.
+  return true;
  }
- private static boolean mine(ServerLevel l,ServerPlayer p,int age){
-  BlockPos o=p.blockPosition(),best=null;double dist=9;
-  for(int x=-3;x<=3;x++)for(int y=-1;y<=2;y++)for(int z=-3;z<=3;z++){
-   BlockPos b=o.offset(x,y,z);if(!l.getBlockState(b).is(OracleMod.PUPPET_RUNE))continue;
-   Vec3 center=Vec3.atCenterOf(b);double d=center.distanceToSqr(p.getEyePosition());
-   if(d>=dist||!l.clip(new ClipContext(p.getEyePosition(),center,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p)).getBlockPos().equals(b))continue;
-   best=b;dist=d;
-  }
-  if(best==null)return false;
-  chooseItem(p,true,age);p.swing(InteractionHand.MAIN_HAND);
-  return p.gameMode.destroyBlock(best);
+ private static Vec3 wraithGoal(ServerLevel l,ServerPlayer p,Episode e){
+  for(OracleEntity w:l.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(12),w->w.isAlive()&&p.hasLineOfSight(w)&&(e.source==null||e.source.equals(w.getUUID()))))return w.position();
+  return null;
  }
  private static void tick(ServerLevel l){
   for(ServerPlayer p:l.players()){
@@ -147,17 +175,28 @@ public final class RemotePuppet {
    if(age%5==0)p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,7,6,false,false,false));
    // Allow a manually started item use (notably a golden apple) to finish.
    if(p.isUsingItem())continue;
-   int action=remoteAction(age);
-   boolean acted=false;
-   if(action==1)acted=mine(l,p,age);
-   else if(action==2)acted=attack(l,p,age);
-   else if(action==3){
-    if(p.onGround()&&walkable(l,p,p.position())&&l.noCollision(p,p.getBoundingBox().move(0,.8,0))){
-     p.setDeltaMovement(0,.42,0);p.connection.send(new ClientboundSetEntityMotionPacket(p));acted=true;
-    }
-   }else if(action==4){chooseItem(p,false,age);acted=true;}
-   else if(action==5)acted=walk(l,p,e,age);
-   if(e.test&&acted&&(action!=5||age%20==0))p.sendSystemMessage(Component.literal("[Dream puppet] action "+action+" at tick "+age+" • "+p.blockPosition()));
+   if(age<8||age>=REMOTE_TICKS-8)continue;
+   // Decision tree, not a random timed action list.
+   if(!e.disarmed&&age>=12){
+    if(disarm(l,p,e))p.sendOverlayMessage(Component.literal("Wraith possession — weapon discarded"));
+   }
+   if(e.target==null||!e.target.isAlive()||e.provoked.contains(e.target.getUUID())||age>=e.nextPlan){
+    e.target=plan(l,p,e);e.nextPlan=age+10;
+   }
+   if(e.target!=null){
+    if(p.distanceToSqr(e.target)<=9&&p.hasLineOfSight(e.target)){
+     if(age>=e.nextAttack&&provoke(p,e,e.target)){
+      e.nextAttack=age+24;
+      p.sendOverlayMessage(Component.literal("Wraith possession — strikes "+e.target.getName().getString()));
+      if(e.test)p.sendSystemMessage(Component.literal("[Dream puppet] Provoked "+e.target.getName().getString()));
+      e.target=null;
+     }
+    }else if(age%4==0)walk(l,p,e,e.target.position(),age);
+   }else if(age%4==0){
+    Vec3 goal=wraithGoal(l,p,e);
+    if(goal!=null)walk(l,p,e,goal,age);
+    else emptyHand(p); // Disarm and deny combat rather than pointless wandering.
+   }
    if(age%15==0)l.sendParticles(ParticleTypes.END_ROD,p.getX(),p.getY()+.8,p.getZ(),2,.3,.5,.3,.005);
   }
  }
