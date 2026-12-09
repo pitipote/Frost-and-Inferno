@@ -18,6 +18,9 @@ jobs:
       - working-directory: stone-sentinel
         run: |
           python3 generate_textures.py
+          mkdir -p /tmp/sovereign-checks
+          javac -d /tmp/sovereign-checks src/main/java/org/silentcrown/sentinel/SovereignCombat.java tests/SovereignCombatChecks.java
+          java -cp /tmp/sovereign-checks SovereignCombatChecks
           gradle --no-daemon clean build
       - uses: actions/upload-artifact@v4
         with:

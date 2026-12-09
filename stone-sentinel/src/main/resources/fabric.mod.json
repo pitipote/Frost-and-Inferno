@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "stone_sentinel",
-  "version": "0.1.0",
-  "name": "Silent Crown: Buried Sentinel",
+  "version": "0.2.0",
+  "name": "Silent Crown: Crownless Sovereign",
   "environment": "*",
   "entrypoints": {
     "main": [
@@ -17,5 +17,6 @@
     "minecraft": "26.1.2",
     "java": ">=25",
     "fabric-api": "*"
-  }
+  },
+  "description": "A three-phase stone monarch boss, Buried Sentinels, and the Ancient Key ritual."
 }

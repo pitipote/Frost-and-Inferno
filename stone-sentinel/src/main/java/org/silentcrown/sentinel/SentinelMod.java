@@ -20,7 +20,17 @@ public final class SentinelMod implements ModInitializer {
  public static final Item ANCIENT_KEY=Registry.register(BuiltInRegistries.ITEM,KEY_ID,new Item(new Item.Properties().setId(KEY_ID)));
  public static final ResourceKey<Item> EGG_ID=ResourceKey.create(Registries.ITEM,id("buried_sentinel_spawn_egg"));
  public static final Item EGG=Registry.register(BuiltInRegistries.ITEM,EGG_ID,new SpawnEggItem(new Item.Properties().setId(EGG_ID).spawnEgg(SENTINEL)));
+ public static final ResourceKey<EntityType<?>> BOSS_KEY=ResourceKey.create(Registries.ENTITY_TYPE,id("crownless_sovereign"));
+ public static final EntityType<SovereignEntity> BOSS=Registry.register(BuiltInRegistries.ENTITY_TYPE,BOSS_KEY,EntityType.Builder.<SovereignEntity>of(SovereignEntity::new,MobCategory.MONSTER).sized(2.6f,4.6f).eyeHeight(3.75f).clientTrackingRange(16).build(BOSS_KEY));
+ public static final ResourceKey<Item> HEART_ID=ResourceKey.create(Registries.ITEM,id("crownheart"));
+ public static final Item HEART=Registry.register(BuiltInRegistries.ITEM,HEART_ID,new Item(new Item.Properties().setId(HEART_ID).stacksTo(16)));
+ public static final ResourceKey<Item> BOSS_EGG_ID=ResourceKey.create(Registries.ITEM,id("sovereign_spawn_egg"));
+ public static final Item BOSS_EGG=Registry.register(BuiltInRegistries.ITEM,BOSS_EGG_ID,new SpawnEggItem(new Item.Properties().setId(BOSS_EGG_ID).spawnEgg(BOSS)));
  @Override public void onInitialize(){
+ FabricDefaultAttributeRegistry.register(BOSS,SovereignEntity.attributes());
+ CrownRitual.register();
+ CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(entries->entries.accept(BOSS_EGG));
+ CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(HEART));
  FabricDefaultAttributeRegistry.register(SENTINEL,SentinelEntity.attributes());
  CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(entries->entries.accept(EGG));
  CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(entries->entries.accept(ANCIENT_KEY));

@@ -22,3 +22,38 @@ def egg(x,y):
 png(Path("entity/buried_sentinel.png"),128,128,stone)
 png(Path("item/ancient_key.png"),16,16,key)
 png(Path("item/buried_sentinel_spawn_egg.png"),16,16,egg)
+
+# Three material atlases for the Sovereign: slate, fractured violet, molten amber.
+def sovereign(phase):
+ def pixel(x,y):
+  q=random.Random(x*8191+y*131+phase*313)
+  if x>=192 and y<120:
+   pulse=(x+y)%5*9
+   c=[(88,215,203),(182,95,246),(255,145,52)][phase-1]
+   return tuple(min(255,k+pulse) for k in c)+(255,)
+  if x>=144:
+   base=(53,54,62)
+  elif x>=96:
+   base=(113,110,104)
+  else:
+   base=(59,63,70)
+  n=q.randrange(-12,13)+((x//7+y//5)%3)*6
+  seam=(y%8==0 and x%17>3) or ((x+3*(y//8))%17==0 and y%8<5)
+  if seam:n-=24
+  if phase>=2 and ((x+2*y)%31==0 or (3*x-y)%47==0) and q.random()<.78:
+   return ((125,70,165,255) if phase==2 else (224,112,39,255))
+  return tuple(max(0,min(255,k+n)) for k in base)+(255,)
+ return pixel
+for phase in (1,2,3):png(Path("entity/sovereign_%d.png"%phase),256,256,sovereign(phase))
+def heart(x,y):
+ if abs(x-7.5)+abs(y-7.5)<6.5:
+  if abs(x-7.5)+abs(y-7.5)<3.5:return (255,172+(x+y)%5*12,61,255)
+  return (83+(x*7+y*13)%28,53,79,255)
+ return (0,0,0,0)
+def boss_egg(x,y):
+ if ((x-7.5)/5.5)**2+((y-8)/7)**2<1:
+  if (x+y)%5==0:return (192,111,237,255)
+  v=40+(x*13+y*7)%29;return (v,v+2,v+8,255)
+ return (0,0,0,0)
+png(Path("item/crownheart.png"),16,16,heart)
+png(Path("item/sovereign_spawn_egg.png"),16,16,boss_egg)

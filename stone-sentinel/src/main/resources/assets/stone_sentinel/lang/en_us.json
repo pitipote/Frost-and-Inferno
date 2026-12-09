@@ -1,1 +1,8 @@
-{"entity.stone_sentinel.buried_sentinel":"Buried Sentinel","item.stone_sentinel.ancient_key":"Ancient Key","item.stone_sentinel.buried_sentinel_spawn_egg":"Buried Sentinel Spawn Egg"}
+{
+  "entity.stone_sentinel.buried_sentinel": "Buried Sentinel",
+  "item.stone_sentinel.ancient_key": "Ancient Key",
+  "item.stone_sentinel.buried_sentinel_spawn_egg": "Buried Sentinel Spawn Egg",
+  "entity.stone_sentinel.crownless_sovereign": "Vharok, the Crownless Sovereign",
+  "item.stone_sentinel.crownheart": "Crownheart",
+  "item.stone_sentinel.sovereign_spawn_egg": "Crownless Sovereign Spawn Egg"
+}
