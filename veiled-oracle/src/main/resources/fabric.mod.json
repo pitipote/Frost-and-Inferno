@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "veiled_oracle",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "name": "Silent Crown: The Veiled Oracle",
   "environment": "*",
   "entrypoints": {
@@ -18,5 +18,5 @@
     "java": ">=25",
     "fabric-api": "*"
   },
-  "description": "Spectral wraith with source-linked gameplay curse and optional visual effects."
+  "description": "Spectral wraith with source-linked gameplay curse and automatic fantasy visual effects."
 }

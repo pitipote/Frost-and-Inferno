@@ -98,3 +98,27 @@ def dream_art(x,y):
  alpha=int(min(210,24+135*edge+36*cloud*edge+22*arc+45*fleck))
  return (int(64+40*cloud+52*arc+50*min(1,fleck)),int(57+47*cloud+66*arc+55*min(1,fleck)),int(119+49*cloud+47*arc),alpha)
 png(Path("gui/dream_mist.png"),512,512,dream_art)
+
+# Layered fantasy scenery: constellations, mist and decorative edge sigils.
+star_rng=random.Random(3017)
+stars=[]
+for i in range(52):
+ x=star_rng.randrange(15,497);y=star_rng.randrange(15,497)
+ if math.hypot((x-256)/256,(y-256)/256)>.42:stars.append((x,y,star_rng.uniform(.65,1.8)))
+def star_art(x,y):
+ v=0
+ for sx,sy,size in stars:
+  dx=abs(x-sx);dy=abs(y-sy)
+  if dx>8 or dy>8:continue
+  v=max(v,math.exp(-(dx*dx+dy*dy)/(size*size*2)),.32*math.exp(-dx*1.6-dy*.27),.32*math.exp(-dy*1.6-dx*.27))
+ return (188,222,255,int(170*min(1,v)))
+def frame_art(x,y):
+ dx=(x-255.5)/256;dy=(y-255.5)/256
+ r=math.hypot(dx,dy);a=math.atan2(dy,dx)
+ edge=min(1,max(0,(r-.63)/.32))
+ ridge=math.exp(-((r-.91-.045*math.cos(6*a))/.018)**2)
+ ridge2=math.exp(-((r-1.06-.065*math.sin(5*a))/.022)**2)
+ wisp=.5+.5*math.cos(4*a+3*r)
+ return (int(131+35*wisp),int(124+39*wisp),208,int(min(150,edge*(18+66*ridge+48*ridge2))))
+png(Path("gui/dream_stars.png"),512,512,star_art)
+png(Path("gui/dream_frame.png"),512,512,frame_art)

@@ -34,7 +34,7 @@ public final class OracleMod implements ModInitializer {
  DreamEffects.register();
  ServerTickEvents.END_LEVEL_TICK.register(level->{
   for(var player:level.players()){
-   if(player.tickCount%10!=0||!player.isAlive()||player.isSpectator()||!player.getOffhandItem().is(LENS))continue;
+   if(player.tickCount%10!=0||!player.isAlive()||player.isCreative()||player.isSpectator())continue;
    if(!player.hasEffect(DAZED)&&!player.hasEffect(DREAMBOUND))continue;
    var nausea=player.getEffect(MobEffects.NAUSEA);
    if(nausea==null||nausea.getDuration()<=25)player.addEffect(new MobEffectInstance(MobEffects.NAUSEA,35,0,false,false,false));
