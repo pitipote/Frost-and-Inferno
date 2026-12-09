@@ -1,0 +1,38 @@
+{
+  "awaken": {
+    "subtitle": "subtitles.imperial_arena.awaken",
+    "sounds": [
+      "imperial_arena:awaken"
+    ]
+  },
+  "tell": {
+    "subtitle": "subtitles.imperial_arena.tell",
+    "sounds": [
+      "imperial_arena:tell"
+    ]
+  },
+  "impact": {
+    "subtitle": "subtitles.imperial_arena.impact",
+    "sounds": [
+      "imperial_arena:impact"
+    ]
+  },
+  "fracture": {
+    "subtitle": "subtitles.imperial_arena.fracture",
+    "sounds": [
+      "imperial_arena:fracture"
+    ]
+  },
+  "volley": {
+    "subtitle": "subtitles.imperial_arena.volley",
+    "sounds": [
+      "imperial_arena:volley"
+    ]
+  },
+  "charge": {
+    "subtitle": "subtitles.imperial_arena.charge",
+    "sounds": [
+      "imperial_arena:charge"
+    ]
+  }
+}

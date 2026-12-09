@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "imperial_arena",
+  "version": "0.1.0",
+  "name": "Imperial Arena: Aurelian",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "org.silentcrown.arena.ArenaMod"
+    ],
+    "client": [
+      "org.silentcrown.arena.client.ArenaClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "26.1.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "description": "A giant stone amphitheatre and a three-phase imperial champion."
+}
