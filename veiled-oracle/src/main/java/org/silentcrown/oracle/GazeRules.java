@@ -2,10 +2,10 @@ package org.silentcrown.oracle;
 public final class GazeRules {
  private GazeRules(){}
  public static final int IDLE=0,GAZE=1,WAVE=2,STRIKE=3,RECOVER=4;
- public static final int THRESHOLD=41;
+ public static final int THRESHOLD=30;
  public static int exposure(int old,boolean looking){return looking?Math.min(THRESHOLD,old+1):0;}
  public static boolean looking(double dot,double distance,boolean visible){return visible&&distance<=12&&distance>=.1&&dot>=.94;}
- public static final int DAZE_THRESHOLD=14,DREAM_TICKS=60;
+ public static final int DAZE_THRESHOLD=10,DREAM_TICKS=60;
  public static boolean active(int t){return t>=1&&t<=98;}
  public static boolean hit(int before,int after){return before<THRESHOLD&&after==THRESHOLD;}
  public static boolean ring(double d,int t){return t>=20&&t<=44&&Math.abs(d-(t-20)*.4)<.75;}
@@ -15,5 +15,8 @@ public final class GazeRules {
  public static boolean release(boolean sourceKilled,boolean appleEaten){return sourceKilled||appleEaten;}
  public static final int BURST_TICKS=140,MIN_DELAY=300,MAX_DELAY=600;
  public static int manifestation(int n){return Math.floorMod(n,3);}
+ public static final int POSSESSION_TICKS=60,POSSESSION_COOLDOWN=400;
+ public static boolean possessionRange(double distance,boolean visible){return visible&&distance<=7&&distance>=0;}
+ public static boolean possessionPull(int age){return age>=12&&age<POSSESSION_TICKS&&age%6==0;}
  public static float ease(float x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
 }

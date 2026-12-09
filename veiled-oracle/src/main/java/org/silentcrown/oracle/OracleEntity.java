@@ -68,7 +68,6 @@ public final class OracleEntity extends Monster {
      UUID id=p.getUUID();int before=exposure.getOrDefault(id,0);
      int after=exposure(before,looking(dot,d,p.hasLineOfSight(this)));exposure.put(id,after);
      entityData.set(INTENSITY,Math.max(entityData.get(INTENSITY),after));
-     if(after>0&&t%8==0)msg(p,"Gaze exposure: "+after+" / "+THRESHOLD+" — look away");
      if(before<DAZE_THRESHOLD&&after>=DAZE_THRESHOLD)playSound(OracleSounds.DAZE,.85f,1f);
      if(after>=DAZE_THRESHOLD&&after<THRESHOLD){
       p.addEffect(new MobEffectInstance(OracleMod.DAZED,8,Math.min(3,after/10),false,false,true));

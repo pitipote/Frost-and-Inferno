@@ -9,8 +9,9 @@ public class GazeChecks {
   for(int t=0;t<100;t++){check(active(t)==(t>=1&&t<=98));check(ring(0,t)==(t==20||t==21));}
   check(DAZE_THRESHOLD<THRESHOLD);check(DREAM_TICKS==60);
   for(int i=0;i<300;i++){check(restrained(i)==(i%100<32));check(pull(i)==(i%100==8||i%100==20));}
-  check(!release(false,false));check(release(true,false));check(release(false,true));check(release(true,true));check(THRESHOLD==41);check(BURST_TICKS==140);
+  check(!release(false,false));check(release(true,false));check(release(false,true));check(release(true,true));check(THRESHOLD==30);check(BURST_TICKS==140);
   check(MIN_DELAY==300&&MAX_DELAY==600);for(int i=0;i<30;i++)check(manifestation(i)==i%3);
+  check(POSSESSION_TICKS==60&&POSSESSION_COOLDOWN==400);check(possessionRange(7,true));check(!possessionRange(7.01,true));check(!possessionRange(2,false));for(int i=0;i<80;i++)check(possessionPull(i)==(i>=12&&i<60&&i%6==0));
   System.out.println("Gaze combat checks passed: "+n);
  }
 }

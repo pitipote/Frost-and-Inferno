@@ -22,6 +22,8 @@ public final class DreamTether {
  private static MarkStore store=new MarkStore();
  private static Path file;
  private record Pulse(int start,int next){}
+ private record Possession(int start,int next){}
+ private static final Map<UUID,Possession> possessions=new HashMap<>();
  private static final Map<UUID,Integer> episodes=new HashMap<>();
  private static final Map<UUID,Pulse> pulses=new HashMap<>();
  private static final Map<UUID,Integer> grace=new HashMap<>();
@@ -29,11 +31,11 @@ public final class DreamTether {
  private static boolean dirty;
  public static void register(){
   ServerLifecycleEvents.SERVER_STARTED.register(server->{
-   store=new MarkStore();pulses.clear();episodes.clear();grace.clear();released.clear();dirty=false;
+   store=new MarkStore();pulses.clear();possessions.clear();episodes.clear();grace.clear();released.clear();dirty=false;
    file=server.getWorldPath(LevelResource.ROOT).resolve("data/dream_wraith_marks.properties");
    try{store.load(file);}catch(IOException e){System.err.println("[Dream Wraith] Cannot load marks: "+e);}
   });
-  ServerLifecycleEvents.SERVER_STOPPING.register(server->{save();pulses.clear();episodes.clear();grace.clear();released.clear();file=null;});
+  ServerLifecycleEvents.SERVER_STOPPING.register(server->{save();pulses.clear();possessions.clear();episodes.clear();grace.clear();released.clear();file=null;});
   ServerTickEvents.END_LEVEL_TICK.register(DreamTether::tick);
  }
  private static void save(){if(file==null||!dirty)return;try{store.save(file);dirty=false;}catch(IOException e){System.err.println("[Dream Wraith] Cannot save marks: "+e);}}
@@ -63,10 +65,48 @@ public final class DreamTether {
   p.sendOverlayMessage(Component.literal(switch(form){case 1->"Dreambound — phantom echoes";case 2->"Dreambound — spectral mist";default->"Dreambound — spectral restraint";}));
  }
  private static void clear(ServerPlayer p,String reason){
-  UUID id=p.getUUID();pulses.remove(id);episodes.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
+  UUID id=p.getUUID();pulses.remove(id);possessions.remove(id);episodes.remove(id);released.remove(id);grace.put(id,p.tickCount+120);
   p.removeEffect(OracleMod.MARKED);p.removeEffect(OracleMod.DREAMBOUND);p.removeEffect(OracleMod.DAZED);
   if(p.isAlive())p.playSound(OracleSounds.RELEASE,.8f,1f);
   p.sendOverlayMessage(Component.literal(reason));
+ }
+ private static void localPossession(ServerLevel level,ServerPlayer p,UUID sourceId){
+  UUID id=p.getUUID();int now=p.tickCount;
+  Possession state=possessions.get(id);
+  if(state==null||now<state.start()){state=new Possession(now-POSSESSION_TICKS,now+80);possessions.put(id,state);}
+  boolean active=now-state.start()<POSSESSION_TICKS;
+  if(!active&&now<state.next())return;
+  var nearby=level.getEntitiesOfClass(OracleEntity.class,p.getBoundingBox().inflate(7),e->e.getUUID().equals(sourceId)&&e.isAlive()&&possessionRange(p.distanceTo(e),p.hasLineOfSight(e)));
+  if(nearby.isEmpty()){
+   if(active)possessions.put(id,new Possession(now-POSSESSION_TICKS,state.next()));
+   return;
+  }
+  OracleEntity source=nearby.getFirst();
+  if(!active){
+   state=new Possession(now,now+POSSESSION_TICKS+POSSESSION_COOLDOWN);possessions.put(id,state);
+   p.playSound(OracleSounds.TETHER,.9f,1f);
+   p.sendOverlayMessage(Component.literal("Spectral possession — break the tether"));
+  }
+  int age=now-state.start();
+  if(age>=12&&age%5==0){
+   p.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,9,5,false,false,true));
+   p.addEffect(new MobEffectInstance(MobEffects.WEAKNESS,9,3,false,false,true));
+  }
+  if(possessionPull(age)&&p.onGround()){
+   Vec3 delta=source.position().subtract(p.position());double flat=Math.hypot(delta.x,delta.z);
+   if(flat>2.2){
+    Vec3 step=new Vec3(delta.x/flat*.24,0,delta.z/flat*.24);
+    // Do not pull into collision or over a ledge; ordinary game physics still apply.
+    var box=p.getBoundingBox().move(step.scale(2));
+    if(level.noCollision(p,box)&&!level.noCollision(p,box.move(0,-.55,0))){
+     Vec3 v=p.getDeltaMovement();p.setDeltaMovement(step.x,v.y,step.z);p.connection.send(new ClientboundSetEntityMotionPacket(p));
+    }
+   }
+  }
+  if(age%6==0){
+   Vec3 from=source.getEyePosition(),to=p.position().add(0,1,0);
+   for(int k=1;k<10;k++){Vec3 v=from.lerp(to,k/10.0);level.sendParticles(ParticleTypes.END_ROD,v.x,v.y,v.z,1,0,0,0,0);}
+  }
  }
  private static void tick(ServerLevel level){
   for(ServerPlayer p:level.players()){
@@ -78,13 +118,14 @@ public final class DreamTether {
    if(apples(p)>mark.apple()||enchanted(p)>mark.enchanted()){
     store.remove(id);dirty=true;save();clear(p,"The golden apple destroys the wraith mark.");continue;
    }
-   if(!p.isAlive()||p.isCreative()||p.isSpectator()){pulses.remove(id);continue;}
+   if(!p.isAlive()||p.isCreative()||p.isSpectator()){pulses.remove(id);possessions.remove(id);continue;}
    if(p.tickCount%40==0||!p.hasEffect(OracleMod.MARKED))p.addEffect(new MobEffectInstance(OracleMod.MARKED,100,0,false,false,true));
    Pulse pulse=pulses.get(id);
    if(pulse==null||p.tickCount<pulse.start()){
     pulse=new Pulse(p.tickCount-BURST_TICKS,p.tickCount+delay(p));pulses.put(id,pulse);
    }
    if(p.tickCount>=pulse.next()){begin(p);pulse=pulses.get(id);}
+   localPossession(level,p,mark.source());
    int age=p.tickCount-pulse.start();
    if(age>=BURST_TICKS)continue;
    // Milk interrupts the current episode but does not erase the world-saved mark.
