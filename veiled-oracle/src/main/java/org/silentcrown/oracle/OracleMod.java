@@ -1,5 +1,8 @@
 package org.silentcrown.oracle;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
@@ -25,6 +28,14 @@ public final class OracleMod implements ModInitializer {
  public static final Holder<MobEffect> DREAMBOUND=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dreambound"),new DreamboundEffect());
  public static final Holder<MobEffect> DAZED=Registry.registerForHolder(BuiltInRegistries.MOB_EFFECT,id("dazed"),new DreamboundEffect());
  @Override public void onInitialize(){
+ ServerTickEvents.END_LEVEL_TICK.register(level->{
+  for(var player:level.players()){
+   if(player.tickCount%10!=0||!player.isAlive()||player.isSpectator()||!player.getOffhandItem().is(LENS))continue;
+   if(!player.hasEffect(DAZED)&&!player.hasEffect(DREAMBOUND))continue;
+   var nausea=player.getEffect(MobEffects.NAUSEA);
+   if(nausea==null||nausea.getDuration()<=25)player.addEffect(new MobEffectInstance(MobEffects.NAUSEA,35,0,false,false,false));
+  }
+ });
  FabricDefaultAttributeRegistry.register(ORACLE,OracleEntity.attributes());
  CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.SPAWN_EGGS).register(e->e.accept(EGG));
  CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.INGREDIENTS).register(e->e.accept(LENS));
