@@ -3,7 +3,7 @@ import java.util.*;
 /** Standalone bridge prototype. Minecraft adapter is deliberately separate. */
 public final class BridgeEngine {
     record P(int x,int y,int z) { P add(int a,int b,int c){return new P(x+a,y+b,z+c);} }
-    enum B { AIR, ROCK, DECK, EAST_STAIR, WEST_STAIR, PIER, ARCH, RAIL, OTHER }
+    enum B { AIR, ROCK, DECK, EAST_STAIR, WEST_STAIR, NORTH_STAIR, SOUTH_STAIR, PIER, ARCH, RAIL, OTHER }
     interface Terrain { B at(P p); }
     record Plan(String id,P start,List<Integer> grades,int width,int span,int maxDepth) {
         Plan { grades=List.copyOf(grades); if(id.isBlank()||grades.size()<5||width<3||width%2==0||span<8||maxDepth<1||grades.get(0)!=0) throw new IllegalArgumentException("invalid plan");
