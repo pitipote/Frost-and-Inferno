@@ -24,6 +24,22 @@ public final class StructureRegistry {
         reserve(next,d.anchors(),id,Role.FOOTING);
         return new Transaction(new StructureRegistry(next),patch);
     }
+    /** Re-check and reserve the oriented design against the world snapshot. */
+    Transaction stage(AdaptiveBridgePlanner.Design d,BridgeEngine.Terrain terrain){
+        String id=d.local().plan().id();if(!id.matches("[A-Za-z0-9_.-]+"))throw new IllegalArgumentException("invalid owner id");
+        if(claims.values().stream().anyMatch(c->c.owner.equals(id)))throw new IllegalArgumentException("duplicate structure id");
+        var owners=new HashMap<BridgeEngine.P,String>();claims.forEach((p,c)->owners.put(d.frame().local(p),c.owner));
+        var t=(BridgeEngine.Terrain)p->d.frame().localBlock(terrain.at(d.frame().world(p)));
+        BridgeEngine.stage(d.local(),t,owners);
+        var patch=d.blocks();
+        var overlay=(BridgeEngine.Terrain)q->patch.getOrDefault(q,terrain.at(q));
+        var issues=d.audit(overlay);if(!issues.isEmpty())throw new IllegalArgumentException(issues.get(0));
+        var next=new HashMap<>(claims);
+        reserve(next,patch.keySet(),id,Role.MASONRY);
+        reserve(next,d.clearance(),id,Role.CLEARANCE);
+        reserve(next,d.anchors(),id,Role.FOOTING);
+        return new Transaction(new StructureRegistry(next),patch);
+    }
     private static void reserve(Map<BridgeEngine.P,Claim> m,Set<BridgeEngine.P> ps,String id,Role role){
         for(var p:ps)if(m.putIfAbsent(p,new Claim(id,role))!=null)throw new IllegalArgumentException("claim conflict "+p);
     }
