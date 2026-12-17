@@ -1,0 +1,102 @@
+{
+  "baseline_sha256": "9c3366090cbbc94518d904a3c048eec1eb2968c60658f33457068de753dabefc",
+  "crossings": 29,
+  "observed_checks": {
+    "observed_deck_cell": 1077,
+    "observed_deck_edge": 1665,
+    "approach_cell": 640,
+    "approach_edge": 582,
+    "span_connection": 29
+  },
+  "total_checks": 3993,
+  "failed_checks": 0,
+  "central_crossings_continuous": 29,
+  "local_approaches_found": 58,
+  "strict_straight_outward_approaches_found": 49,
+  "narrow_or_obstructed_segments": [
+    {
+      "id": "highway-13",
+      "start": [
+        -260,
+        -403,
+        -157
+      ],
+      "end": [
+        -260,
+        -403,
+        -177
+      ],
+      "min_width": 2,
+      "max_width": 3,
+      "defects": {
+        "different_elevation": 1
+      }
+    },
+    {
+      "id": "arch-01",
+      "start": [
+        -21,
+        -452,
+        -99
+      ],
+      "end": [
+        -21,
+        -452,
+        -63
+      ],
+      "min_width": 1,
+      "max_width": 3,
+      "defects": {
+        "railing": 42,
+        "obstruction": 2,
+        "different_elevation": 4
+      }
+    },
+    {
+      "id": "arch-03",
+      "start": [
+        42,
+        -512,
+        -44
+      ],
+      "end": [
+        57,
+        -512,
+        -44
+      ],
+      "min_width": 2,
+      "max_width": 3,
+      "defects": {
+        "obstruction": 2
+      }
+    }
+  ],
+  "mutations_on_reference_overlay": [
+    {
+      "mutation": "delete full highway deck row",
+      "failures": 12,
+      "kinds": [
+        "observed_deck_cell",
+        "observed_deck_edge",
+        "span_connection"
+      ]
+    },
+    {
+      "mutation": "block approach headroom",
+      "failures": 3,
+      "kinds": [
+        "approach_cell",
+        "approach_edge"
+      ]
+    }
+  ],
+  "java_checks": {
+    "original": 136,
+    "registry": 9,
+    "adaptive_cardinal": 44
+  },
+  "python_unit_tests": 18,
+  "runtime_tested": false,
+  "world_modified": false,
+  "coverage": "26 V48 highway segments and 3 V51 arch spans; not all bridges or whole-city reachability"
+}
