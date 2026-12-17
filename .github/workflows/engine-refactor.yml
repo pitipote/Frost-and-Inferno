@@ -20,6 +20,7 @@ jobs:
       - run: javac -d build/refactor refactor/engine/*.java
       - run: java -cp build/refactor BridgeEngineTest
       - run: java -cp build/refactor EngineRegressionTest
+      - run: java -cp build/refactor AdaptiveBridgePlannerTest
       - run: python3 -m py_compile refactor/validation/check_release.py
 
-      - run: cd refactor/validation && python3 -m unittest -v test_registry
+      - run: cd refactor/validation && python3 -m unittest -v test_registry test_legacy_bridges
