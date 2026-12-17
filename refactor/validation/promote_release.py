@@ -3,6 +3,7 @@ import argparse,hashlib,json,os,shutil,tempfile
 from pathlib import Path
 from audit_registry import REGISTRY,audit
 from check_release import Save
+from legacy_bridges import FIXTURE, audit as audit_legacy
 
 def digest(p):
     with open(p,'rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
@@ -32,11 +33,13 @@ def promote(parent,candidate,destination,reg,contract):
         try:
             report=audit(s.block,reg)
             if not report['passed']:raise ValueError(f"release rejected: {len(report['failures'])} failed checks")
+            extra=audit_legacy(s.block,json.loads(FIXTURE.read_text()))
+            if not extra['passed']:raise ValueError(f"release rejected: {len(extra['failures'])} failed legacy bridge checks")
             changed=verify_changes(old.block,s.block,contract)
         finally:s.zip.close();old.zip.close()
         if digest(tmp)!=before or digest(parent)!=parent_hash:raise ValueError('archive changed during verification')
         os.link(tmp,destination) # atomic, refuses overwrite; same filesystem by construction
-        return {'sha256':before,'parent_sha256':parent_hash,'checks':report['checks'],'declared_changed_blocks_verified':changed,'destination':str(destination)}
+        return {'sha256':before,'parent_sha256':parent_hash,'checks':report['checks'],'legacy_bridge_checks':extra['checks'],'declared_changed_blocks_verified':changed,'destination':str(destination)}
     finally:tmp.unlink(missing_ok=True)
 def main():
     p=argparse.ArgumentParser();p.add_argument('parent');p.add_argument('candidate');p.add_argument('destination');p.add_argument('contract',type=Path);a=p.parse_args()
